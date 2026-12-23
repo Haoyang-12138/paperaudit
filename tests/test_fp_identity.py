@@ -156,3 +156,25 @@ def test_same_work_is_strict() -> None:
     assert same_work(p1, p2) is None
     twin = doc("twin", main.title, "10.5555/other")
     assert same_work(main, twin) is None
+
+
+def test_partial_rows() -> None:
+    from paperaudit.fingerprint.corpus import partial_rows
+
+    def p(name: str, rows):
+        q = _paper_ns({}, {})
+        q.name = name
+        q.rows = [(tuple(v), "Table 1", k, 1) for k, v in rows]
+        return q
+
+    row = ["-31.427", "-44.183", "-52.906", "-61.204", "-70.338"]
+    a = p("a", [("Ours", row)])
+    edited = p("b", [("Variant", [row[0], row[1], "-53.117", row[3], row[4]])])
+    f = partial_rows(a, edited, set())
+    assert len(f) == 1 and "4 of 5 values shared" in f[0].observed
+    assert f[0].extra["reuse_class"] == "P-candidate"
+    swapped = p("c", [("Variant", [row[4], row[0], row[3], row[1], row[2]])])
+    assert "columns reordered" in partial_rows(a, swapped, set())[0].observed
+    # three shared values out of five is not three quarters of the row
+    some = p("d", [("Other", [row[0], row[1], row[2], "-12.004", "-13.551"])])
+    assert partial_rows(a, some, set()) == []
