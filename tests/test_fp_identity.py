@@ -200,6 +200,8 @@ def test_shared_source() -> None:
 
 
 def test_fingerprint_cache(tmp_path, monkeypatch) -> None:
+    from pathlib import Path
+
     import pytest
 
     pytest.importorskip("reportlab")
@@ -211,9 +213,12 @@ def test_fingerprint_cache(tmp_path, monkeypatch) -> None:
     pdf = tmp_path / "a.pdf"
     _write_pdf(pdf, _paper("Cache study title here", "10.5555/c", "alloy 5083",
                            [("Ours", ["-31.427", "-44.183", "-52.906"])], FILLER_REFS))
-    first = corpus.index_pdf(pdf, tmp_path / "out")
+    monkeypatch.chdir(tmp_path)
+    first = corpus.index_pdf(pdf, Path("out"))            # a relative folder, as from the CLI
+    assert first.res.out_dir.is_absolute()
     calls = []
     monkeypatch.setattr(corpus, "run_pdf", lambda *a, **k: calls.append(1))
+    monkeypatch.chdir("/")
     again = corpus.index_pdf(pdf, tmp_path / "out")
     assert calls == [] and again.rows == first.rows           # served from the cache
     with pytest.raises(AttributeError):                        # deep needs a fresh run

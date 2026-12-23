@@ -108,6 +108,7 @@ def index_pdf(pdf: Path, out: Path, deep: bool = False, cache: bool = True) -> P
 
     from .. import __version__
 
+    out = out.resolve()   # absolute: a cached fingerprint is reused from any working directory
     sha = hashlib.sha256(pdf.read_bytes()).hexdigest()
     cfile = out / pdf.stem / "fingerprint.pkl"
     if cache and cfile.exists():
