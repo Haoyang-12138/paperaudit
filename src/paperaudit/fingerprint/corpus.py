@@ -81,6 +81,7 @@ class Paper:
     rows: list[tuple[tuple[str, ...], str, str, int]] = field(default_factory=list)
     numbers: dict[str, list[tuple[str, int | None]]] = field(default_factory=dict)
     citing: dict[str, str] = field(default_factory=dict)  # "Fig. 3" → sentences citing it
+    summary_text: str = ""   # abstract + conclusions: where a paper states its main results
 
     @property
     def doc_id(self) -> str:
@@ -118,7 +119,9 @@ def paper_from_result(pdf: Path, res: RunResult) -> Paper:
         from ..detectors.identity import COMPARATIVE, _citing
         from ..pipeline import document_text
 
-        for key, sent in _citing(document_text(res.layout)):
+        full = document_text(res.layout)
+        p.summary_text = summary_text(full)
+        for key, sent in _citing(full):
             if not COMPARATIVE.search(sent):
                 p.citing[key] = (p.citing.get(key, "") + " " + sent).strip()
     for v in res.values:
@@ -147,6 +150,47 @@ def identity_consistent(cap_a: str, cap_b: str) -> tuple[bool | None, dict[str, 
     return verdict, detail
 
 
+BACKGROUND = re.compile(r"\b(reported (in|by)|adapted from|reproduced (from|with)|taken from|"
+                        r"from ref\.?|previous(ly)? (work|study|report)|our previous|"
+                        r"as in \[|data from)\b|\[\d+(?:[,–-]\s*\d+)*\]", re.IGNORECASE)
+INTRO = re.compile(r"\n\s*(?:1\.?\s*)?Introduction\b", re.IGNORECASE)
+CONCL = re.compile(r"\n\s*(?:\d+\.?\s*)?Conclusions?\b", re.IGNORECASE)
+REFS = re.compile(r"\n\s*References\b", re.IGNORECASE)
+
+
+def summary_text(text: str) -> str:
+    """Abstract (text before the Introduction heading, at most 3000 characters) plus the
+    Conclusion(s) section up to the references. Empty when neither heading is found: then the
+    'core' question stays unanswered instead of being guessed from arbitrary text."""
+    m = INTRO.search(text)
+    out = text[: m.start()][-3000:] if m else ""
+    c = None
+    for c in CONCL.finditer(text):
+        pass
+    if c is not None:
+        r = REFS.search(text, c.end())
+        out += "\n" + text[c.start(): r.start() if r else c.start() + 4000]
+    return out
+
+
+def role_and_core(p: Paper, item_id: str, values: tuple[str, ...] = ()
+                  ) -> tuple[str, bool | None]:
+    """P questions 3 and 4 for one side of a match, from the paper's own words.
+    role: 'background' if the caption or a citing sentence marks the item as taken from
+    elsewhere (a reference marker, "adapted from", "reported in", ...), else 'new_evidence'.
+    core: the abstract or conclusion names the item or quotes one of its matched values."""
+    key = re.split(r"[:/]", item_id)[0]
+    said = _caption_of(p, item_id)
+    role = "background" if BACKGROUND.search(said) else "new_evidence"
+    summ = p.summary_text
+    if not summ.strip():
+        return role, None
+    named = bool(re.search(re.escape(key).replace(r"\ ", r"\s*") + r"(?![\d])", summ))
+    quoted = any(v and re.search(r"(?<![\d.])" + re.escape(v.lstrip("+-")) + r"(?![\d])", summ)
+                 for v in values)
+    return role, named or quoted
+
+
 def _caption_of(p: Paper, item_id: str) -> str:
     """What the paper says about a table (``Table 2``) or about the figure a curve comes from
     (curve ids ``Fig. 3:p1:c0`` or ``Fig. 3/r0/s1``): its caption plus the non-comparative
@@ -161,7 +205,7 @@ def _caption_of(p: Paper, item_id: str) -> str:
 
 def _finding(a: Paper, b: Paper, observed: str, anchors: list[Anchor],
              same_label: bool | None, kind: str,
-             ids: tuple[str, str] | None = None) -> Finding:
+             ids: tuple[str, str] | None = None, values: tuple[str, ...] = ()) -> Finding:
     disclosed = a.cites(b) or b.cites(a)
     ident: dict[str, Any] = {}
     if ids is not None:
@@ -170,7 +214,17 @@ def _finding(a: Paper, b: Paper, observed: str, anchors: list[Anchor],
             same_label = False          # the same data under a different stated identity
         elif same_label is None:
             same_label = cap_verdict
-    pq = PQuestions(disclosed=disclosed, identity_consistent=same_label, role=None)
+    role: str | None = None
+    core: bool | None = None
+    sides: dict[str, Any] = {}
+    if ids is not None:
+        ra, ca_ = role_and_core(a, ids[0], values)
+        rb, cb_ = role_and_core(b, ids[1], values)
+        sides = {a.name: {"role": ra, "core": ca_}, b.name: {"role": rb, "core": cb_}}
+        # reuse is new evidence if either paper presents it as its own result
+        role = "new_evidence" if "new_evidence" in (ra, rb) else "background"
+        core = True if True in (ca_, cb_) else (False if (ca_, cb_) == (False, False) else None)
+    pq = PQuestions(disclosed=disclosed, identity_consistent=same_label, role=role, core=core)
     cls = pq.classify()
     tags = [IntentTag.R] if cls in (None,) or cls.value.startswith("P") else []
     return Finding(
@@ -184,7 +238,8 @@ def _finding(a: Paper, b: Paper, observed: str, anchors: list[Anchor],
                  "is the earlier paper cited at this point?",
                  "do both papers copy the same baseline numbers from a third paper?"],
         extra={"papers": [a.name, b.name], "reuse_class": cls.value if cls else None,
-               **({"identity": ident} if ident else {})},
+               **({"identity": ident} if ident else {}),
+               **({"role_core": sides} if sides else {})},
     )
 
 
@@ -273,7 +328,7 @@ def compare(papers: list[Paper]) -> list[Finding]:
                             verbatim=key),
                      Anchor(doc_id=b.doc_id, page=page_b, locator=f"{tid_b}, row {key_b!r}",
                             verbatim=key_b)],
-                    _label(key) == _label(key_b), "table_rows", ids=(tid, tid_b)))
+                    _label(key) == _label(key_b), "table_rows", ids=(tid, tid_b), values=vec))
         shared = sorted(set(a.numbers) & set(b.numbers) - matched_raws)
         if len(shared) >= 3:
             out.append(_finding(
