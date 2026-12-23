@@ -3,7 +3,7 @@
 ## Reporting a vulnerability
 
 Please report security problems **privately** through
-[GitHub security advisories](https://github.com/xiaozehh/paper-audit/security/advisories/new).
+[GitHub security advisories](https://github.com/Haoyang-12138/paper-audit/security/advisories/new).
 Do not open a public issue.
 
 Relevant problems include, for example:

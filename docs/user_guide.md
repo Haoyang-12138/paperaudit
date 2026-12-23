@@ -12,7 +12,7 @@ English summary is at the end of this guide) and every detector in `docs/detecto
 ## 1. Install
 
 ```bash
-git clone https://github.com/xiaozehh/paper-audit.git
+git clone https://github.com/Haoyang-12138/paper-audit.git
 cd paper-audit
 pip install -e ".[pdf]"            # core + PDF stack (pdfplumber, pypdfium2; MIT/Apache/BSD)
 pip install -e ".[ocr]"            # optional: OCR for raster plots (needs the tesseract binary)

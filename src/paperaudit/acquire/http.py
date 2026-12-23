@@ -147,7 +147,7 @@ class HttpClient:
         if self.mode == "offline":
             raise NotRecorded(key_url)
 
-        ua = f"paper-audit/{__version__} (+https://github.com/xiaozehh/paper-audit"
+        ua = f"paper-audit/{__version__} (+https://github.com/Haoyang-12138/paper-audit"
         ua += f"; mailto:{self.mailto})" if self.mailto else ")"
         status, body, headers = self.transport.get(full_url(url, params), {"User-Agent": ua})
         resp = Response(url=key_url, status=status, body=body,

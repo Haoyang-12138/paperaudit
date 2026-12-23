@@ -16,6 +16,6 @@ pull requests and discussions:
 ## Enforcement
 
 Report unacceptable behaviour privately through
-[GitHub security advisories](https://github.com/xiaozehh/paper-audit/security/advisories/new)
+[GitHub security advisories](https://github.com/Haoyang-12138/paper-audit/security/advisories/new)
 (choose "report a vulnerability" and describe the conduct issue). Maintainers may edit or remove
 content and restrict participation as described in the Contributor Covenant enforcement guidelines.

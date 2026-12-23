@@ -98,7 +98,7 @@ In both modes all arithmetic, matching and severity decisions are made by determ
 ## Install (development)
 
 ```bash
-git clone https://github.com/xiaozehh/paper-audit.git
+git clone https://github.com/Haoyang-12138/paper-audit.git
 cd paper-audit
 pip install -e ".[dev]"            # core + tests
 pip install -e ".[pdf,image]"      # PDF (pdfplumber, pypdfium2) and image extraction
