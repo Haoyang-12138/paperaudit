@@ -13,11 +13,13 @@ from fixtures_pdf import make_pdf, prose_lines
 
 from paperaudit.fingerprint.corpus import run_set
 
+CAPTION = "Table 1. Rate savings of the synthetic coders (BD-rate)."
+
 
 def paper(title: str, doi: str, rows: list[tuple[str, str, str, str]],
-          refs: list[str]) -> list:
+          refs: list[str], caption: str = CAPTION) -> list:
     ops = [("text", 56, 60, title), ("text", 56, 74, f"doi:{doi}"), *prose_lines(90, 3),
-           ("text", 56, 140, "Table 1. Rate savings of the synthetic coders (BD-rate)."),
+           ("text", 56, 140, caption),
            ("line", 56, 148, 420, 148),
            ("text", 56, 162, "Method"), ("text", 200, 162, "Set A BD-rate (%)"),
            ("text", 300, 162, "Set B BD-rate (%)"), ("text", 400, 162, "Set C BD-rate (%)"),
@@ -63,3 +65,21 @@ def test_set_matches_and_recurrence(tmp_path):
     # every paper reports a BD-rate below −100 %: the same anomaly recurs
     assert any(d.startswith("range.metric_domain") for d in summary["recurring"])
     assert "Recurrence" in (tmp_path / "set" / "CORPUS.md").read_text("utf-8")
+
+
+def test_cited_reuse_under_another_identity_is_not_legit(tmp_path):
+    cap_a = "Table 1. Rate savings measured on alloy 5083 plates (BD-rate)."
+    cap_d = "Table 1. Rate savings measured on alloy 6061 plates (BD-rate)."
+    a = make_pdf(tmp_path / "a.pdf", [paper(
+        "Synthetic coding of layered light signals", "10.5555/set.a",
+        [("Base", "-10.112", "-12.407", "-15.993"), ROW], FILLER, cap_a)])
+    d = make_pdf(tmp_path / "d.pdf", [paper(
+        "A later synthetic study on another material", "10.5555/set.d",
+        [ROW, ("Other", "-20.871", "-22.630", "-25.019")],
+        [*FILLER, ("A. Synth, Synthetic coding of layered light signals, J. Synth. 2024. "
+         "doi:10.5555/set.a")], cap_d)])
+    run_set([a, d], tmp_path / "set")
+    findings = json.loads((tmp_path / "set" / "findings.json").read_text("utf-8"))
+    row = next(f for f in findings if f["detector"] == "fingerprint.table_rows.v1")
+    assert row["extra"]["reuse_class"] == "P-candidate"
+    assert row["extra"]["identity"]["material"]["consistent"] is False
