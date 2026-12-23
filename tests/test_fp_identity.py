@@ -197,3 +197,25 @@ def test_shared_source() -> None:
     c = p({"4": ("10.5555/third", "anything")})
     d = p({"9": ("10.5555/THIRD", "something else")})
     assert shared_source(c, "M [4]", d, "M [9]") == "10.5555/third"
+
+
+def test_fingerprint_cache(tmp_path, monkeypatch) -> None:
+    import pytest
+
+    pytest.importorskip("reportlab")
+    pytest.importorskip("pdfplumber")
+    from paperaudit.eval.inject import _write_pdf
+    from paperaudit.eval.set_inject import FILLER_REFS, _paper
+    from paperaudit.fingerprint import corpus
+
+    pdf = tmp_path / "a.pdf"
+    _write_pdf(pdf, _paper("Cache study title here", "10.5555/c", "alloy 5083",
+                           [("Ours", ["-31.427", "-44.183", "-52.906"])], FILLER_REFS))
+    first = corpus.index_pdf(pdf, tmp_path / "out")
+    calls = []
+    monkeypatch.setattr(corpus, "run_pdf", lambda *a, **k: calls.append(1))
+    again = corpus.index_pdf(pdf, tmp_path / "out")
+    assert calls == [] and again.rows == first.rows           # served from the cache
+    with pytest.raises(AttributeError):                        # deep needs a fresh run
+        corpus.index_pdf(pdf, tmp_path / "out", deep=True)
+    assert calls == [1]

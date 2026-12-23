@@ -97,9 +97,36 @@ class Paper:
         return len(words) >= 4 and sum(w in text for w in words) >= 0.8 * len(words)
 
 
-def index_pdf(pdf: Path, out: Path, deep: bool = False) -> Paper:
-    """Fingerprint one paper. ``deep`` also runs the single-paper detectors."""
-    return paper_from_result(pdf, run_pdf(pdf, out / pdf.stem, evidence=False, detectors=deep))
+def index_pdf(pdf: Path, out: Path, deep: bool = False, cache: bool = True) -> Paper:
+    """Fingerprint one paper. ``deep`` also runs the single-paper detectors.
+
+    The result is cached next to the paper's run (``fingerprint.pkl``) and reused when the PDF
+    (sha256), the package version and the depth match, so a set can grow paper by paper and an
+    interrupted run resumes. The cache is written by this tool for its own use only."""
+    import hashlib
+    import pickle
+
+    from .. import __version__
+
+    sha = hashlib.sha256(pdf.read_bytes()).hexdigest()
+    cfile = out / pdf.stem / "fingerprint.pkl"
+    if cache and cfile.exists():
+        try:
+            meta, paper = pickle.loads(cfile.read_bytes())
+            if meta["sha"] == sha and meta["version"] == __version__ and (meta["deep"] or
+                                                                          not deep):
+                return paper
+        except Exception:  # noqa: BLE001, S110 - a stale or broken cache is simply rebuilt
+            pass
+    paper = paper_from_result(pdf, run_pdf(pdf, out / pdf.stem, evidence=False,
+                                           detectors=deep))
+    if cache:
+        try:
+            cfile.write_bytes(pickle.dumps(({"sha": sha, "version": __version__, "deep": deep},
+                                            paper)))
+        except Exception:  # noqa: BLE001, S110 - caching is an optimisation only
+            pass
+    return paper
 
 
 def paper_from_result(pdf: Path, res: RunResult) -> Paper:
