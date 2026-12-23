@@ -83,6 +83,7 @@ class Paper:
     citing: dict[str, str] = field(default_factory=dict)  # "Fig. 3" → sentences citing it
     summary_text: str = ""   # abstract + conclusions: where a paper states its main results
     first_text: str = ""     # first page, for telling SI and versions of one work apart
+    refs: dict[str, tuple[str | None, str]] = field(default_factory=dict)  # n → (doi, text)
 
     @property
     def doc_id(self) -> str:
@@ -110,6 +111,7 @@ def paper_from_result(pdf: Path, res: RunResult) -> Paper:
     refs = parse_references(res.layout)
     p = Paper(pdf.stem, res, doi, title, " ".join(e.text for e in refs.entries.values()))
     p.first_text = first
+    p.refs = {e.number: (e.doi, e.text) for e in refs.entries.values()}
     for t in res.tables:
         if t.status != "ok":
             continue
@@ -207,8 +209,11 @@ def _caption_of(p: Paper, item_id: str) -> str:
 
 def _finding(a: Paper, b: Paper, observed: str, anchors: list[Anchor],
              same_label: bool | None, kind: str,
-             ids: tuple[str, str] | None = None, values: tuple[str, ...] = ()) -> Finding:
-    disclosed = a.cites(b) or b.cites(a)
+             ids: tuple[str, str] | None = None, values: tuple[str, ...] = (),
+             source: str | None = None) -> Finding:
+    disclosed = a.cites(b) or b.cites(a) or bool(source)
+    if source:
+        same_label = True    # both name the same published result
     ident: dict[str, Any] = {}
     if ids is not None:
         cap_verdict, ident = identity_consistent(_caption_of(a, ids[0]), _caption_of(b, ids[1]))
@@ -241,7 +246,8 @@ def _finding(a: Paper, b: Paper, observed: str, anchors: list[Anchor],
                  "do both papers copy the same baseline numbers from a third paper?"],
         extra={"papers": [a.name, b.name], "reuse_class": cls.value if cls else None,
                **({"identity": ident} if ident else {}),
-               **({"role_core": sides} if sides else {})},
+               **({"role_core": sides} if sides else {}),
+               **({"shared_source": source} if source else {})},
     )
 
 
@@ -406,7 +412,8 @@ def compare(papers: list[Paper]) -> list[Finding]:
                             verbatim=key),
                      Anchor(doc_id=b.doc_id, page=page_b, locator=f"{tid_b}, row {key_b!r}",
                             verbatim=key_b)],
-                    _label(key) == _label(key_b), "table_rows", ids=(tid, tid_b), values=vec))
+                    _label(key) == _label(key_b), "table_rows", ids=(tid, tid_b), values=vec,
+                    source=shared_source(a, key, b, key_b)))
         out += partial_rows(a, b, matched_raws)
         shared = sorted(set(a.numbers) & set(b.numbers) - matched_raws)
         lam, p_chance = chance_of_shared(a.numbers, b.numbers, matched_raws, len(shared))
@@ -505,6 +512,33 @@ def control_section(case: Path, papers: list[Paper], deep: list[Paper]) -> list[
     return L
 
 
+CITE = re.compile(r"\[(\d+(?:\s*[,–-]\s*\d+)*)\]")
+
+
+def _cited(p: Paper, label: str) -> list[tuple[str | None, str]]:
+    """References a row label cites ("ResNet-50 [12]", "[3, 5]", "[7–9]")."""
+    nums: list[int] = []
+    for m in CITE.finditer(label or ""):
+        for lo, hi, one in re.findall(r"(\d+)\s*[–-]\s*(\d+)|(\d+)", m.group(1)):
+            if one:
+                nums.append(int(one))
+            elif int(hi) >= int(lo):
+                nums += list(range(int(lo), min(int(hi), int(lo) + 20) + 1))
+    return [p.refs[str(n)] for n in nums if str(n) in p.refs]
+
+
+def shared_source(a: Paper, key_a: str, b: Paper, key_b: str) -> str | None:
+    """Both rows cite the same third work (same DOI, or ≥ 70 % of title/author words): two
+    papers copying one published baseline, which is disclosed reuse, not reuse between them."""
+    for da, ta in _cited(a, key_a):
+        for db, tb in _cited(b, key_b):
+            if da and db and da.lower() == db.lower():
+                return da
+            if _jaccard(_title_words(ta), _title_words(tb)) >= 0.7:
+                return " ".join(ta.split()[:10])
+    return None
+
+
 def partial_rows(a: Paper, b: Paper, matched: set[str]) -> list[Finding]:
     """FP-03 partial matches: rows sharing ≥3 informative values in any column order, covering
     ≥ 3/4 of the shorter row (columns reordered, a value edited, a column dropped). Exact row
@@ -540,7 +574,7 @@ def partial_rows(a: Paper, b: Paper, matched: set[str]) -> list[Finding]:
                  Anchor(doc_id=b.doc_id, page=page_b, locator=f"{tid_b}, row {key_b!r}",
                         verbatim=key_b)],
                 _label(key) == _label(key_b), "table_rows_partial", ids=(tid, tid_b),
-                values=tuple(common)))
+                values=tuple(common), source=shared_source(a, key, b, key_b)))
             matched.update(common)
     return found
 

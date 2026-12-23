@@ -178,3 +178,22 @@ def test_partial_rows() -> None:
     # three shared values out of five is not three quarters of the row
     some = p("d", [("Other", [row[0], row[1], row[2], "-12.004", "-13.551"])])
     assert partial_rows(a, some, set()) == []
+
+
+def test_shared_source() -> None:
+    from paperaudit.fingerprint.corpus import shared_source
+
+    def p(refs):
+        q = _paper_ns({}, {})
+        q.refs = refs
+        return q
+
+    third = (None, "C. Third, A published synthetic baseline method, J. Synth. 2020.")
+    a = p({"3": third, "1": (None, "Z. Synth, Filler synthetic work one, J. Synth. 2018.")})
+    b = p({"1": third})
+    assert shared_source(a, "Method Z [3]", b, "Method Z [1]")
+    assert shared_source(a, "Method Z [1]", b, "Method Z [1]") is None   # different works
+    assert shared_source(a, "Method Z", b, "Method Z [1]") is None       # one side uncited
+    c = p({"4": ("10.5555/third", "anything")})
+    d = p({"9": ("10.5555/THIRD", "something else")})
+    assert shared_source(c, "M [4]", d, "M [9]") == "10.5555/third"
