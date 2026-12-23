@@ -55,7 +55,13 @@ def facts(text: str) -> dict[str, set[str]]:
     for m in GRADE.finditer(text):
         tok = m.group(0)
         if YEAR.match(tok):
-            continue
+            # 2014, 2024, 2219 … are common alloy grades: a year-like token is a grade only
+            # right next to a material word ("alloy 2024", "AA2024", "2024 aluminium")
+            before = text[max(0, m.start() - 10):m.start()]
+            after = text[m.end():m.end() + 12]
+            if not (re.search(r"(alloy|AA|grade)\s*$", before, re.IGNORECASE)
+                    or re.match(r"\s*(alloy|alumin(i)?um|Al\b)", after, re.IGNORECASE)):
+                continue
         if BARE.match(tok):
             near = text[max(0, m.start() - 25):m.end() + 25]
             if not MATERIAL_WORD.search(near) or re.match(r"\s*(nm|rpm|K|°|℃|s|Hz|r/min|min)\b",

@@ -474,7 +474,7 @@ tasks:
     labels: [understand]
     status: partial
     deps: [UND-02]
-    desc: "sample / material / instrument / distance / temperature / date / run，写入 identities 表，并检查正文、图注、SI 之间的冲突。 已完成 v1（detectors/identity，确定性）：每个图/表从图注与只引用它的句子中取距离、温度、材料牌号；图注与引用句同类取值不相交即报 identity_conflict；dup.curves 的跨图相同数据按面板字母对照图注身份，不同则 critical + P。待做：LLM 辅助抽取、正文/SI 方法段、图例文字。 第 8 轮在私有集 40 篇上实跑验证 identity.conflict，修了三类问题：① 'Fig. S2 shows …' 这类以图号开头的引用句被当成图注丢弃；② 句子切分在 'Fig.' 后遇大写字母（如 'Fig. S1'）即断句，补充材料图的引用全部丢失（text_refs、fractions 共用此切分，一并修复）；③ 形如数字-字母-数字的牌号（如 5A06）不被识别。同时压低误报：温度统一换算为 K、纳米级长度（波长、特征尺寸）不作身份事实、裸四位数只在材料词旁才算牌号、千分位逗号、2% 容差、比较句（similar to / increased to 等）不比距离和温度、数值条件冲突降为 minor。全库命中从 20 降到 3（1 个预期命中，2 个已解释的 minor 误报）。"
+    desc: "sample / material / instrument / distance / temperature / date / run，写入 identities 表，并检查正文、图注、SI 之间的冲突。 已完成 v1（detectors/identity，确定性）：每个图/表从图注与只引用它的句子中取距离、温度、材料牌号；图注与引用句同类取值不相交即报 identity_conflict；dup.curves 的跨图相同数据按面板字母对照图注身份，不同则 critical + P。待做：LLM 辅助抽取、正文/SI 方法段、图例文字。 第 8 轮在私有集 40 篇上实跑验证 identity.conflict，修了三类问题：① 'Fig. S2 shows …' 这类以图号开头的引用句被当成图注丢弃；② 句子切分在 'Fig.' 后遇大写字母（如 'Fig. S1'）即断句，补充材料图的引用全部丢失（text_refs、fractions 共用此切分，一并修复）；③ 形如数字-字母-数字的牌号（如 5A06）不被识别。同时压低误报：温度统一换算为 K、纳米级长度（波长、特征尺寸）不作身份事实、裸四位数只在材料词旁才算牌号、千分位逗号、2% 容差、比较句（similar to / increased to 等）不比距离和温度、数值条件冲突降为 minor。全库命中从 20 降到 3（1 个预期命中，2 个已解释的 minor 误报）。 2026-12-24 第 3 轮：与年份同形的合金牌号（2014、2024、2219 等）在紧邻材料词时（alloy 2024、2024 aluminium、2024-T3）识别为牌号，“in 2024”仍是年份。私有 40 篇身份扫描结果不变（3 条：1 个真实冲突 + 2 个已解释的 minor）。"
     accept:
       - "同一论文中材料或条件标签冲突被检出"
 
@@ -1118,7 +1118,7 @@ tasks:
     labels: [eval]
     status: partial
     deps: [LED-02]
-    desc: "在开放获取论文的表格/曲线上注入：汇总行错误、超界值、网格化、重复行、曲线复制、标签互换；生成带标注的测试集。 已完成 v1：paperaudit bench inject 生成带一个已知错误的合成论文（汇总行、超界、重复行、统计约束）与干净对照，端到端统计检出率与误报；--hard 模式（窄双栏表、分组表头、仅差 3–6 个末位单位）。当前两种模式均为 80/80 检出、40 篇干净论文 0 误报。待做：在开放获取真实论文的表格上注入、曲线复制、标签互换。 验证（第 6 轮）：--hard 注入基准 summary 19/20、domain 20/20、dup_row 20/20、stats 20/20；干净论文误报 0/40（修复 metric_domain 前为 5/40、108 条）。漏检 summary-012 待查。"
+    desc: "在开放获取论文的表格/曲线上注入：汇总行错误、超界值、网格化、重复行、曲线复制、标签互换；生成带标注的测试集。 已完成 v1：paperaudit bench inject 生成带一个已知错误的合成论文（汇总行、超界、重复行、统计约束）与干净对照，端到端统计检出率与误报；--hard 模式（窄双栏表、分组表头、仅差 3–6 个末位单位）。当前两种模式均为 80/80 检出、40 篇干净论文 0 误报。待做：在开放获取真实论文的表格上注入、曲线复制、标签互换。 验证（第 6 轮）：--hard 注入基准 summary 19/20、domain 20/20、dup_row 20/20、stats 20/20；干净论文误报 0/40（修复 metric_domain 前为 5/40、108 条）。漏检 summary-012 待查。 2026-12-24 第 3 轮：新增跨论文合成基准 paperaudit bench sets（eval/set_inject.py）：每组两篇同一虚构课题组的合成论文（含摘要、引言、结果表、引用句、结论、参考文献），注入 relabel / identity / identity_core / disclosed（阴性对照）/ clean 五类，统计是否命中及复用类别是否正确。首次运行发现 identity 类只有 1/3 判对：根因是“alloy 2024”这类与年份同形的合金牌号被当作年份丢掉，身份未知时退回行标签判断为一致。修复后 50 组 50/50 命中且类别全对；测试套件中每类各跑 1 组作回归保护。"
     accept:
       - "每种注入类型至少 20 个样本"
 
