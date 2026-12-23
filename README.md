@@ -1,5 +1,7 @@
 # paper-audit
 
+> 接手开发？先读 [HANDOVER.md](HANDOVER.md)：项目方向、核心卖点（课题组内跨论文检索）和开发规矩。
+
 **Evidence-first screening of scientific papers for data inconsistencies, provenance misrepresentation and implausible regularities — starting from one suspicious paper and expanding, with human confirmation, to related work.**
 
 > Status: **pre-alpha.** Single-paper audit (`paperaudit run`), case mode with one-hop provenance, paper sets and human-gated investigation run end to end; detectors are being validated against real, manually investigated cases (see [Lessons](#lessons-from-manual-investigations)). Architecture: [`docs/design.md`](docs/design.md).
