@@ -80,6 +80,7 @@ class Paper:
     refs_text: str
     rows: list[tuple[tuple[str, ...], str, str, int]] = field(default_factory=list)
     numbers: dict[str, list[tuple[str, int | None]]] = field(default_factory=dict)
+    citing: dict[str, str] = field(default_factory=dict)  # "Fig. 3" → sentences citing it
 
     @property
     def doc_id(self) -> str:
@@ -113,6 +114,13 @@ def paper_from_result(pdf: Path, res: RunResult) -> Paper:
             raws = [_clean(c.raw) for c in r.cells[1:] if c.status == "ok" and c.value is not None]
             if informative(raws):
                 p.rows.append((tuple(raws), t.id, r.key, t.pages[0]))
+    if res.layout is not None:
+        from ..detectors.identity import COMPARATIVE, _citing
+        from ..pipeline import document_text
+
+        for key, sent in _citing(document_text(res.layout)):
+            if not COMPARATIVE.search(sent):
+                p.citing[key] = (p.citing.get(key, "") + " " + sent).strip()
     for v in res.values:
         if v.extraction_status == "ok" and _sig(v.raw) >= 4 and not common_number(v.raw):
             p.numbers.setdefault(_clean(v.raw), []).append((v.anchor.locator, v.anchor.page))
@@ -140,12 +148,15 @@ def identity_consistent(cap_a: str, cap_b: str) -> tuple[bool | None, dict[str, 
 
 
 def _caption_of(p: Paper, item_id: str) -> str:
-    """Caption of a table (``Table 2``) or of the figure a curve id (``fig-3:p1:c0``) is from."""
+    """What the paper says about a table (``Table 2``) or about the figure a curve comes from
+    (curve ids ``Fig. 3:p1:c0`` or ``Fig. 3/r0/s1``): its caption plus the non-comparative
+    sentences that cite it."""
     caps = getattr(p.res, "captions", {}) or {}
-    for t in p.res.tables:
-        if t.id == item_id:
-            return t.caption
-    return str(caps.get(item_id.split(":")[0], ""))
+    key = re.split(r"[:/]", item_id)[0]
+    cap = next((t.caption for t in p.res.tables if t.id == item_id), None)
+    if cap is None:
+        cap = str(caps.get(key, ""))
+    return f"{cap} {p.citing.get(key, '')}".strip()
 
 
 def _finding(a: Paper, b: Paper, observed: str, anchors: list[Anchor],
@@ -275,9 +286,7 @@ def compare(papers: list[Paper]) -> list[Finding]:
                 None, "rare_numbers"))
         for ca in [c for fc in a.res.figures for c in fc.curves]:
             for cb in [c for fc in b.res.figures for c in fc.curves]:
-                if not (ca.status == cb.status == "ok" and ca.points and cb.points
-                        and ca.kind in ("line", "markers") and cb.kind in ("line", "markers")
-                        and len(ca.points) >= MIN_POINTS and len(cb.points) >= MIN_POINTS):
+                if not (comparable_curve(ca) and comparable_curve(cb)):
                     continue
                 if not comparable(ca, cb):
                     continue
@@ -371,14 +380,24 @@ def _shifted_copy(ca: Any, cb: Any) -> str | None:
             + f" over {r.overlap} points; shuffled control {shuffled:.2f}")
 
 
+def comparable_curve(c: Any) -> bool:
+    """Curves the cross-paper comparison actually uses: calibrated lines/markers with at least
+    MIN_POINTS points (bars and very short series coincide by chance too easily)."""
+    return bool(c.status == "ok" and c.points and c.kind in ("line", "markers")
+                and len(c.points) >= MIN_POINTS)
+
+
 def coverage(papers: list[Paper]) -> list[dict[str, Any]]:
     """What each paper contributed to the comparison (FP coverage, reported with every set run)."""
     out = []
     for p in papers:
-        curves = [c for fc in p.res.figures for c in fc.curves
-                  if getattr(c, "points", None) and getattr(c, "status", "ok") != "uncalibrated"]
+        calibrated = [c for fc in p.res.figures for c in fc.curves
+                      if getattr(c, "points", None) and getattr(c, "status", "ok") == "ok"]
         out.append({"paper": p.name, "rows": len(p.rows), "numbers": len(p.numbers),
-                    "curves": len(curves), "images": len(_images(p))})
+                    "curves": sum(comparable_curve(c) for c in calibrated),
+                    "curves_excluded": len(calibrated) - sum(comparable_curve(c)
+                                                             for c in calibrated),
+                    "images": len(_images(p))})
     return out
 
 
@@ -410,10 +429,12 @@ def run_set(pdfs: list[Path], out: Path, seed: Path | None = None,
          (f"{len(papers) * (len(papers) - 1) // 2} paper pairs. A paper with nothing in a "
           "column could not be compared on that kind of evidence (no match there means "
           "*not tested*)."),
-         "", "| paper | table rows | rare numbers | calibrated curves | images |",
+         "", "| paper | table rows | rare numbers | curves compared (excluded) | images |",
          "|---|---|---|---|---|"]
-    L += [f"| {c['paper']} | {c['rows']} | {c['numbers']} | {c['curves']} | {c['images']} |"
-          for c in cov]
+    L += [f"| {c['paper']} | {c['rows']} | {c['numbers']} | {c['curves']} "
+          f"({c['curves_excluded']}) | {c['images']} |" for c in cov]
+    L += ["", ("Excluded curves: bar charts and series with fewer than "
+               f"{MIN_POINTS} points (too short to tell reuse from coincidence).")]
     L += ["", "## Cross-paper matches", ""]
     if not findings:
         L.append("None at the tested scope (table rows, rare numbers, calibrated curves).")
