@@ -69,3 +69,44 @@ def test_comparable_curves() -> None:
     assert not comparable_curve(NS(status="ok", points=pts, kind="bars"))
     assert not comparable_curve(NS(status="ok", points=pts[:3], kind="markers"))
     assert not comparable_curve(NS(status="uncalibrated", points=pts, kind="line"))
+
+
+TEXT = ("A synthetic study.\nAbstract. We reach a saving of -104.552 % on set C.\n"
+        "1. Introduction\nBody text. Table 1 lists results.\n"
+        "5. Conclusions\nTable 1 shows the best saving overall.\nReferences\n[1] X.")
+
+
+def test_summary_and_role_core() -> None:
+    from paperaudit.fingerprint.corpus import role_and_core, summary_text
+
+    summ = summary_text(TEXT)
+    assert "-104.552" in summ and "best saving" in summ and "Body text" not in summ
+    assert summary_text("No headings at all. Table 1 shows -104.552.") == ""
+    p = _paper_ns({}, {"Table 1": "Table 1 lists results measured here."})
+    p.res.tables = [NS(id="Table 1", caption="Table 1. Savings on alloy 5083.")]
+    p.summary_text = summ
+    assert role_and_core(p, "Table 1", ("-104.552",)) == ("new_evidence", True)
+    p.citing = {"Table 1": "Table 1 reproduces the values reported in [4]."}
+    assert role_and_core(p, "Table 1")[0] == "background"
+    p.summary_text = ""
+    assert role_and_core(p, "Table 1")[1] is None
+
+
+def test_p_strong_needs_identity_role_and_core() -> None:
+    from paperaudit.fingerprint.corpus import _finding, summary_text
+
+    def side(name: str, cap: str, summ: str):
+        p = _paper_ns({}, {})
+        p.name = name
+        p.res.tables = [NS(id="Table 1", caption=cap)]
+        p.summary_text = summ
+        return p
+
+    a = side("a", "Table 1. Savings on alloy 5083.", "")
+    b = side("b", "Table 1. Savings on alloy 6061.", summary_text(TEXT))
+    f = _finding(a, b, "o", [], True, "table_rows", ids=("Table 1", "Table 1"),
+                 values=("-104.552",))
+    assert f.extra["reuse_class"] == "P-strong" and f.severity.value == "major"
+    b.summary_text = ""
+    f = _finding(a, b, "o", [], True, "table_rows", ids=("Table 1", "Table 1"))
+    assert f.extra["reuse_class"] == "P-candidate"
