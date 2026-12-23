@@ -64,7 +64,11 @@ def test_set_matches_and_recurrence(tmp_path):
     assert rows[("a", "c")]["intent_tags"] == []
     # every paper reports a BD-rate below −100 %: the same anomaly recurs
     assert any(d.startswith("range.metric_domain") for d in summary["recurring"])
-    assert "Recurrence" in (tmp_path / "set" / "CORPUS.md").read_text("utf-8")
+    corpus = (tmp_path / "set" / "CORPUS.md").read_text("utf-8")
+    assert "Recurrence" in corpus
+    # matches grouped by reuse class, the serious ones first
+    assert corpus.index("### P-candidate") < corpus.index("### legit_reuse")
+    assert "| match | disclosed | same identity | role | main result | evidence |" in corpus
 
 
 def test_cited_reuse_under_another_identity_is_not_legit(tmp_path):
