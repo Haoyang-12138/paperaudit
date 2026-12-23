@@ -344,6 +344,14 @@ def compare(papers: list[Paper]) -> list[Finding]:
                 if not (comparable_curve(ca) and comparable_curve(cb)):
                     continue
                 if not comparable(ca, cb):
+                    # a record moved in time or level no longer overlaps the original
+                    shifted = _shifted_copy(ca, cb)
+                    if shifted is not None:
+                        out.append(_finding(
+                            a, b, f"{a.name} {ca.id} and {b.name} {cb.id}: {shifted}",
+                            [Anchor(doc_id=a.doc_id, page=ca.page, locator=ca.id, verbatim=""),
+                             Anchor(doc_id=b.doc_id, page=cb.page, locator=cb.id, verbatim="")],
+                            None, "curves", ids=(ca.id, cb.id)))
                     continue
                 hit, n = match_fraction(ca, cb)
                 how = "coincide"
@@ -422,14 +430,23 @@ def _shifted_copy(ca: Any, cb: Any) -> str | None:
 
     if ca.kind == "markers" or cb.kind == "markers" or min(len(ca.points), len(cb.points)) < 50:
         return None
-    r = shift_match(ca.points, cb.points, steps=201)
-    if r is None or r.overlap < 50:
+    if getattr(ca, "x_scale", None) != getattr(cb, "x_scale", None) or \
+            getattr(ca, "y_scale", None) != getattr(cb, "y_scale", None):
+        return None
+    xa = [p[0] for p in ca.points]
+    xb = [p[0] for p in cb.points]
+    sa, sb = max(xa) - min(xa), max(xb) - min(xb)
+    if min(sa, sb) <= 0 or max(sa, sb) / min(sa, sb) > 2:
+        return None          # different time bases: not one record
+    pre = min(xa) - min(xb)  # align the starts first, then search around that
+    r = shift_match(ca.points, [(x + pre, y) for x, y in cb.points], steps=201)
+    if r is None or r.overlap < 40:
         return None
     worst = min(r.residual_corr.values())
     shuffled = abs(r.controls.get("shuffled_residual_corr", 1.0))
     if worst < 0.9 or shuffled >= 0.3:
         return None
-    return (f"one record shifted by {r.shift:.4g} in x and {r.offset:.4g} in y: detrended "
+    return (f"one record shifted by {pre + r.shift:.4g} in x and {r.offset:.4g} in y: detrended "
             "residuals correlate " + ", ".join(f"{v:.2f} (window {w})"
                                                for w, v in r.residual_corr.items())
             + f" over {r.overlap} points; shuffled control {shuffled:.2f}")
