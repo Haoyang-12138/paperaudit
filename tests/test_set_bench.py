@@ -17,3 +17,10 @@ def test_set_bench_all_types(tmp_path: Path) -> None:
     for kind in TYPES:
         assert r.found[kind] == r.total[kind] == 1, (kind, r.details)
         assert r.right_class[kind] == 1, (kind, r.details)
+
+
+def test_set_bench_hard_layout(tmp_path: Path) -> None:
+    kinds = ("identity", "reordered", "shared_baseline", "si_family", "clean")
+    r = run(tmp_path, n_per_type=1, seed=5, types=kinds, hard=True)
+    for kind in kinds:
+        assert r.right_class[kind] == 1, (kind, r.details)
