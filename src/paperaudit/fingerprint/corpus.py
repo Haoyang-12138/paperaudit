@@ -407,6 +407,7 @@ def compare(papers: list[Paper]) -> list[Finding]:
                      Anchor(doc_id=b.doc_id, page=page_b, locator=f"{tid_b}, row {key_b!r}",
                             verbatim=key_b)],
                     _label(key) == _label(key_b), "table_rows", ids=(tid, tid_b), values=vec))
+        out += partial_rows(a, b, matched_raws)
         shared = sorted(set(a.numbers) & set(b.numbers) - matched_raws)
         lam, p_chance = chance_of_shared(a.numbers, b.numbers, matched_raws, len(shared))
         if len(shared) >= 3 and p_chance < CHANCE_P:
@@ -502,6 +503,46 @@ def control_section(case: Path, papers: list[Paper], deep: list[Paper]) -> list[
                "report. Papers are matched to controls by their first-page DOI (or a DOI suffix "
                "in the file name).")]
     return L
+
+
+def partial_rows(a: Paper, b: Paper, matched: set[str]) -> list[Finding]:
+    """FP-03 partial matches: rows sharing ≥3 informative values in any column order, covering
+    ≥ 3/4 of the shorter row (columns reordered, a value edited, a column dropped). Exact row
+    matches are found before and their values are skipped here."""
+    import math
+    from collections import Counter
+
+    from ..detectors.t0.dup_rows import informative
+
+    index: dict[str, list[int]] = defaultdict(list)
+    for j, (vec, *_rest) in enumerate(b.rows):
+        for v in set(vec):
+            index[v].append(j)
+    found: list[Finding] = []
+    seen: set[tuple[int, int]] = set()
+    for i, (va, tid, key, page) in enumerate(a.rows):
+        cand = Counter(j for v in set(va) for j in index.get(v, []))
+        for j in cand:
+            vb, tid_b, key_b, page_b = b.rows[j]
+            if va == vb or (i, j) in seen:
+                continue
+            common = list((Counter(va) & Counter(vb)).elements())
+            need = max(3, math.ceil(0.75 * min(len(va), len(vb))))
+            if len(common) < need or not informative(common) or set(common) <= matched:
+                continue
+            seen.add((i, j))
+            how = ("same values, columns reordered" if sorted(va) == sorted(vb)
+                   else f"{len(common)} of {max(len(va), len(vb))} values shared")
+            found.append(_finding(
+                a, b, f"{a.name} {tid} row {key!r} ≈ {b.name} {tid_b} row {key_b!r}: {how} "
+                f"({' '.join(sorted(common))})",
+                [Anchor(doc_id=a.doc_id, page=page, locator=f"{tid}, row {key!r}", verbatim=key),
+                 Anchor(doc_id=b.doc_id, page=page_b, locator=f"{tid_b}, row {key_b!r}",
+                        verbatim=key_b)],
+                _label(key) == _label(key_b), "table_rows_partial", ids=(tid, tid_b),
+                values=tuple(common)))
+            matched.update(common)
+    return found
 
 
 CHANCE_P = 1e-4

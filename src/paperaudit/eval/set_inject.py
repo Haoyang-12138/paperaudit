@@ -28,11 +28,12 @@ from typing import Any
 
 from .inject import _write_pdf
 
-TABLE_TYPES = ("relabel", "identity", "identity_core", "disclosed", "numbers", "clean",
+TABLE_TYPES = ("relabel", "reordered", "identity", "identity_core", "disclosed", "numbers",
+               "clean",
                "si_family", "version_family")
 CURVE_TYPES = ("curve_identity", "curve_shift", "curve_disclosed", "curve_clean")
 TYPES = TABLE_TYPES + CURVE_TYPES
-EXPECTED = {"relabel": "P-candidate", "identity": "P-candidate", "identity_core": "P-strong",
+EXPECTED = {"relabel": "P-candidate", "reordered": "P-candidate", "identity": "P-candidate", "identity_core": "P-strong",
             "disclosed": "legit_reuse", "numbers": "undetermined", "clean": None,
             "si_family": "same_work", "version_family": "same_work",
             "curve_identity": "P-candidate", "curve_shift": "P-candidate",
@@ -166,7 +167,7 @@ def generate(out: Path, n_per_type: int = 4, seed: int = 0,
             cite_a = f"A. Synth, {title_a}, J. Synth. 2024. doi:{doi_a}"
             refs_b = list(FILLER_REFS)
             label_b, material_b, extra = "Proposed", mat_a, ""
-            if kind == "relabel":
+            if kind in ("relabel", "reordered"):
                 label_b = "Variant X"
             elif kind == "identity":
                 material_b, refs_b = mat_b, [*FILLER_REFS, cite_a]
@@ -183,6 +184,8 @@ def generate(out: Path, n_per_type: int = 4, seed: int = 0,
                           ("Run 3", [base_a[0], _row(rng)[0], reused[2]])]
             elif kind == "clean":
                 rows_b = [("Baseline", _row(rng)), ("Proposed", _row(rng))]
+            elif kind == "reordered":   # columns swapped: no exact row match
+                rows_b = [("Baseline", _row(rng)), (label_b, [reused[2], reused[0], reused[1]])]
             else:
                 rows_b = [("Baseline", _row(rng)), (label_b, reused)]
             _write_pdf(d / "a.pdf", _paper(title_a, doi_a, mat_a, rows_a, FILLER_REFS))
@@ -232,6 +235,7 @@ def run(out_dir: Path, n_per_type: int = 4, seed: int = 0,
         findings = json.loads((d / "set" / "findings.json").read_text("utf-8"))
         want = ("fingerprint.curves.v1" if g["kind"] in CURVE_TYPES
                 else "fingerprint.rare_numbers.v1" if g["kind"] == "numbers"
+                else "fingerprint.table_rows_partial.v1" if g["kind"] == "reordered"
                 else "fingerprint.table_rows.v1")
         rows = [f for f in findings if f["detector"] == want]
         classes = [f["extra"].get("reuse_class") for f in rows]
