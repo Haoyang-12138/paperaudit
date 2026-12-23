@@ -126,6 +126,19 @@ def bench_inject(n_per_type: int, n_clean: int, seed: int, hard: bool, out_dir: 
         click.echo(f"false positive: {f}")
 
 
+@bench.command("sets")
+@click.option("--n", "n_per_type", default=4, show_default=True, help="groups per reuse type")
+@click.option("--seed", default=0, show_default=True)
+@click.option("--out", "out_dir", type=click.Path(file_okay=False), default="bench-sets")
+def bench_sets(n_per_type: int, seed: int, out_dir: str) -> None:
+    """Synthetic paper sets with injected cross-paper reuse: detection and reuse-class accuracy."""
+    from pathlib import Path
+
+    from .eval.set_inject import run as run_sets
+
+    click.echo(run_sets(Path(out_dir), n_per_type, seed).summary())
+
+
 @bench.command("extract")
 @click.argument("gold_dir", required=False, type=click.Path(exists=True, file_okay=False))
 @click.option("--json", "as_json", is_flag=True, help="Full per-table results as JSON")

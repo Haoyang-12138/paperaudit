@@ -52,3 +52,9 @@ def test_case_main_pdf_prefers_non_supplementary(tmp_path) -> None:
     pdfs = [tmp_path / "x-SI.pdf", tmp_path / "x.pdf"]
     assert main_pdf(pdfs, {}) == pdfs[1]
     assert main_pdf([tmp_path / "a.pdf", tmp_path / "b.pdf"], {"si": ["a.pdf"]}).name == "b.pdf"
+
+
+def test_year_like_alloy_grades() -> None:
+    assert facts("measured on alloy 2024 plates")["material"] == {"2024"}
+    assert facts("2024 aluminium plate")["material"] == {"2024"}
+    assert facts("first published in 2024 by the group")["material"] == set()
