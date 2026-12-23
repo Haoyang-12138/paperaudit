@@ -7,6 +7,7 @@ import pytest
 
 pytest.importorskip("pdfplumber")
 pytest.importorskip("reportlab")
+pytest.importorskip("matplotlib")
 
 from paperaudit.eval.set_inject import TYPES, run
 

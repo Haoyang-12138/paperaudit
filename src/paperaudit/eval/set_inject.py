@@ -28,9 +28,14 @@ from typing import Any
 
 from .inject import _write_pdf
 
-TYPES = ("relabel", "identity", "identity_core", "disclosed", "clean")
+TABLE_TYPES = ("relabel", "identity", "identity_core", "disclosed", "clean")
+CURVE_TYPES = ("curve_identity", "curve_shift", "curve_disclosed", "curve_clean")
+TYPES = TABLE_TYPES + CURVE_TYPES
 EXPECTED = {"relabel": "P-candidate", "identity": "P-candidate", "identity_core": "P-strong",
-            "disclosed": "legit_reuse", "clean": None}
+            "disclosed": "legit_reuse", "clean": None,
+            "curve_identity": "P-candidate", "curve_shift": "P-candidate",
+            "curve_disclosed": "legit_reuse", "curve_clean": None}
+LENGTHS = [40, 120, 250, 480]
 MATERIALS = ["alloy 5083", "alloy 6061", "alloy 7075", "alloy 2024"]
 FILL = "Synthetic text for testing; it describes no real experiment or laboratory."
 
@@ -72,10 +77,81 @@ FILLER_REFS = ["Z. Synth, Filler synthetic work one, J. Synth. 2018.",
                "Y. Synth, Filler synthetic work two, J. Synth. 2019."]
 
 
-def generate(out: Path, n_per_type: int = 4, seed: int = 0) -> list[dict[str, Any]]:
+def _walk(rng: random.Random, n: int = 80) -> list[float]:
+    y, out = 0.0, []
+    for _ in range(n):
+        y += rng.gauss(0, 1)
+        out.append(round(y, 4))
+    return out
+
+
+def _figure_paper(path: Path, title: str, doi: str, km: int, xs: list[float],
+                  ys: list[float], refs: list[str], caption_extra: str = "") -> None:
+    """One A4 page drawn with matplotlib: text, a vector line plot, its caption, a sentence
+    citing it (the only place the link length is stated), conclusions and references."""
+    import matplotlib
+
+    matplotlib.use("pdf")
+    matplotlib.rcParams["pdf.fonttype"] = 42
+    import matplotlib.pyplot as plt
+
+    fig = plt.figure(figsize=(8.27, 11.69))
+    lines = [(0.95, title, 11), (0.93, f"doi:{doi}", 8),
+             (0.90, "Abstract. We report the frequency stability of a fibre link.", 8),
+             (0.88, FILL, 8), (0.85, "1. Introduction", 9), (0.83, FILL, 8),
+             (0.81, FILL, 8)]
+    ax = fig.add_axes((0.15, 0.50, 0.7, 0.25))
+    ax.plot(xs, ys, "-", color="C0", lw=1)
+    ax.set_xlabel("Time (s)")
+    ax.set_ylabel("Phase (ps)")
+    lines += [(0.44, f"Fig. 1. Phase of the transferred signal.{caption_extra}", 8),
+              (0.40, f"Fig. 1 shows the phase measured over {km} km of fibre during one day.",
+               8),
+              (0.38, FILL, 8), (0.35, "5. Conclusions", 9),
+              (0.33, "The link is stable over the whole measurement.", 8),
+              (0.30, "References", 9)]
+    lines += [(0.28 - 0.02 * i, f"[{i + 1}] {r}", 8) for i, r in enumerate(refs)]
+    for y, t, size in lines:
+        fig.text(0.08, y, t, fontsize=size)
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def _curve_group(d: Path, gid: str, kind: str, rng: random.Random) -> None:
+    km_a, km_b = rng.sample(LENGTHS, 2)
+    xs = [float(i) for i in range(80)]
+    ys = _walk(rng)
+    doi_a, doi_b = f"10.5555/set.{gid}.a", f"10.5555/set.{gid}.b"
+    title_a = f"Synthetic link study {gid} part one"
+    cite_a = f"A. Synth, {title_a}, J. Synth. 2024. doi:{doi_a}"
+    _figure_paper(d / "a.pdf", title_a, doi_a, km_a, xs, ys, FILLER_REFS)
+    refs_b, km, cap, xb, yb = list(FILLER_REFS), km_b, "", xs, ys
+    if kind == "curve_shift":
+        cut = 6
+        xb = [x + 300.0 for x in xs[cut:]]
+        yb = [y + 7.5 for y in ys[:-cut]]
+    elif kind == "curve_disclosed":
+        refs_b, km, cap = [*FILLER_REFS, cite_a], km_a, " Data adapted from [3]."
+    elif kind == "curve_clean":
+        yb = _walk(rng)
+    _figure_paper(d / "b.pdf", f"Synthetic link study {gid} part two", doi_b, km, xb, yb,
+                  refs_b, cap)
+
+
+def generate(out: Path, n_per_type: int = 4, seed: int = 0,
+             types: tuple[str, ...] = TYPES) -> list[dict[str, Any]]:
     rng = random.Random(seed)
     groups = []
-    for kind in TYPES:
+    for kind in types:
+        if kind in CURVE_TYPES:
+            for i in range(n_per_type):
+                gid = f"{kind}-{i:02d}"
+                d = out / gid
+                d.mkdir(parents=True, exist_ok=True)
+                _curve_group(d, gid, kind, rng)
+                groups.append({"id": gid, "kind": kind, "dir": str(d),
+                               "expected": EXPECTED[kind]})
+            continue
         for i in range(n_per_type):
             gid = f"{kind}-{i:02d}"
             d = out / gid
@@ -117,26 +193,31 @@ class SetBenchResult:
     def summary(self) -> str:
         lines = [f"{'type':<14} found / n   right class / n   expected"]
         for k in TYPES:
+            if k not in self.total:
+                continue
             n = self.total.get(k, 0)
             lines.append(f"{k:<14} {self.found.get(k, 0):>3} / {n:<6}"
                          f"{self.right_class.get(k, 0):>5} / {n:<9}{EXPECTED[k]}")
         return "\n".join(lines)
 
 
-def run(out_dir: Path, n_per_type: int = 4, seed: int = 0) -> SetBenchResult:
+def run(out_dir: Path, n_per_type: int = 4, seed: int = 0,
+        types: tuple[str, ...] = TYPES) -> SetBenchResult:
     from ..fingerprint.corpus import run_set
 
     out_dir.mkdir(parents=True, exist_ok=True)
     res = SetBenchResult()
-    for g in generate(out_dir / "papers", n_per_type, seed):
+    for g in generate(out_dir / "papers", n_per_type, seed, types):
         d = Path(g["dir"])
         run_set([d / "a.pdf", d / "b.pdf"], d / "set")
         findings = json.loads((d / "set" / "findings.json").read_text("utf-8"))
-        rows = [f for f in findings if f["detector"] == "fingerprint.table_rows.v1"]
+        want = ("fingerprint.curves.v1" if g["kind"] in CURVE_TYPES
+                else "fingerprint.table_rows.v1")
+        rows = [f for f in findings if f["detector"] == want]
         classes = [f["extra"].get("reuse_class") for f in rows]
         kind = g["kind"]
         res.total[kind] = res.total.get(kind, 0) + 1
-        if kind == "clean":
+        if kind in ("clean", "curve_clean"):
             ok_found = not findings
             ok_class = not findings
         else:

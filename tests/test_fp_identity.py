@@ -30,12 +30,21 @@ def _series(seed: int, n: int = 300) -> list[tuple[float, float]]:
 def test_shifted_copy_across_papers() -> None:
     base = _series(1)
     shifted = [(x + 3.0, y + 5.0) for x, y in base]
-    a = NS(kind="line", points=base)
-    b = NS(kind="line", points=shifted)
+    a = NS(kind="line", points=base, x_scale="linear", y_scale="linear")
+    b = NS(kind="line", points=shifted, x_scale="linear", y_scale="linear")
     assert _shifted_copy(a, b) is not None
-    c = NS(kind="line", points=_series(2))
+    # relabelled to start much later: no overlap with the original time axis at all
+    late = NS(kind="line", points=[(x + 500.0, y - 2.0) for x, y in base[10:]],
+              x_scale="linear", y_scale="linear")
+    assert _shifted_copy(a, late) is not None
+    c = NS(kind="line", points=_series(2), x_scale="linear", y_scale="linear")
     assert _shifted_copy(a, c) is None
-    assert _shifted_copy(NS(kind="markers", points=base), b) is None
+    # same values on a ten times longer time base are not one record
+    slow = NS(kind="line", points=[(x * 10, y) for x, y in base], x_scale="linear",
+              y_scale="linear")
+    assert _shifted_copy(a, slow) is None
+    assert _shifted_copy(NS(kind="markers", points=base, x_scale="linear",
+                            y_scale="linear"), b) is None
 
 
 def _paper_ns(captions: dict[str, str], citing: dict[str, str]):
