@@ -82,6 +82,7 @@ class Paper:
     numbers: dict[str, list[tuple[str, int | None]]] = field(default_factory=dict)
     citing: dict[str, str] = field(default_factory=dict)  # "Fig. 3" → sentences citing it
     summary_text: str = ""   # abstract + conclusions: where a paper states its main results
+    first_text: str = ""     # first page, for telling SI and versions of one work apart
 
     @property
     def doc_id(self) -> str:
@@ -108,6 +109,7 @@ def paper_from_result(pdf: Path, res: RunResult) -> Paper:
     title = next((ln.strip() for ln in first.splitlines() if len(ln.strip()) > 20), pdf.stem)
     refs = parse_references(res.layout)
     p = Paper(pdf.stem, res, doi, title, " ".join(e.text for e in refs.entries.values()))
+    p.first_text = first
     for t in res.tables:
         if t.status != "ok":
             continue
@@ -302,8 +304,82 @@ def compare_images(a: Paper, b: Paper, max_bits: int = 6) -> list[Finding]:
     return out
 
 
+SI_HEAD = re.compile(r"supporting\s+information|supplementa(ry|l)\s+(information|material|data)|"
+                     r"electronic\s+supplementary", re.IGNORECASE)
+SI_FILE = re.compile(r"(^|[^a-z])(si|esi|supp|suppl|supplement(ary)?|mmc\d*)([^a-z]|$)",
+                     re.IGNORECASE)
+STOPWORDS = {"with", "from", "that", "this", "their", "using", "based", "study", "analysis",
+             "supporting", "information", "supplementary", "material", "for"}
+
+
+def _title_words(t: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z]{4,}", (t or "").lower()) if w not in STOPWORDS}
+
+
+def _jaccard(a: set[str], b: set[str]) -> float:
+    return len(a & b) / len(a | b) if a and b else 0.0
+
+
+def same_work(a: Paper, b: Paper) -> str | None:
+    """Why two documents are one work (so their shared data is not cross-paper reuse):
+    'supplementary' (one is the other's SI) or 'version' (preprint / published version with
+    the same title). None if they are separate works. Deliberately strict: wrongly joining two
+    papers would hide reuse between them."""
+    for main, si in ((a, b), (b, a)):
+        looks_si = bool(SI_FILE.search(si.name) or SI_HEAD.search(si.first_text[:800]))
+        if not looks_si or SI_HEAD.search(main.first_text[:300]):
+            continue
+        stem = SI_FILE.sub(" ", si.name).strip(" -_").lower()
+        if ((main.doi and main.doi.lower() in si.first_text.lower().replace(" ", ""))
+                or stem == main.name.lower()
+                or _jaccard(_title_words(main.title), _title_words(si.first_text[:600])) >= 0.6):
+            return "supplementary"
+    # versions: identical titles (every word, number and roman numeral counts, so
+    # "Part I" and "Part II" of a series stay separate works and are compared)
+    na, nb = _norm_title(a.title), _norm_title(b.title)
+    doi_ok = (not a.doi or not b.doi or a.doi.lower() == b.doi.lower()
+              or any(d.lower().startswith(PREPRINT_DOI) for d in (a.doi, b.doi)))
+    if len(na.split()) >= 4 and na == nb and doi_ok:
+        return "version"
+    return None
+
+
+# DOI prefixes of preprint servers (arXiv, bioRxiv/medRxiv, Research Square, SSRN, Preprints,
+# ChemRxiv, TechRxiv, OSF): a preprint and its journal version have different DOIs
+PREPRINT_DOI = ("10.48550/", "10.1101/", "10.21203/", "10.2139/", "10.20944/", "10.26434/",
+                "10.36227/", "10.31219/", "10.31234/")
+
+
+def _norm_title(t: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", (t or "").lower()))
+
+
+def families(papers: list[Paper]) -> list[tuple[list[str], str]]:
+    """Groups of documents that are one work, with the reasons that joined them."""
+    parent = {p.name: p.name for p in papers}
+    why: dict[str, set[str]] = defaultdict(set)
+
+    def find(x: str) -> str:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for a, b in combinations(papers, 2):
+        r = same_work(a, b)
+        if r:
+            ra, rb = find(a.name), find(b.name)
+            parent[rb] = ra
+            why[ra] |= why.pop(rb, set()) | {r}
+    groups: dict[str, list[str]] = defaultdict(list)
+    for p in papers:
+        groups[find(p.name)].append(p.name)
+    return [(sorted(g), ", ".join(sorted(why[r]))) for r, g in groups.items() if len(g) > 1]
+
+
 def compare(papers: list[Paper]) -> list[Finding]:
     out: list[Finding] = []
+    fam = {n: i for i, (names, _) in enumerate(families(papers)) for n in names}
     # an image found in three or more papers of a set is publisher artwork, not data
     seen_in: dict[str, set[str]] = defaultdict(set)
     for p in papers:
@@ -312,6 +388,8 @@ def compare(papers: list[Paper]) -> list[Finding]:
                 seen_in[sha].add(p.name)
     common = {sha for sha, names in seen_in.items() if len(names) >= 3}
     for a, b in combinations(papers, 2):
+        if a.name in fam and fam.get(a.name) == fam.get(b.name):
+            continue     # one work (main text + SI, or two versions): sharing data is expected
         out += [f for f in compare_images(a, b)
                 if not ({f.extra.get("sha_a"), f.extra.get("sha_b")} & common)]
         matched_raws: set[str] = set()
@@ -555,6 +633,10 @@ def run_set(pdfs: list[Path], out: Path, seed: Path | None = None,
           f"({c['curves_excluded']}) | {c['images']} |" for c in cov]
     L += ["", ("Excluded curves: bar charts and series with fewer than "
                f"{MIN_POINTS} points (too short to tell reuse from coincidence).")]
+    fams = families(papers)
+    if fams:
+        L += ["", "Treated as one work and not compared with each other (their shared data is "
+              "expected): " + "; ".join(f"{' + '.join(n)} ({r})" for n, r in fams) + "."]
     L += ["", "## Cross-paper matches", ""]
     if not findings:
         L.append("None at the tested scope (table rows, rare numbers, calibrated curves).")

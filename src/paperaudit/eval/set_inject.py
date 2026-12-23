@@ -28,11 +28,13 @@ from typing import Any
 
 from .inject import _write_pdf
 
-TABLE_TYPES = ("relabel", "identity", "identity_core", "disclosed", "numbers", "clean")
+TABLE_TYPES = ("relabel", "identity", "identity_core", "disclosed", "numbers", "clean",
+               "si_family", "version_family")
 CURVE_TYPES = ("curve_identity", "curve_shift", "curve_disclosed", "curve_clean")
 TYPES = TABLE_TYPES + CURVE_TYPES
 EXPECTED = {"relabel": "P-candidate", "identity": "P-candidate", "identity_core": "P-strong",
             "disclosed": "legit_reuse", "numbers": "undetermined", "clean": None,
+            "si_family": "same_work", "version_family": "same_work",
             "curve_identity": "P-candidate", "curve_shift": "P-candidate",
             "curve_disclosed": "legit_reuse", "curve_clean": None}
 LENGTHS = [40, 120, 250, 480]
@@ -184,6 +186,15 @@ def generate(out: Path, n_per_type: int = 4, seed: int = 0,
             else:
                 rows_b = [("Baseline", _row(rng)), (label_b, reused)]
             _write_pdf(d / "a.pdf", _paper(title_a, doi_a, mat_a, rows_a, FILLER_REFS))
+            if kind in ("si_family", "version_family"):
+                if kind == "si_family":   # the paper's own SI repeats its table
+                    b_title, b_doi = f"Supporting Information for: {title_a}", doi_a
+                else:                     # the preprint of the same paper
+                    b_title, b_doi = title_a, f"10.48550/arXiv.{gid}"
+                _write_pdf(d / "b.pdf", _paper(b_title, b_doi, mat_a, rows_a, FILLER_REFS))
+                groups.append({"id": gid, "kind": kind, "dir": str(d),
+                               "expected": EXPECTED[kind]})
+                continue
             _write_pdf(d / "b.pdf", _paper(f"Synthetic coding study {gid} part two", doi_b,
                                            material_b, rows_b, refs_b, extra))
             groups.append({"id": gid, "kind": kind, "dir": str(d),
@@ -226,7 +237,11 @@ def run(out_dir: Path, n_per_type: int = 4, seed: int = 0,
         classes = [f["extra"].get("reuse_class") for f in rows]
         kind = g["kind"]
         res.total[kind] = res.total.get(kind, 0) + 1
-        if kind in ("clean", "curve_clean"):
+        if kind in ("si_family", "version_family"):
+            corpus = (d / "set" / "CORPUS.md").read_text("utf-8")
+            ok_found = "Treated as one work" in corpus
+            ok_class = ok_found and not rows
+        elif kind in ("clean", "curve_clean"):
             ok_found = not findings
             ok_class = not findings
         elif kind == "numbers":

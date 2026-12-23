@@ -133,3 +133,26 @@ def test_chance_of_shared_numbers() -> None:
     few = {f"{i}.{1000 + 37 * i}": 1 for i in range(1, 6)}
     lam, p = chance_of_shared(few, few, set(), 5)
     assert lam < 0.01 and p < 1e-9
+
+
+def test_same_work_is_strict() -> None:
+    from paperaudit.fingerprint.corpus import same_work
+
+    def doc(name: str, title: str, doi: str | None, first: str = ""):
+        p = _paper_ns({}, {})
+        p.name, p.title, p.doi, p.first_text = name, title, doi, first or title
+        return p
+
+    main = doc("x", "Stable transfer of microwave signals over fibre links", "10.5555/x")
+    si = doc("x-SI", "Supporting Information", None,
+             "Supporting Information for: Stable transfer of microwave signals over fibre "
+             "links. doi:10.5555/x")
+    assert same_work(main, si) == "supplementary"
+    pre = doc("pre", main.title, "10.48550/arXiv.0001")
+    assert same_work(main, pre) == "version"
+    # Part I / Part II of a series, and same title with two journal DOIs: separate works
+    p1 = doc("p1", "Synthetic transfer study part I", "10.5555/p1")
+    p2 = doc("p2", "Synthetic transfer study part II", "10.5555/p2")
+    assert same_work(p1, p2) is None
+    twin = doc("twin", main.title, "10.5555/other")
+    assert same_work(main, twin) is None
