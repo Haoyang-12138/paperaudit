@@ -76,6 +76,39 @@ def _paper(title: str, doi: str, material: str, rows: list[tuple[str, list[str]]
     return ops
 
 
+SHORT_FILL = "Synthetic text; no real experiment."
+
+
+def _paper_hard(title: str, doi: str, material: str, rows: list[tuple[str, list[str]]],
+                refs: list[str], abstract_extra: str = "") -> list[tuple[Any, ...]]:
+    """Two-column page: the table sits in the left column beside running prose, its caption
+    does not name the material, and the only sentence stating it is in the right column and
+    broken across two lines."""
+    L, R = 56, 310
+    ops: list[tuple[Any, ...]] = [
+        ("text", L, 50, title), ("text", L, 62, f"doi:{doi}"),
+        ("text", L, 80, f"Abstract. We measure rate savings.{abstract_extra}"),
+        ("text", L, 104, "1. Introduction")]
+    ops += [("text", L, 118 + 12 * i, SHORT_FILL) for i in range(3)]
+    ops += [("text", L, 162, "Table 1. Rate savings (%)."), ("line", L, 168, 290, 168),
+            ("text", L, 180, "Method"), ("text", L + 80, 180, "A (%)"),
+            ("text", L + 135, 180, "B (%)"), ("text", L + 190, 180, "C (%)"),
+            ("line", L, 185, 290, 185)]
+    y = 198
+    for label, vals in rows:
+        ops += [("text", L, y, label[:14])] + [("text", L + 80 + 55 * i, y, v)
+                                               for i, v in enumerate(vals)]
+        y += 12
+    ops.append(("line", L, y - 6, 290, y - 6))
+    ops += [("text", L, y + 12 + 12 * i, SHORT_FILL) for i in range(4)]
+    right = [SHORT_FILL, SHORT_FILL, "All measurements in Table 1 were taken on",
+             f"{material} plates under the same conditions.", SHORT_FILL, SHORT_FILL,
+             "5. Conclusions", "The proposed method gives the largest savings.", "References"]
+    right += [f"[{i}] {r}"[:46] for i, r in enumerate(refs, 1)]
+    ops += [("text", R, 118 + 12 * i, t) for i, t in enumerate(right)]
+    return ops
+
+
 FILLER_REFS = ["Z. Synth, Filler synthetic work one, J. Synth. 2018.",
                "Y. Synth, Filler synthetic work two, J. Synth. 2019."]
 
@@ -142,8 +175,9 @@ def _curve_group(d: Path, gid: str, kind: str, rng: random.Random) -> None:
 
 
 def generate(out: Path, n_per_type: int = 4, seed: int = 0,
-             types: tuple[str, ...] = TYPES) -> list[dict[str, Any]]:
+             types: tuple[str, ...] = TYPES, hard: bool = False) -> list[dict[str, Any]]:
     rng = random.Random(seed)
+    layout = _paper_hard if hard else _paper
     groups = []
     for kind in types:
         if kind in CURVE_TYPES:
@@ -197,17 +231,17 @@ def generate(out: Path, n_per_type: int = 4, seed: int = 0,
                 rows_b = [("Baseline", _row(rng)), (label_b, [reused[2], reused[0], reused[1]])]
             else:
                 rows_b = [("Baseline", _row(rng)), (label_b, reused)]
-            _write_pdf(d / "a.pdf", _paper(title_a, doi_a, mat_a, rows_a, refs_a))
+            _write_pdf(d / "a.pdf", layout(title_a, doi_a, mat_a, rows_a, refs_a))
             if kind in ("si_family", "version_family"):
                 if kind == "si_family":   # the paper's own SI repeats its table
                     b_title, b_doi = f"Supporting Information for: {title_a}", doi_a
                 else:                     # the preprint of the same paper
                     b_title, b_doi = title_a, f"10.48550/arXiv.{gid}"
-                _write_pdf(d / "b.pdf", _paper(b_title, b_doi, mat_a, rows_a, FILLER_REFS))
+                _write_pdf(d / "b.pdf", layout(b_title, b_doi, mat_a, rows_a, FILLER_REFS))
                 groups.append({"id": gid, "kind": kind, "dir": str(d),
                                "expected": EXPECTED[kind]})
                 continue
-            _write_pdf(d / "b.pdf", _paper(f"Synthetic coding study {gid} part two", doi_b,
+            _write_pdf(d / "b.pdf", layout(f"Synthetic coding study {gid} part two", doi_b,
                                            material_b, rows_b, refs_b, extra))
             groups.append({"id": gid, "kind": kind, "dir": str(d),
                            "expected": EXPECTED[kind]})
@@ -233,12 +267,12 @@ class SetBenchResult:
 
 
 def run(out_dir: Path, n_per_type: int = 4, seed: int = 0,
-        types: tuple[str, ...] = TYPES) -> SetBenchResult:
+        types: tuple[str, ...] = TYPES, hard: bool = False) -> SetBenchResult:
     from ..fingerprint.corpus import run_set
 
     out_dir.mkdir(parents=True, exist_ok=True)
     res = SetBenchResult()
-    for g in generate(out_dir / "papers", n_per_type, seed, types):
+    for g in generate(out_dir / "papers", n_per_type, seed, types, hard):
         d = Path(g["dir"])
         run_set([d / "a.pdf", d / "b.pdf"], d / "set")
         findings = json.loads((d / "set" / "findings.json").read_text("utf-8"))

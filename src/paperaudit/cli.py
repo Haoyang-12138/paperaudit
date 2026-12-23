@@ -130,13 +130,14 @@ def bench_inject(n_per_type: int, n_clean: int, seed: int, hard: bool, out_dir: 
 @click.option("--n", "n_per_type", default=4, show_default=True, help="groups per reuse type")
 @click.option("--seed", default=0, show_default=True)
 @click.option("--out", "out_dir", type=click.Path(file_okay=False), default="bench-sets")
-def bench_sets(n_per_type: int, seed: int, out_dir: str) -> None:
+@click.option("--hard", is_flag=True, help="two-column tables, identity only in running text")
+def bench_sets(n_per_type: int, seed: int, out_dir: str, hard: bool) -> None:
     """Synthetic paper sets with injected cross-paper reuse: detection and reuse-class accuracy."""
     from pathlib import Path
 
     from .eval.set_inject import run as run_sets
 
-    click.echo(run_sets(Path(out_dir), n_per_type, seed).summary())
+    click.echo(run_sets(Path(out_dir), n_per_type, seed, hard=hard).summary())
 
 
 @bench.command("extract")
