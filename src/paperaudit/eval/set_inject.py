@@ -28,13 +28,13 @@ from typing import Any
 
 from .inject import _write_pdf
 
-TABLE_TYPES = ("relabel", "reordered", "identity", "identity_core", "disclosed", "numbers",
-               "clean",
+TABLE_TYPES = ("relabel", "reordered", "identity", "identity_core", "disclosed", "shared_baseline",
+               "numbers", "clean",
                "si_family", "version_family")
 CURVE_TYPES = ("curve_identity", "curve_shift", "curve_disclosed", "curve_clean")
 TYPES = TABLE_TYPES + CURVE_TYPES
 EXPECTED = {"relabel": "P-candidate", "reordered": "P-candidate", "identity": "P-candidate", "identity_core": "P-strong",
-            "disclosed": "legit_reuse", "numbers": "undetermined", "clean": None,
+            "disclosed": "legit_reuse", "shared_baseline": "legit_reuse", "numbers": "undetermined", "clean": None,
             "si_family": "same_work", "version_family": "same_work",
             "curve_identity": "P-candidate", "curve_shift": "P-candidate",
             "curve_disclosed": "legit_reuse", "curve_clean": None}
@@ -166,6 +166,7 @@ def generate(out: Path, n_per_type: int = 4, seed: int = 0,
             rows_a = [("Baseline", _row(rng)), ("Proposed", reused)]
             cite_a = f"A. Synth, {title_a}, J. Synth. 2024. doi:{doi_a}"
             refs_b = list(FILLER_REFS)
+            refs_a = list(FILLER_REFS)
             label_b, material_b, extra = "Proposed", mat_a, ""
             if kind in ("relabel", "reordered"):
                 label_b = "Variant X"
@@ -176,7 +177,15 @@ def generate(out: Path, n_per_type: int = 4, seed: int = 0,
                 extra = f" The best saving is {reused[2]} %."
             elif kind == "disclosed":
                 refs_b = [*FILLER_REFS, cite_a]
-            if kind == "numbers":
+            if kind == "shared_baseline":
+                # both copy one published baseline and cite it (under different numbers)
+                third = "C. Third, A published synthetic baseline method, J. Synth. 2020."
+                base_vals = _row(rng)
+                rows_a = [("Method Z [3]", base_vals), ("Proposed", reused)]
+                refs_a = [*FILLER_REFS, third]
+                rows_b = [("Method Z [1]", base_vals), ("Proposed", _row(rng))]
+                refs_b = [third, *FILLER_REFS]
+            elif kind == "numbers":
                 # A's values scattered over B's rows: no whole row matches, numbers do
                 base_a = rows_a[0][1]
                 rows_b = [("Run 1", [reused[0], *_row(rng)[:2]]),
@@ -188,7 +197,7 @@ def generate(out: Path, n_per_type: int = 4, seed: int = 0,
                 rows_b = [("Baseline", _row(rng)), (label_b, [reused[2], reused[0], reused[1]])]
             else:
                 rows_b = [("Baseline", _row(rng)), (label_b, reused)]
-            _write_pdf(d / "a.pdf", _paper(title_a, doi_a, mat_a, rows_a, FILLER_REFS))
+            _write_pdf(d / "a.pdf", _paper(title_a, doi_a, mat_a, rows_a, refs_a))
             if kind in ("si_family", "version_family"):
                 if kind == "si_family":   # the paper's own SI repeats its table
                     b_title, b_doi = f"Supporting Information for: {title_a}", doi_a
