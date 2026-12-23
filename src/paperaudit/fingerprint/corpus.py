@@ -660,6 +660,49 @@ def comparable_curve(c: Any) -> bool:
                 and len(c.points) >= MIN_POINTS)
 
 
+CLASS_ORDER = ["P-strong", "P-candidate", "reporting_issue", None, "legit_reuse"]
+CLASS_MEANING = {
+    "P-strong": "same data under another stated identity, presented as new and on a main result",
+    "P-candidate": "same data under another stated identity (or label); needs a person to check",
+    "reporting_issue": "same data and identity, but the reuse is not disclosed",
+    None: "the four questions could not all be answered from the papers",
+    "legit_reuse": "disclosed reuse of the same experiment (citation or a shared cited source)",
+}
+
+
+def _yn(v: Any) -> str:
+    return "—" if v is None else ("yes" if v is True else "no" if v is False else str(v))
+
+
+def match_sections(findings: list[Finding]) -> list[str]:
+    """Cross-paper matches grouped by reuse class, most serious first, each with the four
+    P answers and the evidence behind the identity answer."""
+    L: list[str] = []
+    by: dict[Any, list[Finding]] = defaultdict(list)
+    for f in findings:
+        by[f.extra.get("reuse_class")].append(f)
+    for cls in CLASS_ORDER:
+        group = by.get(cls, [])
+        if not group:
+            continue
+        L += ["", f"### {cls or 'undetermined'} ({len(group)})", "", f"_{CLASS_MEANING[cls]}_",
+              "", "| match | disclosed | same identity | role | main result | evidence |",
+              "|---|---|---|---|---|---|"]
+        for f in group:
+            pq = f.p_questions
+            ev = []
+            for typ, d in (f.extra.get("identity") or {}).items():
+                ev.append(f"{typ}: {', '.join(d['a'])} vs {', '.join(d['b'])}")
+            if f.extra.get("shared_source"):
+                ev.append(f"both cite: {f.extra['shared_source']}")
+            obs = f.observed.replace("|", "/")
+            L.append(f"| [{f.severity.value}] {obs[:220]} | {_yn(pq.disclosed if pq else None)} | "
+                     f"{_yn(pq.identity_consistent if pq else None)} | "
+                     f"{_yn(pq.role if pq else None)} | {_yn(pq.core if pq else None)} | "
+                     f"{'; '.join(ev).replace('|', '/') or '—'} |")
+    return L
+
+
 def coverage(papers: list[Paper]) -> list[dict[str, Any]]:
     """What each paper contributed to the comparison (FP coverage, reported with every set run)."""
     out = []
@@ -715,10 +758,7 @@ def run_set(pdfs: list[Path], out: Path, seed: Path | None = None,
     L += ["", "## Cross-paper matches", ""]
     if not findings:
         L.append("None at the tested scope (table rows, rare numbers, calibrated curves).")
-    for f in findings:
-        L.append(f"- [{f.severity.value}] `{f.detector}` — {f.observed} — reuse class: "
-                 f"{f.extra.get('reuse_class') or 'undetermined'}; disclosed: "
-                 f"{f.p_questions.disclosed if f.p_questions else None}")
+    L += match_sections(findings)
     L += control_section(out.parent.parent, papers, [papers[i] for i in deep])
     L += ["", "## Deep audits", "",
           ("All papers (deep_all)." if deep_all else
