@@ -330,10 +330,13 @@ def compare(papers: list[Paper]) -> list[Finding]:
                             verbatim=key_b)],
                     _label(key) == _label(key_b), "table_rows", ids=(tid, tid_b), values=vec))
         shared = sorted(set(a.numbers) & set(b.numbers) - matched_raws)
-        if len(shared) >= 3:
+        lam, p_chance = chance_of_shared(a.numbers, b.numbers, matched_raws, len(shared))
+        if len(shared) >= 3 and p_chance < CHANCE_P:
             out.append(_finding(
                 a, b, f"{a.name} and {b.name} share {len(shared)} numbers printed with ≥4 "
-                f"significant digits: {', '.join(shared[:12])}",
+                f"significant digits: {', '.join(shared[:12])} (about {lam:.2g} expected by "
+                f"chance for numbers of these formats; probability of {len(shared)} or more "
+                f"by chance {p_chance:.1g})",
                 [Anchor(doc_id=a.doc_id, locator=a.numbers[shared[0]][0][0],
                         page=a.numbers[shared[0]][0][1], verbatim=shared[0]),
                  Anchor(doc_id=b.doc_id, locator=b.numbers[shared[0]][0][0],
@@ -421,6 +424,51 @@ def control_section(case: Path, papers: list[Paper], deep: list[Paper]) -> list[
                "report. Papers are matched to controls by their first-page DOI (or a DOI suffix "
                "in the file name).")]
     return L
+
+
+CHANCE_P = 1e-4
+
+
+def _format(raw: str) -> tuple[int, int, bool]:
+    c = _clean(raw)
+    neg = c.startswith("-")
+    c = c.lstrip("+-")
+    whole, _, frac = c.partition(".")
+    return len(whole.lstrip("0") or "0"), len(frac), neg
+
+
+def _space(fmt: tuple[int, int, bool]) -> float:
+    """How many distinct numbers share this printed format (e.g. dd.dd → 9000)."""
+    whole, frac, _ = fmt
+    if whole == 1 and frac:
+        return 10.0 ** (whole + frac)            # 0.xxxx … 9.xxxx
+    return 9 * 10.0 ** (whole - 1 + frac)
+
+
+def chance_of_shared(na: dict[str, Any], nb: dict[str, Any], skip: set[str],
+                     k: int) -> tuple[float, float]:
+    """Expected number of exact coincidences between two papers' numbers, format by format
+    (Σ n_a·n_b / space), and the Poisson probability of k or more by chance. Papers with
+    hundreds of percentages share several two-decimal values by chance alone."""
+    import math
+
+    ca: dict[tuple[int, int, bool], int] = defaultdict(int)
+    cb: dict[tuple[int, int, bool], int] = defaultdict(int)
+    for raw in na:
+        if raw not in skip:
+            ca[_format(raw)] += 1
+    for raw in nb:
+        if raw not in skip:
+            cb[_format(raw)] += 1
+    lam = sum(n * cb[f] / _space(f) for f, n in ca.items() if f in cb)
+    if k <= 0:
+        return lam, 1.0
+    term = math.exp(-lam)
+    below = 0.0
+    for i in range(k):
+        below += term
+        term *= lam / (i + 1)
+    return lam, max(0.0, 1.0 - below)
 
 
 def _shifted_copy(ca: Any, cb: Any) -> str | None:

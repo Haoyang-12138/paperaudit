@@ -28,11 +28,11 @@ from typing import Any
 
 from .inject import _write_pdf
 
-TABLE_TYPES = ("relabel", "identity", "identity_core", "disclosed", "clean")
+TABLE_TYPES = ("relabel", "identity", "identity_core", "disclosed", "numbers", "clean")
 CURVE_TYPES = ("curve_identity", "curve_shift", "curve_disclosed", "curve_clean")
 TYPES = TABLE_TYPES + CURVE_TYPES
 EXPECTED = {"relabel": "P-candidate", "identity": "P-candidate", "identity_core": "P-strong",
-            "disclosed": "legit_reuse", "clean": None,
+            "disclosed": "legit_reuse", "numbers": "undetermined", "clean": None,
             "curve_identity": "P-candidate", "curve_shift": "P-candidate",
             "curve_disclosed": "legit_reuse", "curve_clean": None}
 LENGTHS = [40, 120, 250, 480]
@@ -173,8 +173,16 @@ def generate(out: Path, n_per_type: int = 4, seed: int = 0,
                 extra = f" The best saving is {reused[2]} %."
             elif kind == "disclosed":
                 refs_b = [*FILLER_REFS, cite_a]
-            rows_b = ([("Baseline", _row(rng)), (label_b, reused)] if kind != "clean"
-                      else [("Baseline", _row(rng)), ("Proposed", _row(rng))])
+            if kind == "numbers":
+                # A's values scattered over B's rows: no whole row matches, numbers do
+                base_a = rows_a[0][1]
+                rows_b = [("Run 1", [reused[0], *_row(rng)[:2]]),
+                          ("Run 2", [_row(rng)[0], reused[1], _row(rng)[0]]),
+                          ("Run 3", [base_a[0], _row(rng)[0], reused[2]])]
+            elif kind == "clean":
+                rows_b = [("Baseline", _row(rng)), ("Proposed", _row(rng))]
+            else:
+                rows_b = [("Baseline", _row(rng)), (label_b, reused)]
             _write_pdf(d / "a.pdf", _paper(title_a, doi_a, mat_a, rows_a, FILLER_REFS))
             _write_pdf(d / "b.pdf", _paper(f"Synthetic coding study {gid} part two", doi_b,
                                            material_b, rows_b, refs_b, extra))
@@ -212,6 +220,7 @@ def run(out_dir: Path, n_per_type: int = 4, seed: int = 0,
         run_set([d / "a.pdf", d / "b.pdf"], d / "set")
         findings = json.loads((d / "set" / "findings.json").read_text("utf-8"))
         want = ("fingerprint.curves.v1" if g["kind"] in CURVE_TYPES
+                else "fingerprint.rare_numbers.v1" if g["kind"] == "numbers"
                 else "fingerprint.table_rows.v1")
         rows = [f for f in findings if f["detector"] == want]
         classes = [f["extra"].get("reuse_class") for f in rows]
@@ -220,6 +229,11 @@ def run(out_dir: Path, n_per_type: int = 4, seed: int = 0,
         if kind in ("clean", "curve_clean"):
             ok_found = not findings
             ok_class = not findings
+        elif kind == "numbers":
+            # shared numbers alone cannot say what was reused: the class stays undetermined
+            ok_found = bool(rows)
+            ok_class = bool(rows) and all(c is None for c in classes) and not any(
+                f["detector"] == "fingerprint.table_rows.v1" for f in findings)
         else:
             ok_found = bool(rows)
             ok_class = g["expected"] in classes

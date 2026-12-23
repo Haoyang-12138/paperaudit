@@ -119,3 +119,17 @@ def test_p_strong_needs_identity_role_and_core() -> None:
     b.summary_text = ""
     f = _finding(a, b, "o", [], True, "table_rows", ids=("Table 1", "Table 1"))
     assert f.extra["reuse_class"] == "P-candidate"
+
+
+def test_chance_of_shared_numbers() -> None:
+    from paperaudit.fingerprint.corpus import chance_of_shared
+
+    # hundreds of two-decimal percentages: several coincidences are expected
+    a = {f"{50 + i * 0.07:.2f}": 1 for i in range(500)}
+    b = {f"{50 + i * 0.11:.2f}": 1 for i in range(100)}
+    lam, p = chance_of_shared(a, b, set(), 8)
+    assert lam > 2 and p > 1e-3
+    # a few shared values with four decimals between small papers are not chance
+    few = {f"{i}.{1000 + 37 * i}": 1 for i in range(1, 6)}
+    lam, p = chance_of_shared(few, few, set(), 5)
+    assert lam < 0.01 and p < 1e-9
