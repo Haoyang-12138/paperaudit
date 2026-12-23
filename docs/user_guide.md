@@ -105,12 +105,70 @@ instructions that appear inside a paper; the hidden-instruction check reports th
    Decisions persist and are applied on the next run.
 5. **Expand only with a trigger.** If a finding is strong and touches a main result, or the same
    data appears in another document, `paperaudit investigate authors|candidates|fetch` proposes
-   related papers; you confirm people and select works. `paperaudit set run` fingerprints them all
-   and deep-audits only those that match.
+   related papers; you confirm people and select works. `paperaudit set run` compares them all
+   (section 5).
 6. **Outputs.** `paperaudit export RUN... --out case.zip` writes an evidence package with a sha256
    manifest; `paperaudit letter` drafts a raw-data request.
 
-## 5. Reading findings
+## 5. Paper sets: comparing a group's papers (the core)
+
+The strongest evidence comes from comparing papers of one group, one instrument or one data
+set with each other, not from reading one paper closely. A paper set does that.
+
+**What goes in.** Put the PDFs in the case's `corpus/` folder (the case's main paper is added
+automatically), or let `paperaudit investigate fetch` put the works you selected there. Add
+posters, theses, preprints and SI files too: the key data are often only there.
+
+**Run.** `paperaudit set run cases/c1`. Each paper's fingerprint is cached
+(`fingerprint.pkl`, checked against the PDF's sha256 and the tool version), so you can add
+papers one at a time and an interrupted run resumes; only new papers are processed. The seed
+and papers with a cross-paper match are then deep-audited (`--deep-all` audits every paper).
+
+**What is compared**, pair by pair:
+
+* table rows: identical rows, and partial matches (columns reordered, a value edited, a column
+  dropped: at least three distinctive values covering three quarters of the shorter row);
+* rare numbers (at least four significant digits, constants and year-like numbers left out),
+  reported only when chance cannot explain them: the expected number of coincidences is
+  computed per number format, and the finding states it with the probability;
+* calibrated curves: the same points, a common offset, or one record shifted in time and level
+  (bar charts and series shorter than five points are not compared);
+* experimental images (logos, banners and images repeated across pages or papers are ignored).
+
+**One work is not compared with itself.** A paper, its SI and its preprint share data by design.
+They are grouped as one work and not compared with each other; `CORPUS.md` lists such groups.
+The rule is strict on purpose (identical titles; SI recognised by its first page): wrongly
+joining two papers would hide reuse between them, so "Part I" and "Part II" stay separate.
+
+**The four P questions.** Every match is judged from the papers' own words:
+
+1. *Disclosed?* One paper cites the other, or both rows cite the same third work.
+2. *Same identity?* The material, distance or temperature each paper states for the reused item
+   (caption and the sentences citing it), or the row label.
+3. *New evidence or background?* A reference marker or "adapted from" near the item makes it
+   background.
+4. *Main result?* The abstract or conclusion names the item or quotes its values (unknown when
+   the paper has no recognisable abstract/conclusion headings).
+
+| class | meaning |
+|---|---|
+| P-strong | another stated identity, presented as new, on a main result |
+| P-candidate | another stated identity (or label): check it |
+| reporting_issue | same identity, reuse not disclosed |
+| undetermined | the questions could not all be answered |
+| legit_reuse | disclosed reuse of the same experiment |
+
+**Reading `CORPUS.md`.** "What was compared" says how many rows, numbers, curves and images each
+paper contributed: a paper with nothing in a column was *not tested* on that evidence. Matches
+are grouped by class, most serious first, with the four answers and the identity facts each
+side states. A match is a reason to look, never a conclusion.
+
+**Benchmark.** `paperaudit bench sets [--hard]` builds synthetic paper sets with known reuse
+(relabelled, reordered or re-identified rows, shifted curves, shared cited baselines, SI and
+preprints, clean pairs) and reports detection and class accuracy. It shows the rules work as
+designed; it does not replace a real group with known problems.
+
+## 6. Reading findings
 
 * **Severity** (info, minor, major, critical) is decided by rules in
   `src/paperaudit/config/rules.yaml`, not by a model. Findings without a page anchor are capped at
@@ -122,7 +180,7 @@ instructions that appear inside a paper; the hidden-instruction check reports th
 * **Status** `candidate` means "look at this". Only a person moves a finding to
   `confirmed_inconsistency` or `explained_benign`.
 
-## 6. Ethics and limits
+## 7. Ethics and limits
 
 * The tool finds inconsistencies. It does not detect fraud and reports no fraud probability. Most
   inconsistencies are honest errors; ask the authors first, politely, with the evidence.
@@ -130,7 +188,7 @@ instructions that appear inside a paper; the hidden-instruction check reports th
 * Respect licences: fetch only open copies, keep PDFs out of shared repositories, and quote briefly.
 * Extraction can be wrong. Check every cited value against the page crop before you rely on it.
 
-## 7. Evaluation
+## 8. Evaluation
 
 * `paperaudit bench ...` measures table extraction against gold tables kept outside the repository.
 * `paperaudit evalset public OUT.yaml --type correction` builds a set of openly licensed papers
@@ -140,7 +198,7 @@ instructions that appear inside a paper; the hidden-instruction check reports th
   blind evaluation on papers not used to design rules, reporting false positives on known-negative
   papers, the share of candidates reviewers confirmed, and time per paper.
 
-## 8. Architecture in brief
+## 9. Architecture in brief
 
 ```
 PDF → layout → tables / numbers (Decimal + raw string + precision) → curves (vector, raster)
