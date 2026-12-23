@@ -51,6 +51,22 @@ def _label(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", re.sub(r"\[[^\]]*\]", "", text.lower()))
 
 
+# numbers that recur across unrelated papers for reasons that have nothing to do with reuse
+COMMON = {"3.1416", "3.14159", "2.7183", "2.71828", "1.4142", "1.7321", "0.6931", "273.15",
+          "298.15", "101.325", "6.626", "6.6261", "1.602", "1.6022", "1.381", "1.3806",
+          "6.022", "6.0221", "8.854", "8.8542", "9.109", "299792458", "1.0545", "8.314",
+          "8.3145", "9.8067", "96485", "0.0001", "0.001", "1000", "1024", "2048", "4096",
+          "8192", "16384", "65536", "1550", "1310"}
+YEARISH = re.compile(r"^(19|20)\d\d$")
+
+
+def common_number(raw: str) -> bool:
+    """Physical/mathematical constants, powers of two, standard wavelengths and year-like
+    integers: equal values in two papers are expected, not evidence of reuse."""
+    c = _clean(raw).lstrip("+-")
+    return c in COMMON or bool(YEARISH.match(c))
+
+
 def _sig(raw: str) -> int:
     return len(re.sub(r"\D", "", raw).lstrip("0"))
 
@@ -98,14 +114,51 @@ def paper_from_result(pdf: Path, res: RunResult) -> Paper:
             if informative(raws):
                 p.rows.append((tuple(raws), t.id, r.key, t.pages[0]))
     for v in res.values:
-        if v.extraction_status == "ok" and _sig(v.raw) >= 4:
+        if v.extraction_status == "ok" and _sig(v.raw) >= 4 and not common_number(v.raw):
             p.numbers.setdefault(_clean(v.raw), []).append((v.anchor.locator, v.anchor.page))
     return p
 
 
+def identity_consistent(cap_a: str, cap_b: str) -> tuple[bool | None, dict[str, Any]]:
+    """Compare the experimental identity two captions give (distance, temperature, material).
+    False if some kind of fact is stated in both and shares nothing; True if at least one is
+    stated in both and all agree; None if no kind of fact is stated in both."""
+    from ..detectors.identity import _overlap, facts
+
+    fa, fb = facts(cap_a or ""), facts(cap_b or "")
+    verdict: bool | None = None
+    detail: dict[str, Any] = {}
+    for typ in ("distance", "temperature", "material"):
+        if fa[typ] and fb[typ]:
+            same = _overlap(fa[typ], fb[typ])
+            detail[typ] = {"a": sorted(fa[typ]), "b": sorted(fb[typ]), "consistent": same}
+            if not same:
+                verdict = False
+            elif verdict is None:
+                verdict = True
+    return verdict, detail
+
+
+def _caption_of(p: Paper, item_id: str) -> str:
+    """Caption of a table (``Table 2``) or of the figure a curve id (``fig-3:p1:c0``) is from."""
+    caps = getattr(p.res, "captions", {}) or {}
+    for t in p.res.tables:
+        if t.id == item_id:
+            return t.caption
+    return str(caps.get(item_id.split(":")[0], ""))
+
+
 def _finding(a: Paper, b: Paper, observed: str, anchors: list[Anchor],
-             same_label: bool | None, kind: str) -> Finding:
+             same_label: bool | None, kind: str,
+             ids: tuple[str, str] | None = None) -> Finding:
     disclosed = a.cites(b) or b.cites(a)
+    ident: dict[str, Any] = {}
+    if ids is not None:
+        cap_verdict, ident = identity_consistent(_caption_of(a, ids[0]), _caption_of(b, ids[1]))
+        if cap_verdict is False:
+            same_label = False          # the same data under a different stated identity
+        elif same_label is None:
+            same_label = cap_verdict
     pq = PQuestions(disclosed=disclosed, identity_consistent=same_label, role=None)
     cls = pq.classify()
     tags = [IntentTag.R] if cls in (None,) or cls.value.startswith("P") else []
@@ -119,7 +172,8 @@ def _finding(a: Paper, b: Paper, observed: str, anchors: list[Anchor],
         missing=["is it the same experiment (same sample, setting, date)?",
                  "is the earlier paper cited at this point?",
                  "do both papers copy the same baseline numbers from a third paper?"],
-        extra={"papers": [a.name, b.name], "reuse_class": cls.value if cls else None},
+        extra={"papers": [a.name, b.name], "reuse_class": cls.value if cls else None,
+               **({"identity": ident} if ident else {})},
     )
 
 
@@ -208,7 +262,7 @@ def compare(papers: list[Paper]) -> list[Finding]:
                             verbatim=key),
                      Anchor(doc_id=b.doc_id, page=page_b, locator=f"{tid_b}, row {key_b!r}",
                             verbatim=key_b)],
-                    _label(key) == _label(key_b), "table_rows"))
+                    _label(key) == _label(key_b), "table_rows", ids=(tid, tid_b)))
         shared = sorted(set(a.numbers) & set(b.numbers) - matched_raws)
         if len(shared) >= 3:
             out.append(_finding(
@@ -234,6 +288,15 @@ def compare(papers: list[Paper]) -> list[Finding]:
                     # a subset of the points taken from the other paper's curve
                     pm = partial_match(ca, cb)
                     if pm is None:
+                        shifted = _shifted_copy(ca, cb)
+                        if shifted is not None:
+                            out.append(_finding(
+                                a, b, f"{a.name} {ca.id} and {b.name} {cb.id}: {shifted}",
+                                [Anchor(doc_id=a.doc_id, page=ca.page, locator=ca.id,
+                                        verbatim=""),
+                                 Anchor(doc_id=b.doc_id, page=cb.page, locator=cb.id,
+                                        verbatim="")],
+                                None, "curves", ids=(ca.id, cb.id)))
                         continue
                     hit, n = pm["matched"], pm["n"]
                     how = (f"coincide after a common offset of {pm['offset']:.3g} "
@@ -244,7 +307,7 @@ def compare(papers: list[Paper]) -> list[Finding]:
                         f"{how}",
                         [Anchor(doc_id=a.doc_id, page=ca.page, locator=ca.id, verbatim=""),
                          Anchor(doc_id=b.doc_id, page=cb.page, locator=cb.id, verbatim="")],
-                        None, "curves"))
+                        None, "curves", ids=(ca.id, cb.id)))
     return adjudicate(out)
 
 
@@ -286,6 +349,26 @@ def control_section(case: Path, papers: list[Paper], deep: list[Paper]) -> list[
                "report. Papers are matched to controls by their first-page DOI (or a DOI suffix "
                "in the file name).")]
     return L
+
+
+def _shifted_copy(ca: Any, cb: Any) -> str | None:
+    """T1-02 across papers: one dense record shifted in x and level (same rule as within a paper:
+    detrended residuals correlate ≥ 0.9 on every fixed window, shuffled control < 0.3)."""
+    from ..analysis.series import shift_match
+
+    if ca.kind == "markers" or cb.kind == "markers" or min(len(ca.points), len(cb.points)) < 50:
+        return None
+    r = shift_match(ca.points, cb.points, steps=201)
+    if r is None or r.overlap < 50:
+        return None
+    worst = min(r.residual_corr.values())
+    shuffled = abs(r.controls.get("shuffled_residual_corr", 1.0))
+    if worst < 0.9 or shuffled >= 0.3:
+        return None
+    return (f"one record shifted by {r.shift:.4g} in x and {r.offset:.4g} in y: detrended "
+            "residuals correlate " + ", ".join(f"{v:.2f} (window {w})"
+                                               for w, v in r.residual_corr.items())
+            + f" over {r.overlap} points; shuffled control {shuffled:.2f}")
 
 
 def coverage(papers: list[Paper]) -> list[dict[str, Any]]:

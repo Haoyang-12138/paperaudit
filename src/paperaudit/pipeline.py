@@ -82,6 +82,7 @@ class RunResult:
     roots: list[RootCause] = field(default_factory=list)
     decisions: int = 0
     report: Path | None = None
+    captions: dict[str, str] = field(default_factory=dict)   # located id → caption text
 
     @property
     def open_findings(self) -> list[Finding]:
@@ -253,7 +254,7 @@ def run_pdf(pdf: str | Path, out_dir: str | Path, doc_id: str | None = None,
 
         layout_notes = [f"p.{i}: {n}" for i, p in enumerate(layout.pages, 1) for n in p.notes]
         layout_notes += image_notes + vision_notes
-        result = RunResult(doc_id=doc_id, pdf=pdf, out_dir=out, n_pages=len(layout.pages),
+        result = RunResult(captions={loc.id: loc.caption for loc in located}, doc_id=doc_id, pdf=pdf, out_dir=out, n_pages=len(layout.pages),
                            tables=tables, values=values, runs=runs, findings=findings,
                            layout_notes=layout_notes, figures=figures, understanding=u,
                            llm_labelled=n_llm, sha256=doc.sha256, layout=layout,
