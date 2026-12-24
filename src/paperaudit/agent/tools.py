@@ -148,6 +148,22 @@ SPEC: list[dict[str, Any]] = [
          "scale_b": {"type": "number"},
          "uncertainty": {"type": "string"}, "uncertainty_value_id": {"type": "string"}},
       "required": ["paper", "pairs"]}},
+    {"name": "fit", "description": "Least-squares fit of a printed quantity against a model "
+                                   "you choose, over table rows. rows: one dict per row "
+                                   "mapping names to value ids (or numbers, e.g. design "
+                                   "values); target: the name of the fitted quantity (must be "
+                                   "a value id in every row); features: expressions in those "
+                                   "names (arithmetic, sin/cos/tan/atan/sqrt/radians/…). "
+                                   "Reports coefficients, residuals and whether the residuals "
+                                   "are no larger than the target's printed rounding. Only "
+                                   "this fitting runs: no code of yours is executed.",
+     "parameters": {"type": "object", "properties": {
+         "paper": {"type": "string"},
+         "rows": {"type": "array", "items": {"type": "object"}},
+         "target": {"type": "string"},
+         "features": {"type": "array", "items": {"type": "string"}},
+         "intercept": {"type": "boolean"}},
+      "required": ["paper", "rows", "target", "features"]}},
     {"name": "search_curve", "description": "Compare one curve of a paper with every curve "
                                             "in the other papers (same matcher as the set "
                                             "comparison: pointwise, common offset, shifted copy).",
@@ -521,6 +537,42 @@ class Toolbox:
                 # uncertainty allows (the independence of the methods is the agent's claim)
                 out["implausible_agreement"] = tight >= 3 and tight >= len(rows) / 2
         return out
+
+    def t_fit(self, paper: str, rows: list[dict[str, Any]], target: str, features: list[str],
+              intercept: bool = True) -> dict[str, Any]:
+        import numpy as np
+
+        from .evidence import _half_unit
+
+        if not features or len(features) > 8:
+            raise ValueError("give 1–8 features")
+        ids = [v for r in rows for v in r.values() if isinstance(v, str)]
+        vals = self.values(paper, ids)
+        y, X, units = [], [], []
+        for r in rows:
+            if not isinstance(r.get(target), str):
+                raise TypeError(f"target {target!r} must be a value id in every row")
+            env = {k: float(vals[v][1]) if isinstance(v, str) else float(v)
+                   for k, v in r.items()}
+            y.append(env[target])
+            units.append(float(_half_unit(vals[r[target]][0])))
+            X.append([float(evaluate(f, env)) for f in features] + ([1.0] if intercept else []))
+        A, b = np.array(X), np.array(y)
+        n, k = A.shape
+        if n < k + 4:
+            raise ValueError(f"{n} rows for {k} parameters: too few to judge a fit")
+        coef, *_ = np.linalg.lstsq(A, b, rcond=None)
+        res = b - A @ coef
+        rms = float(np.sqrt(np.mean(res ** 2)))
+        h = float(np.median(units))
+        return {"n_rows": n, "n_parameters": k, "coefficients": [float(c) for c in coef],
+                "residuals": [float(x) for x in res], "rms_residual": rms,
+                "max_abs_residual": float(np.max(np.abs(res))), "target_half_unit": h,
+                # residuals at the level of printed rounding (rms of rounding alone ≈ 0.58 h):
+                # the model reproduces the printed values exactly
+                "fits_within_rounding": n >= 8 and rms <= 2 * h,
+                "note": "the model is the agent's; code fitted it. Whether the target should "
+                        "contain measurement noise is the agent's claim, for a person to check."}
 
     def t_compute(self, paper: str, expr: str, inputs: dict[str, str]) -> dict[str, Any]:
         vals = self.values(paper, list(inputs.values()))

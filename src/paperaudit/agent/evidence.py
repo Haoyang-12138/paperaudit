@@ -107,6 +107,8 @@ def supports(r: dict[str, Any]) -> bool:
         return len({h.get("paper") for h in res.get("hits") or []}) >= 2
     if r["tool"] == "search_curve":
         return bool(res.get("hits"))
+    if r["tool"] == "fit":
+        return bool(res.get("fits_within_rounding"))   # exact reproduction by a model
     if r["tool"] == "compare_values":
         return bool(res.get("implausible_agreement"))   # verified uncertainty, ≥3 tight pairs
     if r["tool"] == "get_identity":

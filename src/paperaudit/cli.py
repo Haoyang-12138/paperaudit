@@ -771,8 +771,13 @@ def agent_report(inv_dir: str, issues_json: str, pass_kind: str, paper: str | No
     out.write_text(json.dumps(prev + kept, indent=1), "utf-8")
     if paper:
         sp = d / ("screened.json" if pass_kind == "screen" else "deep_done.json")
-        done = set(json.loads(sp.read_text("utf-8"))) if sp.exists() else set()
-        sp.write_text(json.dumps(sorted(done | {paper})), "utf-8")
+        done = json.loads(sp.read_text("utf-8")) if sp.exists() else {}
+        if isinstance(done, list):
+            done = {n: "" for n in done}
+        kp = d / "keys.json"
+        key = json.loads(kp.read_text("utf-8"))[pass_kind].get(paper, "") if kp.exists() else ""
+        done[paper] = key   # the version this pass was done under (see agent/keys.json)
+        sp.write_text(json.dumps(done, indent=1), "utf-8")
     click.echo(json.dumps({"kept": [k["finding_id"] for k in kept], "rejected": rejected},
                           indent=1))
 

@@ -103,3 +103,59 @@ def test_implausible_agreement_is_support(tb) -> None:  # type: ignore[no-untype
     f, _ = verify(AgentIssue(paper="p", title="t", claim="c", tool_results=[r3["result_id"]],
                              proposed_severity=Severity.major), tb)
     assert f is None or f.severity == Severity.minor
+
+
+@pytest.fixture
+def fit_tb(tmp_path: Path):  # type: ignore[no-untyped-def]
+    pytest.importorskip("pdfplumber")
+    pytest.importorskip("reportlab")
+    from paperaudit.agent.tools import PaperHandle, Toolbox
+    from paperaudit.eval.inject import _write_pdf
+    from paperaudit.eval.set_inject import FILLER_REFS, _paper
+    from paperaudit.pipeline import run_pdf
+
+    rng = random.Random(4)
+    rows = []
+    for i in range(10):
+        x = 1.5 + 0.7 * i
+        exact = 10 * math.tan(math.radians(20 - x))            # a "design" model
+        noisy = exact + rng.gauss(0, 0.05)
+        rows.append((f"Hole {i + 1}", [f"{x:.3f}", f"{exact:.4f}", f"{noisy:.4f}"]))
+    pdf = tmp_path / "f.pdf"
+    _write_pdf(pdf, _paper("Synthetic fit study", "10.5555/fit", "alloy 5083", rows,
+                           FILLER_REFS))
+    run_pdf(pdf, tmp_path / "f", evidence=False)
+    return Toolbox({"f": PaperHandle.from_run("f", tmp_path / "f")}, tmp_path / "log.jsonl")
+
+
+def test_fit_flags_values_a_model_reproduces_exactly(fit_tb) -> None:  # type: ignore[no-untyped-def]
+    from paperaudit.agent.evidence import AgentIssue, verify
+    from paperaudit.models import Severity
+
+    cells = fit_tb.call("get_table", paper="f", table="Table 1")["cells"]
+    cols = sorted({c["col"] for c in cells})
+    by = {(c["row"], c["col"]): c["value_id"] for c in cells}
+    rows_ = sorted({c["row"] for c in cells}, key=lambda r: int(r.split()[-1]))
+
+    def rows(ycol: str) -> list[dict]:
+        return [{"x": by[(r, cols[0])], "y": by[(r, ycol)]} for r in rows_]
+
+    exact = fit_tb.call("fit", paper="f", rows=rows(cols[1]), target="y",
+                        features=["tan(radians(20 - x))"])
+    assert exact["fits_within_rounding"] is True and abs(exact["coefficients"][0] - 10) < 1e-3
+    noisy = fit_tb.call("fit", paper="f", rows=rows(cols[2]), target="y",
+                        features=["tan(radians(20 - x))"])
+    assert noisy["fits_within_rounding"] is False
+    f, _ = verify(AgentIssue(paper="f", title="t", claim="reproduced exactly by design model",
+                             tool_results=[exact["result_id"]],
+                             proposed_severity=Severity.major), fit_tb)
+    assert f is not None and f.severity == Severity.major
+    f, _ = verify(AgentIssue(paper="f", title="t", claim="c", tool_results=[noisy["result_id"]],
+                             proposed_severity=Severity.major), fit_tb)
+    assert f is None or f.severity == Severity.minor
+    # refusals: too few rows for the parameters, code instead of an expression
+    few = fit_tb.call("fit", paper="f", rows=rows(cols[1])[:4], target="y", features=["x"])
+    assert "error" in few
+    bad = fit_tb.call("fit", paper="f", rows=rows(cols[1]), target="y",
+                      features=["__import__('os').system('true')"])
+    assert "error" in bad

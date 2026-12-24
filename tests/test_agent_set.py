@@ -388,9 +388,56 @@ def test_deep_done_without_reading_is_incomplete(pdfs: list[Path], tmp_path: Pat
 
     s = run_set(pdfs, tmp_path / "set", seed=pdfs[0], screen_step=reader, deep_step=lazy)
     inv = tmp_path / "set" / "agent"
-    assert json.loads((inv / "deep_done.json").read_text()) == []
+    assert not json.loads((inv / "deep_done.json").read_text())
     oc = json.loads((inv / "outcomes.json").read_text())
     assert oc["seed"]["outcome"] in {"incomplete", "issues"}
     assert all(v["outcome"] != "nothing_found_deep" for v in oc.values())
     md = Path(s["report"]).read_text()
     assert "deep investigation stopped early (incomplete; resumes on the next run)" in md
+
+
+def test_finished_passes_go_stale_when_versions_change(pdfs: list[Path], tmp_path: Path,
+                                                      monkeypatch: pytest.MonkeyPatch) -> None:
+    from paperaudit.agent import loop
+
+    calls: list[str] = []
+
+    def reader(system: str, user: str, schema: dict) -> dict:
+        paper = user.split("Paper under investigation: ")[1].split("\n")[0]
+        calls.append(paper)
+        if "read_page(" not in user:
+            return {"action": "call", "tool": "read_page", "args": {"paper": paper, "page": 1}}
+        return {"action": "done"}
+
+    run_set(pdfs, tmp_path / "set", seed=pdfs[0], screen_step=reader)
+    calls.clear()
+    run_set(pdfs, tmp_path / "set", seed=pdfs[0], screen_step=reader)
+    assert calls == []                                             # nothing changed: no rerun
+    monkeypatch.setitem(loop.PROMPT_VERSIONS, "screen", "changed1")
+    s = run_set(pdfs, tmp_path / "set", seed=pdfs[0], screen_step=reader)
+    assert set(calls) == {"seed", "reuse", "other"}                # new prompt: all re-screened
+    md = Path(s["report"]).read_text()
+    assert "Re-run because a prompt, tool, rule or the paper's context changed" in md
+    assert "screen:other" in md
+    # an older list-format record is stale, not silently accepted
+    inv = tmp_path / "set" / "agent"
+    (inv / "screened.json").write_text(json.dumps(["seed", "reuse", "other"]))
+    calls.clear()
+    run_set(pdfs, tmp_path / "set", seed=pdfs[0], screen_step=reader)
+    assert set(calls) == {"seed", "reuse", "other"}
+
+
+def test_unanswered_understanding_tasks_are_reported(pdfs: list[Path], tmp_path: Path) -> None:
+    s = run_set(pdfs, tmp_path / "set", seed=pdfs[0])
+    run_dir = tmp_path / "set" / "papers" / "other"
+    tasks = run_dir / "annotations" / "tasks"
+    tasks.mkdir(parents=True, exist_ok=True)
+    (tasks / "table_reread-T1.json").write_text("{}")
+    s = run_set(pdfs, tmp_path / "set", seed=pdfs[0])
+    md = Path(s["report"]).read_text()
+    assert "Understanding tasks never answered" in md and "- other: 1 (table_reread-T1)" in md
+    answers = run_dir / "annotations" / "answers"
+    answers.mkdir(parents=True, exist_ok=True)
+    (answers / "table_reread-T1.json").write_text("{}")
+    s = run_set(pdfs, tmp_path / "set", seed=pdfs[0])
+    assert "Understanding tasks never answered" not in Path(s["report"]).read_text()
