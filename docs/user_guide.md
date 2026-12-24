@@ -121,8 +121,10 @@ posters, theses, preprints and SI files too: the key data are often only there.
 
 **Run.** `paperaudit set run cases/c1`. Each paper's fingerprint is cached
 (`fingerprint.pkl`, checked against the PDF's sha256 and the tool version), so you can add
-papers one at a time and an interrupted run resumes; only new papers are processed. The seed
-and papers with a cross-paper match are then deep-audited (`--deep-all` audits every paper).
+papers one at a time and an interrupted run resumes; only new papers are processed. Every
+paper gets the single-paper baseline detectors (`--baseline-matched-only` restores the old
+behaviour of auditing only the seed and papers with a match). Agents then investigate in two
+tiers; see section 5.1.
 
 **What is compared**, pair by pair:
 
@@ -167,6 +169,58 @@ side states. A match is a reason to look, never a conclusion.
 (relabelled, reordered or re-identified rows, shifted curves, shared cited baselines, SI and
 preprints, clean pairs) and reports detection and class accuracy. It shows the rules work as
 designed; it does not replace a real group with known problems.
+
+### 5.1 Agent investigation (two tiers)
+
+Preset questions miss what nobody thought to ask, so an agent also reads each paper and decides
+what to check. The code does not trust it: every issue it reports must quote text verified in
+the paper or cite the id of a tool result, numbers are recomputed by code, and the severity is
+capped by the strength of that evidence. No model ever outputs a misconduct verdict.
+
+1. **Tier 1, every paper:** the baseline detectors and an *agent screen* — a quick read of the
+   abstract, figures, tables, methods and conclusions, with the baseline results and the
+   paper's cross-paper matches as context. The screen cannot recompute or open other papers.
+2. **Escalation rules** (code, not the agent) choose the papers for tier 2: the seed; a
+   cross-paper match of class P-candidate or worse (weaker: any unexplained shared data); a
+   baseline problem on a main result; a paper related to the seed's evidence
+   (`investigate/candidates.yaml`); a suspicion from the screen anchored in the paper. The
+   screen can only add papers. `--budget` (default 5) caps deep passes; papers ranked below it
+   are reported as *not investigated (budget)*.
+3. **Tier 2, deep investigation:** an open-ended agent with all tools (recompute, search a
+   value or a curve across the set, open further PDFs from a library, ask you for a file via
+   `needs.md`). It is not told what the screen suspected.
+4. **Refuter:** every agent issue goes to a refuter (preferably another model family), which
+   looks for an innocent explanation. It can mark an issue *contested* with reasons; it cannot
+   remove it.
+
+**Modes.** `--agent api` runs both tiers with the providers configured for the annotator
+(screen), proposer (deep) and refuter roles. `--agent hosted` (default) runs nothing itself:
+it writes `work/set/agent/AGENT_TODO.md`, which lists the papers to screen and to investigate,
+with each paper's context and the commands to use:
+
+```bash
+paperaudit agent tools [--screen]                      # rules + tool schemas
+paperaudit agent call  work/set/agent read_page --args '{"paper": "p1", "page": 3}'
+paperaudit agent report work/set/agent issues.json --pass screen --paper p1
+paperaudit set run cases/c1                            # updates the plan
+```
+
+Every tool call gets a result id and is logged (`agent_log.jsonl`, full results in
+`agent_results.jsonl`), so an investigation can be replayed. Reruns are incremental: papers
+already screened or investigated are not done again. Paper text is untrusted: when a tool
+result contains wording addressed to reviewers or AI tools, it carries a notice telling the
+agent not to follow it (and to report it). For a single paper outside a set,
+`paperaudit agent init INV RUN_DIR --library FOLDER` opens an investigation whose agent may add
+the PDFs in `FOLDER`.
+
+**Reading the plan in `CORPUS.md`.** Each paper's status is one of: investigated in depth;
+selected for deep investigation (pending); not investigated (budget); screen found nothing;
+not screened. *Screen found nothing is not the same as clean*, and the report never says clean.
+
+**Group level.** The same report summarises the set: problem kinds open in two or more papers
+(a *candidate pattern* at three papers, or two papers found through different people), whether
+each pushes the authors' result up or down, a timeline when years are known, and the papers
+with nothing open, listed as negative results together with how deeply they were checked.
 
 ## 6. Reading findings
 

@@ -651,7 +651,9 @@ def agent_group() -> None:
 @agent_group.command("init")
 @click.argument("inv_dir")
 @click.argument("runs", nargs=-1, required=True, type=click.Path(exists=True, file_okay=False))
-def agent_init(inv_dir: str, runs: tuple[str, ...]) -> None:
+@click.option("--library", type=click.Path(exists=True, file_okay=False), default=None,
+              help="folder of further PDFs (group papers, SI) the agent may open")
+def agent_init(inv_dir: str, runs: tuple[str, ...], library: str | None) -> None:
     """Open an investigation over one or more run directories (names = folder names)."""
     from pathlib import Path
 
@@ -660,7 +662,9 @@ def agent_init(inv_dir: str, runs: tuple[str, ...]) -> None:
     d = Path(inv_dir)
     d.mkdir(parents=True, exist_ok=True)
     papers = {Path(r).name: PaperHandle.from_run(Path(r).name, Path(r)) for r in runs}
-    Toolbox(papers, d / "agent_log.jsonl", needs_path=d / "needs.md").save(d / "papers.json")
+    lib = {p.name: p.resolve() for p in sorted(Path(library).glob("*.pdf"))} if library else {}
+    Toolbox(papers, d / "agent_log.jsonl", needs_path=d / "needs.md",
+            library=lib).save(d / "papers.json")
     click.echo(f"investigation {d}: {', '.join(sorted(papers))}")
 
 
