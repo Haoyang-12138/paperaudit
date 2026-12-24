@@ -3,7 +3,7 @@
 > 本文件由 `scripts/gen_tasks_md.py` 从 `docs/tasks.yaml` 生成，请勿手改。
 > 修改任务请编辑 `docs/tasks.yaml`，然后重新生成。
 
-共 103 项：✅ 已完成 28 · 🟡 部分完成 75 · ⬜ 未开始 0
+共 113 项：✅ 已完成 27 · 🟡 部分完成 77 · ⬜ 未开始 9
 
 规模：S ≤ 1 天 · M 2–4 天 · L ≥ 1 周
 
@@ -13,15 +13,16 @@
 |---|---|---:|---:|
 | M0 基础设施 | 仓库、CI、协作规范、私有回归测试框架就绪 | 9 | 7 |
 | M-a 获取与抽取 | 能把一篇论文可靠地变成带锚点的账本数据；抽取准确率有基准 | 21 | 9 |
-| M-b 单篇深审 | 对一篇论文端到端跑出 findings 与报告（api 与 agent-hosted 两种模式） | 34 | 8 |
-| M-c 溯源与跨文档 | 单跳溯源 + 手动指定论文集的跨文档指纹比对 + P 维度判定 | 15 | 1 |
+| M-b 单篇深审 | 对一篇论文端到端跑出 findings 与报告（api 与 agent-hosted 两种模式）。2026-12-24 起：本里程碑的检测器与 LLM 任务同时作为 M-g 中 agent 的底线检查和工具 | 34 | 8 |
+| M-c 溯源与跨文档 | 单跳溯源 + 手动指定论文集的跨文档指纹比对 + P 维度判定 | 15 | 0 |
 | M-d 扩展调查与界面 | 人工把关的作者/课题组扩展；本地 Web 界面 | 8 | 1 |
+| M-g Agent 调查与组内全面审计 | 由 agent 主导调查（每篇底线 + agent 初筛 → 有疑点再深挖），代码核验证据；组里每篇论文都查内部问题，并做组层面综合（见 HANDOVER.md 2.1） | 10 | 0 |
 | M-e 高级检测器 | 位图数字化、时间序列叠加、局部图片匹配、代码审查、物理对照 | 8 | 1 |
 | M-f 评估与发布 | 独立测试集评估，发布 v0.1.0 | 8 | 1 |
 
 ## 关键路径（按规模加权的最长依赖链，未完成部分）
 
-`EXT-01` → `EXT-03` → `LED-02` → `ORC-01` → `ORC-03` → `EVA-04` → `REL-01`
+`EXT-01` → `EXT-03` → `LED-02` → `AGT-01` → `AGT-02` → `AGT-04` → `AGT-05` → `AGT-06` → `AGT-07`
 
 ## M0 基础设施
 
@@ -415,7 +416,7 @@ pdfplumber 的 curves/lines/rects 读矢量路径；坐标轴与刻度文字定�
 
 ## M-b 单篇深审
 
-**目标**：对一篇论文端到端跑出 findings 与报告（api 与 agent-hosted 两种模式）
+**目标**：对一篇论文端到端跑出 findings 与报告（api 与 agent-hosted 两种模式）。2026-12-24 起：本里程碑的检测器与 LLM 任务同时作为 M-g 中 agent 的底线检查和工具
 
 | | ID | 任务 | 规模 | 依赖 | 标签 |
 |---|---|---|---|---|---|
@@ -480,7 +481,7 @@ Anthropic、OpenAI、OpenAI 兼容、Ollama；JSON schema 结构化输出；重�
 
 **agent-hosted 模式协议** （✅ done · 规模 M）
 
-工具把待理解任务写到 annotations/tasks/（含 schema 与原文片段），agent 写 JSON 到 annotations/answers/；CLI：paperaudit tasks list / show / submit；校验失败给出可操作的错误信息。 已完成：annotations/tasks/*.json（含 prompt、schema、答案路径），paperaudit tasks list/show/submit；下次运行时与 api 模式同样校验。
+工具把待理解任务写到 annotations/tasks/（含 schema 与原文片段），agent 写 JSON 到 annotations/answers/；CLI：paperaudit tasks list / show / submit；校验失败给出可操作的错误信息。 已完成：annotations/tasks/*.json（含 prompt、schema、答案路径），paperaudit tasks list/show/submit；下次运行时与 api 模式同样校验。 2026-12-24 方向调整：agent-hosted 协议需从“逐题填 JSON”扩展为“agent 调用工具做开放式调查”（AGT-03）。
 
 验收标准：
 
@@ -502,7 +503,7 @@ Anthropic、OpenAI、OpenAI 兼容、Ollama；JSON schema 结构化输出；重�
 
 **Prompt 库与注入防护** （🟡 partial · 规模 S）
 
-prompt 版本化；论文文本放在明确标记的不可信区块；论文中针对审稿人/AI 的指令记为 finding 而非执行；禁止向模型索要文中不存在的 DOI/数字。 已完成：论文文本放在 <paper> 区块并声明为数据；禁止补充原文没有的数字/DOI/引文。待做：prompt 版本化、隐藏指令检出为 finding。 隐藏指令检出 v1：论文中针对审稿人/AI 的指令写成 finding。 第 9 轮：agent 答复经 schema 校验和引文校验后才生效；未引用原文的条目被丢弃并记入 llm_log。
+prompt 版本化；论文文本放在明确标记的不可信区块；论文中针对审稿人/AI 的指令记为 finding 而非执行；禁止向模型索要文中不存在的 DOI/数字。 已完成：论文文本放在 <paper> 区块并声明为数据；禁止补充原文没有的数字/DOI/引文。待做：prompt 版本化、隐藏指令检出为 finding。 隐藏指令检出 v1：论文中针对审稿人/AI 的指令写成 finding。 第 9 轮：agent 答复经 schema 校验和引文校验后才生效；未引用原文的条目被丢弃并记入 llm_log。 2026-12-24 方向调整：agent 能读全文并调用工具，论文中的注入指令风险更高；工具输出与论文文本一律按不可信输入处理（AGT-01/02）。
 
 验收标准：
 
@@ -514,7 +515,7 @@ prompt 版本化；论文文本放在明确标记的不可信区块；论文中�
 
 **Claim card** （🟡 partial · 规模 M）
 
-核心结论、支撑每个结论的数字/表/图、每个指标的好方向、数据性质（实测/拟合/模拟/引用/推导）。 已完成 v1：claim card（主要结论、逐字引文、依赖的表/图、指标与好方向、本文方法名）；报告列出结论，落在其依赖表/图上的 finding 标为 core。
+核心结论、支撑每个结论的数字/表/图、每个指标的好方向、数据性质（实测/拟合/模拟/引用/推导）。 已完成 v1：claim card（主要结论、逐字引文、依赖的表/图、指标与好方向、本文方法名）；报告列出结论，落在其依赖表/图上的 finding 标为 core。 2026-12-24 方向调整：claim card 保留，作为 agent 初筛与深挖的工具/输入；注意现在只读截断正文，agent 深挖需能读全文（AGT-01）。
 
 验收标准：
 
@@ -526,7 +527,7 @@ prompt 版本化；论文文本放在明确标记的不可信区块；论文中�
 
 **表格与曲线语义标注** （🟡 partial · 规模 M）
 
-method / dataset / metric / condition；本文方法还是对照方法；数据性质。 已完成 v1（表格）：LLM 标注本文方法的行/列与各列指标，只填补规则未能确定的标签（label_source=llm），不存在的行列名被拒绝；依赖 LLM 标签的 finding 需人工复核。待做：曲线语义、数据性质。 第 9 轮 agent-hosted 实跑：表格标注答复（本方方法行、各列指标与方向）正确写入账本；故意提交不存在的行名，被现有检查拒绝并写进报告。发现 MAE、RMSE、MSE、MAPE、max error 不在指标本体里，标注被丢弃；已加入 metrics.yaml（均 ≥0、越低越好），并让 text_vs_text 把别名和缩写归为同一指标。注入基准干净论文误报仍为 0/40。
+method / dataset / metric / condition；本文方法还是对照方法；数据性质。 已完成 v1（表格）：LLM 标注本文方法的行/列与各列指标，只填补规则未能确定的标签（label_source=llm），不存在的行列名被拒绝；依赖 LLM 标签的 finding 需人工复核。待做：曲线语义、数据性质。 第 9 轮 agent-hosted 实跑：表格标注答复（本方方法行、各列指标与方向）正确写入账本；故意提交不存在的行名，被现有检查拒绝并写进报告。发现 MAE、RMSE、MSE、MAPE、max error 不在指标本体里，标注被丢弃；已加入 metrics.yaml（均 ≥0、越低越好），并让 text_vs_text 把别名和缩写归为同一指标。注入基准干净论文误报仍为 0/40。 2026-12-24 方向调整：表格标注保留为 agent 可调用的工具。
 
 验收标准：
 
@@ -538,7 +539,7 @@ method / dataset / metric / condition；本文方法还是对照方法；数据�
 
 **实验身份抽取** （🟡 partial · 规模 M）
 
-sample / material / instrument / distance / temperature / date / run，写入 identities 表，并检查正文、图注、SI 之间的冲突。 已完成 v1（detectors/identity，确定性）：每个图/表从图注与只引用它的句子中取距离、温度、材料牌号；图注与引用句同类取值不相交即报 identity_conflict；dup.curves 的跨图相同数据按面板字母对照图注身份，不同则 critical + P。待做：LLM 辅助抽取、正文/SI 方法段、图例文字。 第 8 轮在私有集 40 篇上实跑验证 identity.conflict，修了三类问题：① 'Fig. S2 shows …' 这类以图号开头的引用句被当成图注丢弃；② 句子切分在 'Fig.' 后遇大写字母（如 'Fig. S1'）即断句，补充材料图的引用全部丢失（text_refs、fractions 共用此切分，一并修复）；③ 形如数字-字母-数字的牌号（如 5A06）不被识别。同时压低误报：温度统一换算为 K、纳米级长度（波长、特征尺寸）不作身份事实、裸四位数只在材料词旁才算牌号、千分位逗号、2% 容差、比较句（similar to / increased to 等）不比距离和温度、数值条件冲突降为 minor。全库命中从 20 降到 3（1 个预期命中，2 个已解释的 minor 误报）。 2026-12-24 第 3 轮：与年份同形的合金牌号（2014、2024、2219 等）在紧邻材料词时（alloy 2024、2024 aluminium、2024-T3）识别为牌号，“in 2024”仍是年份。私有 40 篇身份扫描结果不变（3 条：1 个真实冲突 + 2 个已解释的 minor）。
+sample / material / instrument / distance / temperature / date / run，写入 identities 表，并检查正文、图注、SI 之间的冲突。 已完成 v1（detectors/identity，确定性）：每个图/表从图注与只引用它的句子中取距离、温度、材料牌号；图注与引用句同类取值不相交即报 identity_conflict；dup.curves 的跨图相同数据按面板字母对照图注身份，不同则 critical + P。待做：LLM 辅助抽取、正文/SI 方法段、图例文字。 第 8 轮在私有集 40 篇上实跑验证 identity.conflict，修了三类问题：① 'Fig. S2 shows …' 这类以图号开头的引用句被当成图注丢弃；② 句子切分在 'Fig.' 后遇大写字母（如 'Fig. S1'）即断句，补充材料图的引用全部丢失（text_refs、fractions 共用此切分，一并修复）；③ 形如数字-字母-数字的牌号（如 5A06）不被识别。同时压低误报：温度统一换算为 K、纳米级长度（波长、特征尺寸）不作身份事实、裸四位数只在材料词旁才算牌号、千分位逗号、2% 容差、比较句（similar to / increased to 等）不比距离和温度、数值条件冲突降为 minor。全库命中从 20 降到 3（1 个预期命中，2 个已解释的 minor 误报）。 2026-12-24 第 3 轮：与年份同形的合金牌号（2014、2024、2219 等）在紧邻材料词时（alloy 2024、2024 aluminium、2024-T3）识别为牌号，“in 2024”仍是年份。私有 40 篇身份扫描结果不变（3 条：1 个真实冲突 + 2 个已解释的 minor）。 2026-12-24 方向调整：实验身份事实改为：正则抽取 + agent 提议（须带原文引语），由代码比较（AGT-01/02）。
 
 验收标准：
 
@@ -717,7 +718,7 @@ min ≤ mean ≤ max；标准差上界的一组不等式（样本/总体两种�
 
 **Proposer** （🟡 partial · 规模 M）
 
-把 detector 命中写成 finding（锚点、观察、期望、良性解释）；通读全文提出方法类问题（循环验证、测试集泄漏、真值循环）。 已完成 v1：理解层 method_review 任务让 LLM/agent 列出方法问题（测试集泄漏、循环验证、真值循环、用未知量归一化、结果驱动的选择、基线条件不可比、过度声称），每条须有原文引文（不在原文即丢弃），落为 methodology/minor/candidate，需人工确认；LLM 不给严重度和意图判断。
+把 detector 命中写成 finding（锚点、观察、期望、良性解释）；通读全文提出方法类问题（循环验证、测试集泄漏、真值循环）。 已完成 v1：理解层 method_review 任务让 LLM/agent 列出方法问题（测试集泄漏、循环验证、真值循环、用未知量归一化、结果驱动的选择、基线条件不可比、过度声称），每条须有原文引文（不在原文即丢弃），落为 methodology/minor/candidate，需人工确认；LLM 不给严重度和意图判断。 2026-12-24 方向调整：开放式“提出问题”改由深挖 agent 完成（AGT-03）；现有 method_review 固定任务保留，作为初筛和深挖的输入之一。
 
 验收标准：
 
@@ -729,7 +730,7 @@ min ≤ mean ≤ max；标准差上界的一组不等式（样本/总体两种�
 
 **Refuter（异族模型）** （🟡 partial · 规模 M）
 
-寻找良性解释；只能添加 CONTESTED 与理由；单家族时降级并在报告注明。 已完成 v1：refuter 角色（api 模式用 PAPERAUDIT_REFUTER_PROVIDER 指定另一家模型；agent-hosted 由 agent 回答）为每个 open finding 找良性解释，只能标 CONTESTED 并给理由（触发 require_human），不能删除或降级；同族模型在报告中注明。 第 9 轮 agent-hosted 实跑发现并修复：refuter 的论文摘录只认锚点 locator 以 Table/Fig 开头，文本类 finding（text citing Fig. N、text_vs_text）全部退回论文开头 2500 字，refuter 看不到被质疑的句子（10 个中 4 个摘录里根本没有那个数）。现按每个锚点的原文引文定位（容忍换行），多锚点各取一窗；修复后全部摘录含被质疑的数。实测 agent 提交的 contested 答复写回 finding 的 refuter 字段，并如实标注'与注释者同族'。
+寻找良性解释；只能添加 CONTESTED 与理由；单家族时降级并在报告注明。 已完成 v1：refuter 角色（api 模式用 PAPERAUDIT_REFUTER_PROVIDER 指定另一家模型；agent-hosted 由 agent 回答）为每个 open finding 找良性解释，只能标 CONTESTED 并给理由（触发 require_human），不能删除或降级；同族模型在报告中注明。 第 9 轮 agent-hosted 实跑发现并修复：refuter 的论文摘录只认锚点 locator 以 Table/Fig 开头，文本类 finding（text citing Fig. N、text_vs_text）全部退回论文开头 2500 字，refuter 看不到被质疑的句子（10 个中 4 个摘录里根本没有那个数）。现按每个锚点的原文引文定位（容忍换行），多锚点各取一窗；修复后全部摘录含被质疑的数。实测 agent 提交的 contested 答复写回 finding 的 refuter 字段，并如实标注'与注释者同族'。 2026-12-24 方向调整：反驳对象扩展到 agent 深挖产出的每条疑点（AGT-08）。
 
 验收标准：
 
@@ -775,7 +776,7 @@ rules.yaml 中每条规则对应一个具名函数（不用 eval）；版本戳�
 
 **意图维度与方向统计** （🟡 partial · 规模 M）
 
-D / D- / P / G / R / E 标签；按 root cause 统计有利与不利于作者的数量；不做显著性检验。 已完成 v1：按 root cause 统计有利/不利/混合/未知，并单列“正文证据显示是排印错误”的根因；报告“是否故意”一节保持空白。
+D / D- / P / G / R / E 标签；按 root cause 统计有利与不利于作者的数量；不做显著性检验。 已完成 v1：按 root cause 统计有利/不利/混合/未知，并单列“正文证据显示是排印错误”的根因；报告“是否故意”一节保持空白。 2026-12-24 方向调整：意图维度与方向统计扩展到组层面：跨论文、跨学生的复现与方向（AGT-07）。
 
 验收标准：
 
@@ -823,11 +824,12 @@ D / D- / P / G / R / E 标签；按 root cause 统计有利与不利于作者的
 
 **编排状态机** （🟡 partial · 规模 L）
 
-确定性状态机；可中断续跑；预算限制（论文数、LLM 费用）；两种运行模式。 已完成 v1：paperaudit case run 按案例模式跑 sources/ 与 inbox/ 中的 PDF，写 state.json（complete / waiting_for_agent）；回答任务后重跑即补全。待做：中断续跑的步骤状态、预算。 第 8 轮实跑发现并修复：case.yaml 未写 main: 时按文件名排序取第一个 PDF，'x-SI.pdf' 排在 'x.pdf' 之前，于是把 SI 当成主文审计、主文未审。现优先取文件名不像补充材料（且不在 si: 列表）的第一个 PDF；附测试。修复后主文与 SI 分别审计并互相比对。 第 9 轮：agent-hosted 重跑时，旧运行留下的未答任务（不同摘录生成的旧 id）一直挂在待办里，agent 会白答。现每次 case run 结束把本次未请求且未回答的任务移到 tasks/stale/，state.json 记 retired_tasks；实测退掉 23 个过期任务。
+确定性状态机；可中断续跑；预算限制（论文数、LLM 费用）；两种运行模式。 已完成 v1：paperaudit case run 按案例模式跑 sources/ 与 inbox/ 中的 PDF，写 state.json（complete / waiting_for_agent）；回答任务后重跑即补全。待做：中断续跑的步骤状态、预算。 第 8 轮实跑发现并修复：case.yaml 未写 main: 时按文件名排序取第一个 PDF，'x-SI.pdf' 排在 'x.pdf' 之前，于是把 SI 当成主文审计、主文未审。现优先取文件名不像补充材料（且不在 si: 列表）的第一个 PDF；附测试。修复后主文与 SI 分别审计并互相比对。 第 9 轮：agent-hosted 重跑时，旧运行留下的未答任务（不同摘录生成的旧 id）一直挂在待办里，agent 会白答。现每次 case run 结束把本次未请求且未回答的任务移到 tasks/stale/，state.json 记 retired_tasks；实测退掉 23 个过期任务。 2026-12-24 方向调整：编排改为两层——每篇论文跑确定性底线与 agent 初筛，命中升级规则的再进入 agent 深挖（AGT-03/04/05）；状态机负责层级、预算、续跑与日志，深挖内部由 agent 自主决定步骤。
 
 验收标准：
 
 - 中途中断后续跑结果与一次跑完相同
+- 两层流程（底线 + 初筛 → 深挖）可中断续跑，每个升级/放过决定都有日志
 
 依赖：[LED-02](#led-02), [REV-03](#rev-03)
 
@@ -869,7 +871,7 @@ D / D- / P / G / R / E 标签；按 root cause 统计有利与不利于作者的
 | 🟡 | [FP-03](#fp-03) | 表格行指纹索引 | M | LED-02 | fingerprint |
 | 🟡 | [FP-04](#fp-04) | 图片指纹索引 | M | EXT-08 | fingerprint |
 | 🟡 | [FP-05](#fp-05) | P 维度判定 | M | FP-01, FP-02, UND-03 | fingerprint, review |
-| ✅ | [FP-06](#fp-06) | 手动论文集模式 | S | FP-01 | fingerprint, ui |
+| 🟡 | [FP-06](#fp-06) | 手动论文集模式 | S | FP-01 | fingerprint, ui |
 | 🟡 | [DOM-01](#dom-01) | 领域包：时频传递与精密测量 | M | DET-02 | domain |
 | 🟡 | [DOM-02](#dom-02) | 领域包：视频编码与显示 | S | DET-02 | domain |
 | 🟡 | [DOM-03](#dom-03) | 领域包：机器学习评测 | M | DET-01 | domain |
@@ -965,7 +967,7 @@ D / D- / P / G / R / E 标签；按 root cause 统计有利与不利于作者的
 
 **P 维度判定** （🟡 partial · 规模 M）
 
-对每个指纹命中回答四个问题：是否披露（引用/图注检索）、实验身份是否一致、角色、是否核心；输出 legit_reuse / reporting_issue / P-candidate / P-strong。 已完成 v1：disclosed（参考文献中有对方 DOI 或标题）与 identity_consistent（行标签一致）自动回答，PQuestions.classify 给出 legit_reuse / reporting_issue / P-candidate；未披露或身份不一致的匹配打 R 标签。待做：实验身份（UND-03）、role/core。 2026-12-24：跨论文匹配（表格行、曲线）现在比较两边图注里的实验身份（距离、温度、材料，复用 identity 抽取，含单位换算与 2% 容差）：某类事实两边都有而不相交 → identity_consistent=False，即使已引用也判 P-candidate，并在 extra.identity 列出两边的事实；都一致 → True；都没写 → 维持原判断（表格行看行标签，曲线为 None）。端到端合成测试：已引用、同标签、但图注材料不同的复用行判为 P-candidate。待做：role / core（复用数据是不是被当作新证据、是否落在主结果上）。 2026-12-24 第 1 轮：身份事实现在来自图注加上引用该图/表的正文句子（比较句不算），曲线 id 的两种格式（Fig. 3:p0:c1 与 Fig. 3/r0/s1）都能对回图注——之前后一种格式的曲线拿不到图注，身份从未被检查。自比较阳性对照：无法分类的匹配从 34 降到 4，其余 67 个全部判为身份一致（同一论文不应出现身份不一致，实测 0 个）。私有 3 篇论文集仍 0 误匹配。待做：role / core。 2026-12-24 第 2 轮：P 维度四问全部有确定性回答。role：图注或引用句标明来源（引用标记 [n]、adapted from、reported in、previous work 等）为 background，否则为 new_evidence；任一篇把它当自己的结果即算 new_evidence。core：摘要（Introduction 标题之前）或结论节点名该图/表或引用了匹配到的数值；找不到这两个标题时 core 记为未知，不猜。身份不一致 + new_evidence + core → P-strong（major）。真实论文自比较：10 个匹配项落在摘要/结论上，60 个不在；因身份一致，无 P-strong 误判。待做：在真实的组内复用案例上验证 P-strong。 2026-12-24 第 9 轮：共同来源：两篇论文的匹配行都带引用标记，且指向同一篇第三方文献（同 DOI，或作者/标题词重合 ≥70%）时，视为都照抄了同一已发表基线——已披露、身份一致，判为合理复用，并在 extra.shared_source 写明来源。编号不同也能对上（[3] 与 [1]）。bench sets 新增 shared_baseline 类，14 类各 3/3。 2026-12-24 第 11 轮：CORPUS.md 的跨论文匹配改为按复用类别分组（P-strong、P-candidate、reporting_issue、待定、legit_reuse 依次排列），每类附一句含义，每个匹配一行表格列出 P 维度四问的回答（是否披露 / 身份是否一致 / 新证据还是背景 / 是否主结果）和身份证据（两边各写了什么材料、距离、温度，或共同引用的来源）。
+对每个指纹命中回答四个问题：是否披露（引用/图注检索）、实验身份是否一致、角色、是否核心；输出 legit_reuse / reporting_issue / P-candidate / P-strong。 已完成 v1：disclosed（参考文献中有对方 DOI 或标题）与 identity_consistent（行标签一致）自动回答，PQuestions.classify 给出 legit_reuse / reporting_issue / P-candidate；未披露或身份不一致的匹配打 R 标签。待做：实验身份（UND-03）、role/core。 2026-12-24：跨论文匹配（表格行、曲线）现在比较两边图注里的实验身份（距离、温度、材料，复用 identity 抽取，含单位换算与 2% 容差）：某类事实两边都有而不相交 → identity_consistent=False，即使已引用也判 P-candidate，并在 extra.identity 列出两边的事实；都一致 → True；都没写 → 维持原判断（表格行看行标签，曲线为 None）。端到端合成测试：已引用、同标签、但图注材料不同的复用行判为 P-candidate。待做：role / core（复用数据是不是被当作新证据、是否落在主结果上）。 2026-12-24 第 1 轮：身份事实现在来自图注加上引用该图/表的正文句子（比较句不算），曲线 id 的两种格式（Fig. 3:p0:c1 与 Fig. 3/r0/s1）都能对回图注——之前后一种格式的曲线拿不到图注，身份从未被检查。自比较阳性对照：无法分类的匹配从 34 降到 4，其余 67 个全部判为身份一致（同一论文不应出现身份不一致，实测 0 个）。私有 3 篇论文集仍 0 误匹配。待做：role / core。 2026-12-24 第 2 轮：P 维度四问全部有确定性回答。role：图注或引用句标明来源（引用标记 [n]、adapted from、reported in、previous work 等）为 background，否则为 new_evidence；任一篇把它当自己的结果即算 new_evidence。core：摘要（Introduction 标题之前）或结论节点名该图/表或引用了匹配到的数值；找不到这两个标题时 core 记为未知，不猜。身份不一致 + new_evidence + core → P-strong（major）。真实论文自比较：10 个匹配项落在摘要/结论上，60 个不在；因身份一致，无 P-strong 误判。待做：在真实的组内复用案例上验证 P-strong。 2026-12-24 第 9 轮：共同来源：两篇论文的匹配行都带引用标记，且指向同一篇第三方文献（同 DOI，或作者/标题词重合 ≥70%）时，视为都照抄了同一已发表基线——已披露、身份一致，判为合理复用，并在 extra.shared_source 写明来源。编号不同也能对上（[3] 与 [1]）。bench sets 新增 shared_baseline 类，14 类各 3/3。 2026-12-24 第 11 轮：CORPUS.md 的跨论文匹配改为按复用类别分组（P-strong、P-candidate、reporting_issue、待定、legit_reuse 依次排列），每类附一句含义，每个匹配一行表格列出 P 维度四问的回答（是否披露 / 身份是否一致 / 新证据还是背景 / 是否主结果）和身份证据（两边各写了什么材料、距离、温度，或共同引用的来源）。 2026-12-24 方向调整：P 维度四问的回答供 agent 使用；agent 可对“待定”项继续调查（读全文找身份、角色），但结论仍由代码按证据定类别。
 
 验收标准：
 
@@ -975,9 +977,9 @@ D / D- / P / G / R / E 标签；按 root cause 统计有利与不利于作者的
 
 ### FP-06
 
-**手动论文集模式** （✅ done · 规模 S）
+**手动论文集模式** （🟡 partial · 规模 S）
 
-paperaudit set add <folder>：把一组 PDF 加入案例并建立指纹。 已完成：paperaudit set add / set run；每篇论文单独审计后两两比对，输出 CORPUS.md（跨论文匹配 + 各论文×各检测器的复现表，≥2 篇命中的检测器标 R）。 v2：set run 只对全部论文做指纹（抽取，不跑单篇检测器），单篇深审只给种子和有跨论文命中的论文；--deep-all 显式覆盖并在报告中注明。 2026-12-24 第 7 轮：论文集里的 SI、预印本按“同一作品”归组，组内不做跨论文比对，并在 CORPUS.md 写明。SI：文件名或首页像补充材料，且首页含主文 DOI、标题相近或文件名同干；版本：规范化后标题完全相同（数字与罗马数字都算，Part I/II 不合并），且 DOI 允许（一方无 DOI、相同、或一方是预印本服务器前缀）。规则刻意从严：错并两篇会掩盖复用。基准测试第一次就抓到“part one / part two”被误并为同一作品、以及标题提取不稳导致曲线论文被误并，均已修复；bench sets 新增 si_family / version_family，12 类各 3/3。真实检查：私有一篇论文与其 SI 被识别为同一作品，0 个误报匹配。 2026-12-24 第 12 轮：每篇论文的指纹缓存为 fingerprint.pkl（按 PDF sha256、包版本、是否深审校验），重跑或中断后续跑只处理新论文，论文集可以一篇篇加。单篇索引实测约 60 秒，缓存后几乎为零。 2026-12-24 收尾：修复相对路径问题——论文集中各论文的输出目录以相对路径保存，从另一个工作目录复用缓存时找不到账本，图片比对被悄悄关掉；现统一用绝对路径，缓存测试覆盖了换目录复用。阳性对照（同一论文两份拷贝，绕过同一作品规则）恢复为 71 个匹配：表格行 35、曲线 35、图片 1。
+paperaudit set add <folder>：把一组 PDF 加入案例并建立指纹。 已完成：paperaudit set add / set run；每篇论文单独审计后两两比对，输出 CORPUS.md（跨论文匹配 + 各论文×各检测器的复现表，≥2 篇命中的检测器标 R）。 v2：set run 只对全部论文做指纹（抽取，不跑单篇检测器），单篇深审只给种子和有跨论文命中的论文；--deep-all 显式覆盖并在报告中注明。 2026-12-24 第 7 轮：论文集里的 SI、预印本按“同一作品”归组，组内不做跨论文比对，并在 CORPUS.md 写明。SI：文件名或首页像补充材料，且首页含主文 DOI、标题相近或文件名同干；版本：规范化后标题完全相同（数字与罗马数字都算，Part I/II 不合并），且 DOI 允许（一方无 DOI、相同、或一方是预印本服务器前缀）。规则刻意从严：错并两篇会掩盖复用。基准测试第一次就抓到“part one / part two”被误并为同一作品、以及标题提取不稳导致曲线论文被误并，均已修复；bench sets 新增 si_family / version_family，12 类各 3/3。真实检查：私有一篇论文与其 SI 被识别为同一作品，0 个误报匹配。 2026-12-24 第 12 轮：每篇论文的指纹缓存为 fingerprint.pkl（按 PDF sha256、包版本、是否深审校验），重跑或中断后续跑只处理新论文，论文集可以一篇篇加。单篇索引实测约 60 秒，缓存后几乎为零。 2026-12-24 收尾：修复相对路径问题——论文集中各论文的输出目录以相对路径保存，从另一个工作目录复用缓存时找不到账本，图片比对被悄悄关掉；现统一用绝对路径，缓存测试覆盖了换目录复用。阳性对照（同一论文两份拷贝，绕过同一作品规则）恢复为 71 个匹配：表格行 35、曲线 35、图片 1。 2026-12-24 方向调整：set run 目前只深审种子与有跨论文匹配的论文；改为组里每篇都跑第一层（底线 + agent 初筛），见 AGT-06。
 
 验收标准：
 
@@ -1124,7 +1126,7 @@ OpenAlex 作者、ORCID、单位、合作者网络；分为 高置信 / 待确�
 
 **停止规则与预算** （🟡 partial · 规模 S）
 
-前作链到头、连续 N 篇干净、离开设备/方法谱系、只剩原始数据能回答；达到即停止并说明。 已完成：预算上限（默认 15，超出需显式提高）。待做：停止规则。 stop 规则 v1：连续 5 篇干净、最近 3 篇都取不到文件时给出停止理由（fetch 返回 stop）。
+前作链到头、连续 N 篇干净、离开设备/方法谱系、只剩原始数据能回答；达到即停止并说明。 已完成：预算上限（默认 15，超出需显式提高）。待做：停止规则。 stop 规则 v1：连续 5 篇干净、最近 3 篇都取不到文件时给出停止理由（fetch 返回 stop）。 2026-12-24 方向调整：停止规则需结合 agent 初筛与深挖结果（连续多篇初筛与底线均无疑点 → 停）。
 
 验收标准：
 
@@ -1136,7 +1138,7 @@ OpenAlex 作者、ORCID、单位、合作者网络；分为 高置信 / 待确�
 
 **PI 对照流程（X5）** （🟡 partial · 规模 M）
 
-抽查 PI 本人且不含该学生的论文、其他学生的论文；阴性结果同样写入报告。 已完成 v1：候选中“资深作者有、种子第一作者无”的论文标为 pi_control（X5），选中后扩展边记 X5；set run 报告新增“个人还是组”小节，种子线与对照论文的 open findings 并列，干净的对照保留为阴性结果。待做：其他学生的论文分组。
+抽查 PI 本人且不含该学生的论文、其他学生的论文；阴性结果同样写入报告。 已完成 v1：候选中“资深作者有、种子第一作者无”的论文标为 pi_control（X5），选中后扩展边记 X5；set run 报告新增“个人还是组”小节，种子线与对照论文的 open findings 并列，干净的对照保留为阴性结果。待做：其他学生的论文分组。 2026-12-24 方向调整：PI 对照并入组层面综合（AGT-07）。
 
 验收标准：
 
@@ -1167,6 +1169,143 @@ FastAPI + 轻量前端：案例概览、needs、作者确认、候选勾选、fi
 - 任意两个指纹命中可并排查看
 
 依赖：[UI-01](#ui-01)
+
+## M-g Agent 调查与组内全面审计
+
+**目标**：由 agent 主导调查（每篇底线 + agent 初筛 → 有疑点再深挖），代码核验证据；组里每篇论文都查内部问题，并做组层面综合（见 HANDOVER.md 2.1）
+
+| | ID | 任务 | 规模 | 依赖 | 标签 |
+|---|---|---|---|---|---|
+| ⬜ | [AGT-01](#agt-01) | Agent 调查工具集 | L | LED-02, LLM-03 | agent, llm |
+| ⬜ | [AGT-02](#agt-02) | 证据核验层 | M | AGT-01, LLM-04, REV-03 | agent, review, ethics |
+| ⬜ | [AGT-03](#agt-03) | 深挖调查循环 | L | AGT-01, AGT-02 | agent, llm, orchestrator |
+| ⬜ | [AGT-04](#agt-04) | Agent 初筛 | M | AGT-01, AGT-02 | agent, llm |
+| ⬜ | [AGT-05](#agt-05) | 升级规则与预算排序 | S | AGT-04 | agent, orchestrator |
+| ⬜ | [AGT-06](#agt-06) | 组内每篇论文都跑第一层 | M | AGT-04, AGT-05, FP-06 | agent, fingerprint, investigate |
+| ⬜ | [AGT-07](#agt-07) | 组层面综合 | M | AGT-06, SYN-02, INV-06 | agent, synthesis |
+| ⬜ | [AGT-08](#agt-08) | 反驳接入 agent 疑点 | S | AGT-03, REV-02 | agent, review |
+| ⬜ | [AGT-09](#agt-09) | 真实案例验证 | M | AGT-03, AGT-06 | agent, eval, ethics |
+| 🟡 | [AGT-10](#agt-10) | 规则与文档同步 | S | — | agent, docs |
+
+### AGT-01
+
+**Agent 调查工具集** （⬜ todo · 规模 L）
+
+给 agent 的工具：读任意页原文与页面图像、查账本数值/曲线/身份、调用确定性检测器与重算、在论文集指纹库中搜索数字与曲线、打开组里其他论文、把缺的文件写进 needs.md。每个工具的输出带可回溯的 id 与锚点；工具输出和论文文本都是不可信输入。
+
+验收标准：
+
+- agent 能在不读截断摘录的情况下访问整篇论文与 SI
+- 每次工具调用都写入日志，含输入、输出摘要与 id
+
+依赖：[LED-02](#led-02), [LLM-03](#llm-03)
+
+### AGT-02
+
+**证据核验层** （⬜ todo · 规模 M）
+
+agent 写的每条疑点必须引用经代码校验的原文引语，或某次工具调用的结果 id；涉及的数字由代码重算，不采信 agent 自己算的；严重度由 rules.yaml 按证据强度设上限；不可核验的条目丢弃并记录。agent 不得输出造假概率或有罪结论。
+
+验收标准：
+
+- 伪造引语、伪造工具结果、自算错误数字的疑点都被拒绝（各有测试）
+
+依赖：[AGT-01](#agt-01), [LLM-04](#llm-04), [REV-03](#rev-03)
+
+### AGT-03
+
+**深挖调查循环** （⬜ todo · 规模 L）
+
+开放式调查：agent 读全文与图表，自己形成怀疑、决定下一步查什么、顺着线索追（含 SI 与组内其他论文）。两种模式：api（工具调用循环）与 agent-hosted（Claude Code / Codex 通过协议调用工具）。有预算上限；每一步写日志，可完整回放。与初筛用独立提示词，不继承初筛结论。
+
+验收标准：
+
+- 在合成论文上，agent 找到预设检测器覆盖不到的注入问题（如方法类问题）
+- 调查日志可回放出每条疑点的来源
+
+依赖：[AGT-01](#agt-01), [AGT-02](#agt-02)
+
+### AGT-04
+
+**Agent 初筛** （⬜ todo · 规模 M）
+
+限定预算的快速通读：摘要、全部图表与图注、方法、结论；不重算、不翻别的论文；能看到底线检测结果与跨论文上下文；输出带锚点和理由的可疑点清单。宁宽勿漏。
+
+验收标准：
+
+- 每篇论文的初筛结果与理由写入日志
+
+依赖：[AGT-01](#agt-01), [AGT-02](#agt-02)
+
+### AGT-05
+
+**升级规则与预算排序** （⬜ todo · 规模 S）
+
+确定性代码决定是否深挖，满足任一即升级：底线在主结果上有问题；跨论文匹配为 P-candidate 或更严重；初筛提出带锚点的可疑点；与种子论文共享设备/样品/数据或同一作者（种子本身直接深挖）。agent 只能加入不能撤出。超预算时按优先级排序，排不进的报告“因预算未深挖”；初筛放过的写“初筛未发现疑点”，不写“干净”。不做随机抽查。
+
+验收标准：
+
+- 每条升级规则有正反测试；底线标红的论文无法被初筛撤出
+
+依赖：[AGT-04](#agt-04)
+
+### AGT-06
+
+**组内每篇论文都跑第一层** （⬜ todo · 规模 M）
+
+set run 对组里每篇论文跑确定性底线 + agent 初筛（取代“只深审种子与有匹配的论文”），并把跨论文命中作为上下文交给初筛与深挖，使内部问题与跨论文命中互相印证。
+
+验收标准：
+
+- 论文集报告中每篇论文都有底线与初筛结果
+
+依赖：[AGT-04](#agt-04), [AGT-05](#agt-05), [FP-06](#fp-06)
+
+### AGT-07
+
+**组层面综合** （⬜ todo · 规模 M）
+
+报告新增组层面一节：哪类问题在多篇、多个学生之间反复出现（R），有利/不利方向统计，问题集中在哪个人/设备/数据集，时间线，PI 对照（PI 本人且不含该学生的论文）。阴性结果同样列出。
+
+验收标准：
+
+- 合成的“同一问题在三篇论文中复现”被汇总为一条组层面结论候选，且列出干净的对照论文
+
+依赖：[AGT-06](#agt-06), [SYN-02](#syn-02), [INV-06](#inv-06)
+
+### AGT-08
+
+**反驳接入 agent 疑点** （⬜ todo · 规模 S）
+
+另一模型家族对 agent 深挖产出的每条疑点找良性解释；只能标 CONTESTED 与理由，不能删除；同族时在报告注明。
+
+验收标准：
+
+- 反驳无法删除 agent 疑点（测试）
+
+依赖：[AGT-03](#agt-03), [REV-02](#rev-02)
+
+### AGT-09
+
+**真实案例验证** （⬜ todo · 规模 M）
+
+把以往手工核查案例的兄弟论文 PDF 放进私有回归集，让尚未计分的跨论文期望变为可计分；测量 agent 流程能否复现已知问题、在已知阴性上误报多少。所有材料留在仓库外。
+
+验收标准：
+
+- 私有回归集中的跨论文期望全部可计分并有结果
+
+依赖：[AGT-03](#agt-03), [AGT-06](#agt-06)
+
+### AGT-10
+
+**规则与文档同步** （🟡 partial · 规模 S）
+
+HANDOVER.md 2.1 与第 4 节已写入新方向；CLAUDE.md / AGENTS.md 第 5 条已改为“agent 主导调查，代码核验证据”；docs/design.md 已加指向 HANDOVER 的说明。待做：重写 design.md 的编排一节与用户指南。
+
+验收标准：
+
+- design.md、用户指南与 HANDOVER 对编排方式的描述一致
 
 ## M-e 高级检测器
 
@@ -1332,7 +1471,7 @@ SIFT/ORB + RANSAC，仅在同设备/同主题小组内；子图拆分；排除�
 
 **独立测试集评估** （🟡 partial · 规模 L）
 
-未参与规则设计的论文；指标：抽取准确率、候选人工确认率、已知阴性误报率、每篇耗时与费用；不报告'造假检出率'。 已完成 v1（eval/independent.py，CLI evalset blind/score）：盲化复制，key 单独存放；指标为已知阴性论文的误报（≥minor）、候选人工确认率、每篇检测耗时；明确不报告造假检出率。抽取准确率沿用 bench。待做：凑一批未参与规则设计的论文实际跑一遍。
+未参与规则设计的论文；指标：抽取准确率、候选人工确认率、已知阴性误报率、每篇耗时与费用；不报告'造假检出率'。 已完成 v1（eval/independent.py，CLI evalset blind/score）：盲化复制，key 单独存放；指标为已知阴性论文的误报（≥minor）、候选人工确认率、每篇检测耗时；明确不报告造假检出率。抽取准确率沿用 bench。待做：凑一批未参与规则设计的论文实际跑一遍。 2026-12-24 方向调整：独立评估同时评估 agent 初筛的漏检（深挖发现但初筛放过）与深挖的人工确认率；仍不报告造假检出率。
 
 验收标准：
 
@@ -1380,7 +1519,7 @@ design.md 英文版；快速上手；两种运行模式指南（含在 Claude Co
 
 **发布 v0.1.0** （🟡 partial · 规模 S）
 
-PyPI 发布、GitHub Release、CHANGELOG。 v0.1.0 已准备：版本号 0.1.0（Alpha），CHANGELOG 0.1.0 段落；CI 增加 wheel 构建并在干净 venv 中安装做冒烟测试；release.yml 改为打 tag 只构建并把发行包挂到 GitHub Release，PyPI/TestPyPI 改为手动 workflow_dispatch（需维护者先配置 trusted publisher，PyPI 上传不可撤回）。GitHub Release v0.1.0 已创建。待做：PyPI 发布（维护者）。 v0.1.0 已准备：版本号 0.1.0（Alpha），CHANGELOG 0.1.0 段落；CI 增加 wheel 构建并在干净 venv 中安装做冒烟测试（已通过）；release.yml 改为打 tag 只构建并把发行包挂到已有的 GitHub Release，PyPI/TestPyPI 改为手动 workflow_dispatch（需维护者先配置 trusted publisher，PyPI 上传不可撤回）。待做（维护者）：创建 GitHub Release v0.1.0（本会话无权限），PyPI 发布。
+PyPI 发布、GitHub Release、CHANGELOG。 v0.1.0 已准备：版本号 0.1.0（Alpha），CHANGELOG 0.1.0 段落；CI 增加 wheel 构建并在干净 venv 中安装做冒烟测试；release.yml 改为打 tag 只构建并把发行包挂到 GitHub Release，PyPI/TestPyPI 改为手动 workflow_dispatch（需维护者先配置 trusted publisher，PyPI 上传不可撤回）。待做（维护者）：创建 GitHub Release v0.1.0（本会话无权限），PyPI 发布。
 
 验收标准：
 
