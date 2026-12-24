@@ -219,6 +219,20 @@ def run_pdf(pdf: str | Path, out_dir: str | Path, doc_id: str | None = None,
         if detectors:
             findings += text_tables.apply(doc_id, text, values, findings, u.claim_card)
             findings += text_refs.apply(doc_id, text, values, curve_list, tables)
+            from .detectors import text_direction
+            from .models import Tier
+
+            dir_findings, dir_tested = text_direction.apply(doc_id, text, tables)
+            findings += dir_findings
+            runs.append(DetectorRun(
+                run_id=f"R-{uuid.uuid4().hex[:8]}", document_id=doc_id,
+                detector_id="consistency.text_direction.v1", tier=Tier.T0,
+                result=(Status.candidate if dir_findings else
+                        Status.pass_at_tested_scope if dir_tested else Status.not_run),
+                n_tested=dir_tested, n_candidates=len(dir_findings),
+                coverage_limit=("" if dir_tested else "no directional statement naming two rows "
+                                "and a column of a cited table"),
+                findings=dir_findings))
             from .detectors import text_text
             from .detectors.t0.metric_domain import load_metrics
 
@@ -278,6 +292,11 @@ def run_pdf(pdf: str | Path, out_dir: str | Path, doc_id: str | None = None,
     return result
 
 
+class UnverifiedDOIError(RuntimeError):
+    """Strict mode (``PAPERAUDIT_STRICT_DOI=1`` or ``run --strict-doi``): a report that cites a
+    DOI found neither in the paper nor in fetched metadata is not accepted as built."""
+
+
 def save_findings(result: RunResult) -> None:
     """(Re)write findings.json and REPORT.md, e.g. after provenance findings were added.
     Human decisions are re-applied and root causes recomputed first."""
@@ -302,6 +321,14 @@ def save_findings(result: RunResult) -> None:
                      "paper or any fetched metadata; treat them as unverified:\n\n"
                      + "".join(f"- {d}\n" for d in bad))
     report_json(result)
+    import os
+
+    if bad and os.environ.get("PAPERAUDIT_STRICT_DOI") == "1":
+        failed = result.report.with_name("REPORT.unverified_dois.md")
+        result.report.replace(failed)   # no REPORT.md is left behind as if it were valid
+        raise UnverifiedDOIError(f"{len(bad)} DOI(s) in the report are not in the paper or "
+                                 f"fetched metadata: {', '.join(bad)} (report kept as "
+                                 f"{failed.name})")
 
 
 def _link_claims(findings: list[Finding], u: Understanding) -> None:

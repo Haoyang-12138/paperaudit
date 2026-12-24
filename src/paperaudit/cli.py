@@ -843,8 +843,12 @@ def export(run_dirs: tuple[str, ...], dest: str) -> None:
                    "the configured providers; off runs only the deterministic baseline")
 @click.option("--library", type=click.Path(exists=True, file_okay=False), default=None,
               help="folder of further PDFs (SI, the group's papers) the agent may open")
+@click.option("--strict-doi", is_flag=True,
+              help="fail (exit 1) if the report cites a DOI found neither in the paper nor in "
+                   "fetched metadata (also PAPERAUDIT_STRICT_DOI=1)")
 def run(pdf: str, out_dir: str | None, doc_id: str | None, dpi: int, no_evidence: bool,
-        as_json: bool, llm: str, agent_mode: str, library: str | None) -> None:
+        as_json: bool, llm: str, agent_mode: str, library: str | None,
+        strict_doi: bool = False) -> None:
     """Audit one PDF: the deterministic baseline (tables, curves, detectors, REPORT.md) and,
     unless --agent off, the agent investigation (screen → escalation → deep → refuter)."""
     from pathlib import Path
@@ -861,8 +865,17 @@ def run(pdf: str, out_dir: str | None, doc_id: str | None, dpi: int, no_evidence
             provider = CachedProvider(get_provider("annotator"), out / "logs" / "llm_cache")
         resolver = Resolver(mode=llm, store=TaskStore(out), provider=provider)
     refuter = _refuter(llm, out) if llm != "off" else None
-    res = run_pdf(pdf, out, doc_id=doc_id, dpi=dpi, evidence=not no_evidence, resolver=resolver,
-                  refuter=refuter)
+    import os
+
+    from .pipeline import UnverifiedDOIError
+
+    if strict_doi:
+        os.environ["PAPERAUDIT_STRICT_DOI"] = "1"
+    try:
+        res = run_pdf(pdf, out, doc_id=doc_id, dpi=dpi, evidence=not no_evidence,
+                      resolver=resolver, refuter=refuter)
+    except UnverifiedDOIError as e:
+        raise click.ClickException(str(e)) from e
     if res.understanding.pending:
         click.echo(f"{res.understanding.pending} LLM task(s) written to {out}/annotations/tasks;"
                    f" answer with `paperaudit tasks submit {out} ID FILE` and rerun")
