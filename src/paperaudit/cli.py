@@ -698,14 +698,20 @@ def agent_tools(screen: bool) -> None:
 @click.argument("inv_dir", type=click.Path(exists=True, file_okay=False))
 @click.argument("tool")
 @click.option("--args", "args_json", default="{}", help="tool arguments as JSON")
-def agent_call(inv_dir: str, tool: str, args_json: str) -> None:
+@click.option("--pass", "pass_kind", type=click.Choice(["screen", "deep"]), default=None,
+              help="the pass this call belongs to (screen: only screening tools)")
+def agent_call(inv_dir: str, tool: str, args_json: str, pass_kind: str | None) -> None:
     """Call one tool; prints its result with a result_id to cite as evidence."""
     import json
     from pathlib import Path
 
+    from .agent.loop import SCREEN_TOOLS
     from .agent.tools import Toolbox
 
+    if pass_kind == "screen" and tool not in SCREEN_TOOLS:
+        raise click.ClickException(f"{tool} is not available in a screening pass")
     tb = Toolbox.open(Path(inv_dir))
+    tb.pass_tag = pass_kind or ""
     click.echo(json.dumps(tb.call(tool, **json.loads(args_json)), indent=1, default=str))
 
 

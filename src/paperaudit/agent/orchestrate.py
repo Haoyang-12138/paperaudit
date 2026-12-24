@@ -21,6 +21,7 @@ from typing import Any
 
 from ..models import Finding
 from ..review.triage import refute
+from .coverage import describe
 from .escalate import LABEL, Decision, PaperFacts, plan
 from .group import RELATED, GroupPaper, PaperMeta, group_section, outcomes, synthesize
 from .loop import Step, run_loop
@@ -153,9 +154,14 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
                 found[:] = [f.model_dump(mode="json") for f in todo]
                 path.write_text(json.dumps(found, indent=1), "utf-8")
     (inv / "incomplete.json").write_text(json.dumps(incomplete), "utf-8")
-    for d in decisions:   # a screen that ran out of steps did not find "nothing"
+    from .coverage import coverage
+
+    cov = coverage(inv, tb)
+    for d in decisions:   # a screen that ran out of steps or read little did not find "nothing"
         if d.status == "screen_found_nothing" and d.paper in incomplete["screen"]:
             d.status = "screen_incomplete"
+        elif d.status == "screen_found_nothing" and not cov[d.paper]["complete"]:
+            d.status = "screen_partial"
     (inv / "plan.json").write_text(json.dumps([d.__dict__ for d in decisions], indent=1), "utf-8")
     _todo(inv, decisions, screened, deep_done, contexts)
     status = {d.paper: d.status for d in decisions}
@@ -171,6 +177,7 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
                                                   indent=1), "utf-8")
     return {"decisions": decisions, "screen_findings": screen_found, "group": group,
             "reclassified": changed, "duplicates": dups, "incomplete": incomplete,
+            "coverage": cov,
             "refuter_pending": pending, "refuter_ran": refuter is not None,
             "deep_findings": deep_found, "deep_done": sorted(deep_done)}
 
@@ -205,16 +212,41 @@ def _todo(inv: Path, decisions: list[Decision], screened: set[str], deep_done: s
     (inv / "AGENT_TODO.md").write_text("\n".join(L) + "\n", "utf-8")
 
 
+def summary_section(result: dict[str, Any], cross: list[dict[str, Any]]) -> list[str]:
+    """A few lines at the top of CORPUS.md: what was done and what came out."""
+    from collections import Counter
+
+    st = Counter(LABEL[d.status] for d in result["decisions"])
+    cls = Counter((f.get("extra") or {}).get("reuse_class") or "undetermined" for f in cross)
+    contested = sum(bool((f.get("refuter") or {}).get("contested"))
+                    for f in result["screen_findings"] + result["deep_findings"])
+    n_dup = len(result.get("duplicates", {}))
+    pats = [p for p in result["group"]["patterns"] if p.candidate]
+    return ["## Summary", "",
+            f"- papers: {len(result['decisions'])} — " + "; ".join(f"{v} {k}"
+                                                              for k, v in st.most_common()),
+            "- cross-paper matches: " + (", ".join(f"{v} {k}" for k, v in cls.most_common())
+                                         or "none"),
+            (f"- agent issues kept after code verification: "
+             f"{len(result['screen_findings']) - n_dup} from screens (not counting "
+             f"{n_dup} also found in depth), {len(result['deep_findings'])} from deep passes; "
+             f"{contested} contested by the refuter"),
+            f"- group-level candidate patterns: {len(pats)}",
+            "", "Everything below is a lead for a person to check, not a conclusion.", ""]
+
+
 def plan_section(result: dict[str, Any]) -> list[str]:
     L = ["", "## Investigation plan (two tiers)", "",
          ("Every paper got the baseline detectors. Escalation rules decide which papers an "
           "agent investigates in depth; the screen can only add papers."), "",
-         "| paper | status | reasons |", "|---|---|---|"]
+         "| paper | status | reasons | read by agents |", "|---|---|---|---|"]
     for d in result["decisions"]:
         label = LABEL[d.status]
         if d.status == "deep" and d.paper not in result["deep_done"]:
             label = "selected for deep investigation (pending)"
-        L.append(f"| {d.paper} | {label} | {', '.join(d.reasons) or '—'} |")
+        c = (result.get("coverage") or {}).get(d.paper)
+        L.append(f"| {d.paper} | {label} | {', '.join(d.reasons) or '—'} | "
+                 f"{describe(c) if c else '—'} |")
     for kind in ("screen", "deep"):
         fs = result[f"{kind}_findings"]
         L += ["", f"### Agent {kind} findings ({len(fs)}, verified by code)", ""]

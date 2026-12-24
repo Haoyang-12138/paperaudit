@@ -152,6 +152,7 @@ class Toolbox:
     log_path: Path
     needs_path: Path | None = None
     library: dict[str, Path] = field(default_factory=dict)   # file name → PDF open_paper may add
+    pass_tag: str = ""   # "screen" | "deep" while a pass is running; logged with every call
     results: dict[str, dict[str, Any]] = field(default_factory=dict)
     _text: dict[tuple[str, int], str] = field(default_factory=dict)
 
@@ -172,7 +173,7 @@ class Toolbox:
                              + "; ".join(f"“{h}”" for h in hits[:3]))
         rid = f"R-{uuid.uuid4().hex[:8]}"
         out["result_id"] = rid
-        self.results[rid] = {"tool": tool, "args": args, "result": out}
+        self.results[rid] = {"tool": tool, "args": args, "result": out, "pass": self.pass_tag}
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         with self.results_path.open("a", encoding="utf-8") as fh:   # full results, for replay
             fh.write(json.dumps({"result_id": rid, **self.results[rid]}, default=str) + "\n")

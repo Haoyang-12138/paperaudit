@@ -277,3 +277,53 @@ def test_duplicate_screen_and_deep_issue_is_merged(pdfs: list[Path], tmp_path: P
     found = json.loads((tmp_path / "set" / "agent" / "agent_findings_deep.json").read_text())
     assert found[0]["extra"]["prompt_version"] == PROMPT_VERSIONS["deep"]
     assert f"Prompts: deep `{PROMPT_VERSIONS['deep']}`" in md
+
+
+def test_screen_that_reads_nothing_is_partial(pdfs: list[Path], tmp_path: Path) -> None:
+    def lazy(system: str, user: str, schema: dict) -> dict:       # says done without reading
+        return {"action": "done"}
+
+    s = run_set(pdfs, tmp_path / "set", seed=pdfs[0], screen_step=lazy)
+    st = {d["paper"]: d["status"] for d in s["plan"]}
+    assert st["other"] == "screen_partial"
+    md = Path(s["report"]).read_text()
+    assert "| other | screen read less than half the pages (partial, not clean) | — | 0/1 pages" in md
+    assert md.index("## Summary") < md.index("## What was compared")
+    assert "1 P-candidate" in md or "reporting_issue" in md
+
+
+def test_screen_that_reads_the_page_found_nothing(pdfs: list[Path], tmp_path: Path) -> None:
+    seen: set[str] = set()
+
+    def reader(system: str, user: str, schema: dict) -> dict:
+        paper = user.split("Paper under investigation: ")[1].split("\n")[0]
+        if paper not in seen:
+            seen.add(paper)
+            return {"action": "call", "tool": "read_page", "args": {"paper": paper, "page": 1}}
+        return {"action": "done"}
+
+    s = run_set(pdfs, tmp_path / "set", seed=pdfs[0], screen_step=reader)
+    assert {d["paper"]: d["status"] for d in s["plan"]}["other"] == "screen_found_nothing"
+    from paperaudit.agent.coverage import coverage
+    from paperaudit.agent.tools import Toolbox
+
+    inv = tmp_path / "set" / "agent"
+    c = coverage(inv, Toolbox.open(inv), passes=("deep",))          # filter by pass
+    assert c["other"]["pages_read"] == []
+
+
+def test_hosted_screen_call_cannot_use_deep_tools(pdfs: list[Path], tmp_path: Path) -> None:
+    from click.testing import CliRunner
+
+    from paperaudit.cli import main
+
+    run_set(pdfs, tmp_path / "set", seed=pdfs[0])
+    inv = str(tmp_path / "set" / "agent")
+    r = CliRunner().invoke(main, ["agent", "call", inv, "search_value", "--pass", "screen",
+                                  "--args", '{"raw": "-31.427"}'])
+    assert r.exit_code != 0 and "not available in a screening pass" in r.output
+    ok = CliRunner().invoke(main, ["agent", "call", inv, "read_page", "--pass", "screen",
+                                   "--args", '{"paper": "other", "page": 1}'])
+    assert ok.exit_code == 0
+    log = (tmp_path / "set" / "agent" / "agent_results.jsonl").read_text().splitlines()
+    assert json.loads(log[-1])["pass"] == "screen"

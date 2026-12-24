@@ -223,7 +223,12 @@ The original set-level finding is kept unchanged.
 
 **Reading the plan in `CORPUS.md`.** Each paper's status is one of: investigated in depth;
 selected for deep investigation (pending); not investigated (budget); screen found nothing;
-not screened. *Screen found nothing is not the same as clean*, and the report never says clean.
+not screened. *Screen found nothing is not the same as clean*, and the report never says clean. The column
+"read by agents" is measured from the tool log (pages read or rendered, tables opened), not
+from what the agent says: a screen that read fewer than half the pages is reported as
+*partial*, one that ran out of steps as *incomplete*, and neither counts as having found
+nothing. In hosted mode, pass `--pass screen` to `agent call` during a screen: deep-only tools
+are then refused and the calls are attributed to the screen.
 
 **Group level.** The same report summarises the set: problem kinds open in two or more papers
 (a *candidate pattern* at three papers, or two papers found through different people), whether
