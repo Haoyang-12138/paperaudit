@@ -31,8 +31,13 @@ from .tools import Toolbox
 
 DETECTOR = "agent.investigate.v1"
 ORDER = [Severity.info, Severity.minor, Severity.major, Severity.critical]
-VERDICT = re.compile(r"\b(probability|likelihood|chance) (of|that) (fraud|fabricat|misconduct)\w*",
-                     re.IGNORECASE)
+VERDICT = re.compile(
+    r"\b(probability|likelihood|chance) (of|that) (fraud|fabricat|misconduct)\w*"
+    r"|\b\d{1,3}(\.\d+)?\s*%\s*(likely|certain|sure)\b"
+    r"|\b\d{1,3}(\.\d+)?\s*%\s*(probability|chance) (that|it|this|the data)"
+    r"|\b(invented|made[- ]up|faked?|doctored|cooked) (data|results?|values?|numbers?|figures?)"
+    r"|\b(deliberately|intentionally|knowingly) (altered|changed|reused|copied|misreport)",
+    re.IGNORECASE)
 
 
 class Quote(BaseModel):
@@ -82,18 +87,23 @@ def verify(issue: AgentIssue, tb: Toolbox) -> tuple[Finding | None, list[str]]:
     evidence: list[dict[str, Any]] = []
     for q in issue.quotes:
         try:
-            src = (tb.page_text(q.paper, q.page) if q.page else tb.full_text(q.paper))
-        except (KeyError, IndexError) as e:
+            n_pages = tb.n_pages(q.paper)
+        except KeyError as e:
             notes.append(f"quote dropped ({e})")
             continue
-        if not quote_in(q.text, src):
-            notes.append(f"quote not found in {q.paper}"
-                         + (f" p. {q.page}" if q.page else "") + f": {q.text[:60]!r}")
-            continue
-        page = q.page
-        if page is None:
-            page = next((i for i in range(1, tb.n_pages(q.paper) + 1)
-                         if quote_in(q.text, tb.page_text(q.paper, i))), None)
+        page = q.page if q.page and 1 <= q.page <= n_pages else None
+        if page is None or not quote_in(q.text, tb.page_text(q.paper, page)):
+            # the quote is what must be verified; a wrong page number is corrected, not fatal
+            found = next((i for i in range(1, n_pages + 1)
+                          if quote_in(q.text, tb.page_text(q.paper, i))), None)
+            if found is None and quote_in(q.text, tb.full_text(q.paper)):
+                found = 0   # spans a page break
+            if found is None:
+                notes.append(f"quote not found in {q.paper}: {q.text[:60]!r}")
+                continue
+            if q.page and found:
+                notes.append(f"quote is on p. {found}, not p. {q.page}: page corrected")
+            page = found or None
         anchors.append(Anchor(doc_id=tb.papers[q.paper].doc_id, page=page,
                               locator=f"text p. {page}", verbatim=q.text[:300]))
         evidence.append({"kind": "quote", "paper": q.paper, "page": page})

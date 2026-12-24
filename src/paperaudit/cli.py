@@ -140,6 +140,19 @@ def bench_sets(n_per_type: int, seed: int, out_dir: str, hard: bool) -> None:
     click.echo(run_sets(Path(out_dir), n_per_type, seed, hard=hard).summary())
 
 
+@bench.command("agent")
+@click.option("--n", "n_per_type", default=2, show_default=True, help="sets per reuse type")
+@click.option("--seed", default=0, show_default=True)
+@click.option("--out", "out_dir", type=click.Path(file_okay=False), default="bench-agent")
+def bench_agent(n_per_type: int, seed: int, out_dir: str) -> None:
+    """Agent layer without a model: evidence verification battery and escalation routing."""
+    from pathlib import Path
+
+    from .eval.agent_bench import run as run_agent
+
+    click.echo(run_agent(Path(out_dir), n_per_type, seed).summary())
+
+
 @bench.command("extract")
 @click.argument("gold_dir", required=False, type=click.Path(exists=True, file_okay=False))
 @click.option("--json", "as_json", is_flag=True, help="Full per-table results as JSON")
