@@ -83,18 +83,42 @@ def _source_hash(*mods: Any) -> str:
     return h.hexdigest()[:12]
 
 
-def pass_key(kind: str, context: str) -> str:
-    """What a finished pass depends on: its prompt, the tool set, the evidence gate and
-    escalation rules, and the paper's context (baseline findings, cross-paper matches). A
-    change to any of them makes the pass stale, so it is run again (AGT-06)."""
+VOLATILE = {"finding_id", "created_at", "updated_at"}
+
+
+def input_hash(h: PaperHandle, baseline: list[dict[str, Any]], cross: list[dict[str, Any]],
+               manifest: list[str]) -> str:
+    """Everything a pass on this paper reads, in full: the PDF bytes, the extracted tables,
+    every baseline finding, every cross-paper match involving it, and the set it belongs to
+    (document ids and library files)."""
     import hashlib
 
-    from . import escalate, evidence
-    from .loop import PROMPT_VERSIONS
-    from .tools import SPEC
+    d = hashlib.sha256()
+    for part in (h.pdf, h.run_dir / "tables.json"):
+        d.update(part.read_bytes() if part.exists() else b"-")
+    def stable(fs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        # generated ids differ between runs of the same comparison; the content does not
+        return sorted(({k: v for k, v in f.items() if k not in VOLATILE} for f in fs),
+                      key=lambda f: json.dumps(f, sort_keys=True, default=str))
 
-    parts = [PROMPT_VERSIONS[kind], json.dumps(SPEC, sort_keys=True),
-             _source_hash(evidence, escalate), context]
+    for obj in (stable(baseline), stable(cross), manifest):
+        d.update(json.dumps(obj, sort_keys=True, default=str).encode("utf-8"))
+    return d.hexdigest()
+
+
+def pass_key(kind: str, inputs: str) -> str:
+    """What a finished pass depends on: its prompt, the tools and their implementation, the
+    evidence gate, coverage and escalation rules, and the full inputs of the paper. A change
+    to any of them starts a new generation: the pass is run again and only reads made in the
+    new generation count towards completing it (AGT-06)."""
+    import hashlib
+
+    from . import coverage as cov_mod
+    from . import escalate, evidence, loop, tools
+    from .loop import PROMPT_VERSIONS
+
+    parts = [PROMPT_VERSIONS[kind], _source_hash(tools, evidence, escalate, cov_mod, loop),
+             inputs]
     return hashlib.sha256("\x00".join(parts).encode("utf-8")).hexdigest()[:16]
 
 
@@ -134,7 +158,9 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
     inv = out / "agent"
     inv.mkdir(parents=True, exist_ok=True)
     handles = {p.name: PaperHandle.from_run(p.name, Path(p.res.out_dir)) for p in papers}
-    tb = Toolbox(handles, inv / "agent_log.jsonl", needs_path=inv / "needs.md")
+    lib = _load(inv / "library.json") or {}
+    tb = Toolbox(handles, inv / "agent_log.jsonl", needs_path=inv / "needs.md",
+                 library={k: Path(v) for k, v in lib.items()})   # keep the registered library
     tb.save(inv / "papers.json")
     by_doc = {h.doc_id: n for n, h in handles.items()}
 
@@ -155,8 +181,11 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
     cross = reclassify(cross, load_identities(inv), by_doc)
     changed = [f for f in cross if "identity_from_agent" in (f.get("extra") or {})]
     contexts = {n: context_for(n, baseline[n], on(n, cross)) for n in handles}
-    keys = {kind: {n: pass_key(kind, contexts[n]) for n in handles}
+    manifest = sorted([h.doc_id for h in handles.values()] + sorted(tb.library))
+    inputs = {n: input_hash(handles[n], baseline[n], on(n, cross), manifest) for n in handles}
+    keys = {kind: {n: pass_key(kind, inputs[n]) for n in handles}
             for kind in ("screen", "deep")}
+    tb.generations = keys
     (inv / "keys.json").write_text(json.dumps(keys, indent=1), "utf-8")
     stale: list[str] = []
     screened = _valid(inv / "screened.json", keys["screen"], stale, "screen", inv, tb)
@@ -169,8 +198,10 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
                 continue
             res = run_loop(tb, n, screen_step, kind="screen", max_steps=screen_steps,
                            context=contexts[n])
-            # a rerun of an incomplete pass supersedes its earlier findings
-            screen_found = [f for f in screen_found if by_doc.get(f["doc_id"]) != n]
+            # earlier verified leads are kept (a rerun never erases them); new ones are tagged
+            # with the generation that produced them
+            for f in res.findings:
+                f.extra["generation"] = keys["screen"][n]
             screen_found += [f.model_dump(mode="json") for f in res.findings]
             short = not pass_complete(inv, tb, "screen", n)[0]
             if res.stopped in ("budget", "error") or short:   # resumed on the next run
@@ -205,7 +236,8 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
             if d.status == "deep" and d.paper not in deep_done:
                 res = run_loop(tb, d.paper, deep_step, kind="deep", max_steps=deep_steps,
                                context=contexts[d.paper])
-                deep_found = [f for f in deep_found if by_doc.get(f["doc_id"]) != d.paper]
+                for f in res.findings:
+                    f.extra["generation"] = keys["deep"][d.paper]
                 deep_found += [f.model_dump(mode="json") for f in res.findings]
                 short = not pass_complete(inv, tb, "deep", d.paper)[0]
                 if res.stopped in ("budget", "error") or short:   # resumed on the next run

@@ -476,3 +476,81 @@ def test_agent_recorded_identities_enter_group_facts(pdfs: list[Path], tmp_path:
     facts = stated_facts(Toolbox.open(inv), "reuse")
     assert "instrument: rig-7 (agent, quoted)" in facts
     assert not any("rig-7" in f for f in stated_facts(Toolbox.open(inv), "other"))
+
+
+def _keys(tmp_path: Path) -> dict:
+    return json.loads((tmp_path / "set" / "agent" / "keys.json").read_text())
+
+
+def test_generation_keys_follow_full_inputs(pdfs: list[Path], tmp_path: Path,
+                                            monkeypatch: pytest.MonkeyPatch) -> None:
+    from paperaudit.agent import orchestrate
+
+    run_set(pdfs, tmp_path / "set", seed=pdfs[0])
+    k0 = _keys(tmp_path)
+    run_set(pdfs, tmp_path / "set", seed=pdfs[0])
+    assert _keys(tmp_path) == k0                                   # same inputs: same keys
+    # a 26th baseline finding changes the key (no truncation)
+    fpath = tmp_path / "set" / "papers" / "other" / "findings.json"
+    real = orchestrate._load
+
+    def with_extra(path: Path):  # type: ignore[no-untyped-def]
+        data = real(path)
+        if path == fpath:
+            from paperaudit.models import Anchor, Category, Finding, Severity
+
+            doc = json.loads((tmp_path / "set" / "agent" / "papers.json").read_text())[
+                "other"]["doc_id"]
+            data = (data or []) + [Finding(
+                finding_id=f"F{i}", doc_id=doc, category=Category.other, detector=f"x{i}",
+                observed="o", severity=Severity.minor,
+                anchors=[Anchor(doc_id=doc, page=1, locator="text")]).model_dump(mode="json")
+                for i in range(26)]
+        return data
+    monkeypatch.setattr(orchestrate, "_load", with_extra)
+    run_set(pdfs, tmp_path / "set", seed=pdfs[0])
+    assert _keys(tmp_path)["screen"]["other"] != k0["screen"]["other"]
+    monkeypatch.setattr(orchestrate, "_load", real)
+    # an added paper (no hit) changes the set manifest, so every key
+    run_set(pdfs[:2], tmp_path / "set", seed=pdfs[0])
+    assert _keys(tmp_path)["screen"]["seed"] != k0["screen"]["seed"]
+    # a tool implementation change changes the keys
+    monkeypatch.setattr(orchestrate, "_source_hash", lambda *m: "changed-impl")
+    run_set(pdfs, tmp_path / "set", seed=pdfs[0])
+    assert _keys(tmp_path)["deep"]["seed"] != k0["deep"]["seed"]
+
+
+def test_old_reads_do_not_complete_a_new_generation(pdfs: list[Path], tmp_path: Path,
+                                                    monkeypatch: pytest.MonkeyPatch) -> None:
+    from click.testing import CliRunner
+
+    from paperaudit.agent import orchestrate
+    from paperaudit.cli import main
+
+    def reader(system: str, user: str, schema: dict) -> dict:
+        paper = user.split("Paper under investigation: ")[1].split("\n")[0]
+        if "read_page(" not in user:
+            return {"action": "call", "tool": "read_page", "args": {"paper": paper, "page": 1}}
+        if paper == "other" and "reported" not in user:
+            return {"action": "report", "issues": [{
+                "paper": "other", "title": "t", "claim": "c",
+                "quotes": [{"paper": "other", "page": 1, "text": "Synthetic study other"}]}]}
+        return {"action": "done"}
+
+    run_set(pdfs, tmp_path / "set", seed=pdfs[0], screen_step=reader)
+    inv = tmp_path / "set" / "agent"
+    lead = json.loads((inv / "agent_findings_screen.json").read_text())
+    assert lead
+    # new generation (implementation changed), hosted: an empty 'done' without new reads fails
+    monkeypatch.setattr(orchestrate, "_source_hash", lambda *m: "changed-impl")
+    run_set(pdfs, tmp_path / "set", seed=pdfs[0])
+    empty = tmp_path / "e.json"
+    empty.write_text("[]")
+    r = CliRunner().invoke(main, ["agent", "report", str(inv), str(empty), "--pass", "screen",
+                                  "--paper", "other"])
+    assert json.loads(r.output)["done"] is False
+    # the earlier verified lead survives the new generation, so 'other' is never clean
+    again = json.loads((inv / "agent_findings_screen.json").read_text())
+    assert {f["finding_id"] for f in lead} <= {f["finding_id"] for f in again}
+    oc = json.loads((inv / "outcomes.json").read_text())
+    assert oc["other"]["outcome"] == "issues"

@@ -190,6 +190,9 @@ class Toolbox:
     needs_path: Path | None = None
     library: dict[str, Path] = field(default_factory=dict)   # file name → PDF open_paper may add
     pass_tag: str = ""   # "screen" | "deep" while a pass is running; logged with every call
+    # current generation keys per pass and paper (agent/keys.json); every call about a paper is
+    # tagged with them, so coverage from an earlier generation is never counted again
+    generations: dict[str, dict[str, str]] = field(default_factory=dict)
     vision: bool | None = None   # can the model see images? None: unknown (hosted agent)
     results: dict[str, dict[str, Any]] = field(default_factory=dict)
     _text: dict[tuple[str, int], str] = field(default_factory=dict)
@@ -211,7 +214,10 @@ class Toolbox:
                              + "; ".join(f"“{h}”" for h in hits[:3]))
         rid = f"R-{uuid.uuid4().hex[:8]}"
         out["result_id"] = rid
-        self.results[rid] = {"tool": tool, "args": args, "result": out, "pass": self.pass_tag}
+        about = args.get("paper") if isinstance(args.get("paper"), str) else None
+        gen = {k: v.get(about) for k, v in self.generations.items()} if about else {}
+        self.results[rid] = {"tool": tool, "args": args, "result": out, "pass": self.pass_tag,
+                             "gen": gen}
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         with self.results_path.open("a", encoding="utf-8") as fh:   # full results, for replay
             fh.write(json.dumps({"result_id": rid, **self.results[rid]}, default=str) + "\n")
@@ -246,12 +252,17 @@ class Toolbox:
         tb = cls(papers, inv_dir / "agent_log.jsonl", needs_path=inv_dir / "needs.md",
                  library=library)
         tb._saved = inv_dir / "papers.json"
+        kp = inv_dir / "keys.json"
+        if kp.exists():
+            tb.generations = json.loads(kp.read_text("utf-8"))
         if tb.results_path.exists():
             for line in tb.results_path.read_text("utf-8").splitlines():
                 if line.strip():
                     r = json.loads(line)
                     tb.results[r["result_id"]] = {"tool": r["tool"], "args": r["args"],
-                                                  "result": r["result"]}
+                                                  "result": r["result"],
+                                                  "pass": r.get("pass", ""),
+                                                  "gen": r.get("gen") or {}}
         return tb
 
     # ── helpers ────────────────────────────────────────────────────────────────────────
@@ -558,39 +569,75 @@ class Toolbox:
 
     def t_fit(self, paper: str, rows: list[dict[str, Any]], target: str, features: list[str],
               intercept: bool = True) -> dict[str, Any]:
+        """Least-squares fit of a printed quantity against the agent's model.
+
+        Refused: a feature that names the target, a predictor value id that is a target cell
+        (aliasing), the same target cell twice (a repeated row is not a new observation), a
+        rank-deficient design or too few degrees of freedom. Predictors that are numbers the
+        agent typed (differing between rows) are recorded as agent-supplied. Even an exact fit
+        is a lead: whether the predictors are independent of the target and the target should
+        contain measurement noise is the agent's claim, for a person to check."""
+        import ast
+
         import numpy as np
 
         from .evidence import _half_unit
 
         if not features or len(features) > 8:
             raise ValueError("give 1–8 features")
-        ids = [v for r in rows for v in r.values() if isinstance(v, str)]
-        vals = self.values(paper, ids)
-        y, X, units = [], [], []
+        for f in features:
+            names = {n.id for n in ast.walk(ast.parse(f, mode="eval")) if isinstance(n, ast.Name)}
+            if target in names:
+                raise ValueError(f"feature {f!r} uses the target {target!r}")
+        targets = [r.get(target) for r in rows]
+        if not all(isinstance(t, str) for t in targets):
+            raise TypeError(f"target {target!r} must be a value id in every row")
+        target_ids = set(targets)
+        kept, dropped = [], []
+        seen: set[str] = set()
         for r in rows:
-            if not isinstance(r.get(target), str):
-                raise TypeError(f"target {target!r} must be a value id in every row")
+            if r[target] in seen:
+                dropped.append({"target": r[target], "why": "same target cell again"})
+                continue
+            leak = [k for k, v in r.items() if k != target and isinstance(v, str)
+                    and v in target_ids]
+            if leak:
+                raise ValueError(f"predictor(s) {leak} refer to a target cell (aliasing)")
+            seen.add(r[target])
+            kept.append(r)
+        ids = [v for r in kept for v in r.values() if isinstance(v, str)]
+        vals = self.values(paper, ids)
+        typed = sorted({k for k in kept[0] if k != target and not isinstance(kept[0][k], str)
+                        and len({r.get(k) for r in kept}) > 1})
+        y, X, units = [], [], []
+        for r in kept:
             env = {k: float(vals[v][1]) if isinstance(v, str) else float(v)
-                   for k, v in r.items()}
-            y.append(env[target])
+                   for k, v in r.items() if k != target}
+            y.append(float(vals[r[target]][1]))
             units.append(float(_half_unit(vals[r[target]][0])))
             X.append([float(evaluate(f, env)) for f in features] + ([1.0] if intercept else []))
         A, b = np.array(X), np.array(y)
         n, k = A.shape
-        if n < k + 4:
-            raise ValueError(f"{n} rows for {k} parameters: too few to judge a fit")
+        rank = int(np.linalg.matrix_rank(A))
+        if rank < k:
+            raise ValueError(f"the design is rank-deficient ({rank} < {k} parameters)")
+        if n - k < 4:
+            raise ValueError(f"{n} distinct observations for {k} parameters: too few")
         coef, *_ = np.linalg.lstsq(A, b, rcond=None)
         res = b - A @ coef
         rms = float(np.sqrt(np.mean(res ** 2)))
         h = float(np.median(units))
-        return {"n_rows": n, "n_parameters": k, "coefficients": [float(c) for c in coef],
+        return {"n_observations": n, "n_parameters": k, "rank": rank, "dof": n - k,
+                "dropped": dropped, "agent_supplied_row_values": typed,
+                "coefficients": [float(c) for c in coef],
                 "residuals": [float(x) for x in res], "rms_residual": rms,
                 "max_abs_residual": float(np.max(np.abs(res))), "target_half_unit": h,
-                # residuals at the level of printed rounding (rms of rounding alone ≈ 0.58 h):
-                # the model reproduces the printed values exactly
-                "fits_within_rounding": n >= 8 and rms <= 2 * h,
-                "note": "the model is the agent's; code fitted it. Whether the target should "
-                        "contain measurement noise is the agent's claim, for a person to check."}
+                "fits_within_rounding": n >= 8 and rms <= 2 * h, "role": "lead",
+                "note": ("a lead, not support: the model and its inputs are the agent's; "
+                         "whether the predictors are independent of the target and the target "
+                         "should contain measurement noise is for a person to check"
+                         + ("; row values typed by the agent: " + ", ".join(typed)
+                            if typed else ""))}
 
     def t_compute(self, paper: str, expr: str, inputs: dict[str, str]) -> dict[str, Any]:
         vals = self.values(paper, list(inputs.values()))
