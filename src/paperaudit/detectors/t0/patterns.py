@@ -153,9 +153,21 @@ def _col(t: Any, pattern: str) -> int | None:
 
 def polar_grid(xy: list[tuple[float, float]], unit: float) -> tuple[float, str] | None:
     """(probability-like score, description) if the points lie on ≤2 radii and one angular
-    step, within what rounding of x, y allows."""
+    step around some centre, within what rounding of x, y allows. The centre is tried at the
+    coordinate origin and at the points' centroid: positions in a measurement frame are rarely
+    centred on the part (a symmetric grid's centroid is its centre)."""
     if len(xy) < 8:
         return None
+    hit = _polar_grid_at(xy, unit, 0.0, 0.0)
+    if hit:
+        return hit
+    cx, cy = sum(x for x, _ in xy) / len(xy), sum(y for _, y in xy) / len(xy)
+    hit = _polar_grid_at([(x - cx, y - cy) for x, y in xy], unit, cx, cy)
+    return hit
+
+
+def _polar_grid_at(xy: list[tuple[float, float]], unit: float, cx: float, cy: float
+                   ) -> tuple[float, str] | None:
     r = [math.hypot(x, y) for x, y in xy]
     th = [math.degrees(math.atan2(y, x)) % 360 for x, y in xy]
     tol_r = 2 * unit
@@ -172,8 +184,10 @@ def polar_grid(xy: list[tuple[float, float]], unit: float) -> tuple[float, str] 
             d = ((v - offset) / step) - round((v - offset) / step)
             res.append(abs(d * step) / math.degrees(unit / rad))   # in rounding units
         if max(res) <= 2.0:
+            centre = "" if (cx, cy) == (0.0, 0.0) else f" around ({cx:.4f}, {cy:.4f})"
             return (0.0, (f"{len(xy)} points on {len(radii)} radius/radii "
-                         f"({', '.join(f'{x:.4f}' for x in radii)}) at {offset:.4f}° + k·{step}°"))
+                         f"({', '.join(f'{x:.4f}' for x in radii)}){centre} at {offset:.4f}° "
+                         f"+ k·{step}°"))
     return None
 
 
