@@ -116,10 +116,14 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
                 continue
             res = run_loop(tb, n, screen_step, kind="screen", max_steps=screen_steps,
                            context=contexts[n])
+            # a rerun of an incomplete pass supersedes its earlier findings
+            screen_found = [f for f in screen_found if by_doc.get(f["doc_id"]) != n]
             screen_found += [f.model_dump(mode="json") for f in res.findings]
-            screened.add(n)
-            if res.stopped in ("budget", "error"):
-                incomplete["screen"].append(n)
+            if res.stopped in ("budget", "error"):   # not done: resumed on the next run
+                incomplete["screen"] = sorted({*incomplete["screen"], n})
+            else:
+                screened.add(n)
+                incomplete["screen"] = [x for x in incomplete["screen"] if x != n]
             if res.errors:
                 incomplete.setdefault("errors", []).extend(f"{n} (screen): {e}"
                                                            for e in res.errors)
@@ -139,10 +143,13 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
             if d.status == "deep" and d.paper not in deep_done:
                 res = run_loop(tb, d.paper, deep_step, kind="deep", max_steps=deep_steps,
                                context=contexts[d.paper])
+                deep_found = [f for f in deep_found if by_doc.get(f["doc_id"]) != d.paper]
                 deep_found += [f.model_dump(mode="json") for f in res.findings]
-                deep_done.add(d.paper)
-                if res.stopped in ("budget", "error"):
-                    incomplete["deep"].append(d.paper)
+                if res.stopped in ("budget", "error"):   # resumed on the next run
+                    incomplete["deep"] = sorted({*incomplete["deep"], d.paper})
+                else:
+                    deep_done.add(d.paper)
+                    incomplete["deep"] = [x for x in incomplete["deep"] if x != d.paper]
                 if res.errors:
                     incomplete.setdefault("errors", []).extend(f"{d.paper} (deep): {e}"
                                                                for e in res.errors)
@@ -162,9 +169,10 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
     (inv / "incomplete.json").write_text(json.dumps(incomplete), "utf-8")
     from .coverage import coverage
 
-    cov = coverage(inv, tb)
+    cov = coverage(inv, tb, passes=("screen", ""))   # what the screen read (hosted: untagged)
     for d in decisions:   # a screen that ran out of steps or read little did not find "nothing"
-        if d.status == "screen_found_nothing" and d.paper in incomplete["screen"]:
+        if d.status in ("screen_found_nothing", "not_screened") and \
+                d.paper in incomplete["screen"]:
             d.status = "screen_incomplete"
         elif d.status == "screen_found_nothing" and not cov[d.paper]["complete"]:
             d.status = "screen_partial"
@@ -179,7 +187,9 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
             if by_doc.get(g["doc_id"]) == n and g["finding_id"] not in dups]],
         (meta or {}).get(n, PaperMeta()), handles[n].doc_id, stated_facts(tb, n))
         for n in handles], cross)
-    (inv / "outcomes.json").write_text(json.dumps(outcomes(group, status, deep_done),
+    (inv / "outcomes.json").write_text(json.dumps(outcomes(group, status, deep_done,
+                                                           set(incomplete["screen"])
+                                                           | set(incomplete["deep"])),
                                                   indent=1), "utf-8")
     return {"decisions": decisions, "screen_findings": screen_found, "group": group,
             "reclassified": changed, "duplicates": dups, "incomplete": incomplete,
@@ -277,7 +287,9 @@ def plan_section(result: dict[str, Any]) -> list[str]:
          "| paper | status | reasons | read by agents |", "|---|---|---|---|"]
     for d in result["decisions"]:
         label = LABEL[d.status]
-        if d.status == "deep" and d.paper not in result["deep_done"]:
+        if d.status == "deep" and d.paper in (result.get("incomplete") or {}).get("deep", []):
+            label = "deep investigation stopped early (incomplete; resumes on the next run)"
+        elif d.status == "deep" and d.paper not in result["deep_done"]:
             label = "selected for deep investigation (pending)"
         c = (result.get("coverage") or {}).get(d.paper)
         L.append(f"| {d.paper} | {label} | {', '.join(d.reasons) or '—'} | "

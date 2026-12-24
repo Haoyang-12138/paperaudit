@@ -155,14 +155,16 @@ def synthesize(papers: list[GroupPaper], cross: list[dict[str, Any]] | None = No
             "people": dict(people), "concentration": concentration}
 
 
-def outcomes(syn: dict[str, Any], status: dict[str, str], deep_done: set[str]
-             ) -> dict[str, dict[str, Any]]:
+def outcomes(syn: dict[str, Any], status: dict[str, str], deep_done: set[str],
+             incomplete: set[str] | None = None) -> dict[str, dict[str, Any]]:
     """Per paper: whether anything was found and how deeply it was checked (INV-05 reads this:
     only papers that were at least screened can count towards a clean streak)."""
     out = {}
     for gp in syn["papers"]:
         if gp.name in syn["problem"]:
             o = "issues"
+        elif gp.name in (incomplete or set()):
+            o = "incomplete"                       # stopped early: never counts as clean
         elif gp.name in deep_done:
             o = "nothing_found_deep"
         elif status.get(gp.name) == "screen_found_nothing":   # screen_incomplete stays out

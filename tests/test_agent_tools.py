@@ -78,9 +78,15 @@ def test_rejections(tb: Toolbox) -> None:
     assert verify(fake_quote, tb)[0] is None
     fake_tool = AgentIssue(paper="a", title="t", claim="c", tool_results=["R-deadbeef"])
     assert verify(fake_tool, tb)[0] is None
+    # the agent claims the paper prints a value it does not print
+    invented = AgentIssue(paper="a", title="t", claim="c", numbers=[_check(tb, "-34.450")])
+    f, notes = verify(invented, tb)
+    assert f is None and any("not printed" in n for n in notes)
     # the model's arithmetic is wrong: recomputed value agrees with the printed one
-    wrong = AgentIssue(paper="a", title="t", claim="c", numbers=[_check(tb, "-34.450")])
-    f, notes = verify(wrong, tb)
+    agree = NumberCheck(paper="a", expr="(x + y) / 2", stated="-20.770",
+                        inputs={"x": _cell(tb, "Baseline", "Set A"),
+                                "y": _cell(tb, "Proposed", "Set A")})
+    f, notes = verify(AgentIssue(paper="a", title="t", claim="c", numbers=[agree]), tb)
     assert f is None and any("agrees" in n for n in notes)
     verdict = AgentIssue(paper="a", title="Fabricated table", claim="c",
                          quotes=[Quote(paper="a", page=1, text="Rate savings measured on")])
@@ -93,3 +99,46 @@ def test_quote_only_capped_at_minor(tb: Toolbox) -> None:
                        quotes=[Quote(paper="a", text="Rate savings measured on")])
     f, _ = verify(issue, tb)
     assert f is not None and f.severity == Severity.minor and f.anchors[0].page == 1
+
+
+def test_printed_value_is_bound_to_the_document(tb: Toolbox) -> None:
+    avg_c = _cell(tb, "Average", "Set C")
+    avg_a = _cell(tb, "Average", "Set A")
+    ok = _check(tb, "-37.000").model_copy(update={"stated_value_id": avg_c})
+    f, _ = verify(AgentIssue(paper="a", title="t", claim="c", numbers=[ok],
+                             proposed_severity=Severity.major), tb)
+    assert f is not None and f.severity == Severity.major
+    assert f.extra["evidence"][0]["printed_at"] == avg_c
+    # the id points at another cell than the value the agent quotes
+    wrong_id = _check(tb, "-37.000").model_copy(update={"stated_value_id": avg_a})
+    f, notes = verify(AgentIssue(paper="a", title="t", claim="c", numbers=[wrong_id]), tb)
+    assert f is None and any("prints '-20.770'" in n for n in notes)
+    # the printed value cannot be one of the operands
+    circ = _check(tb, "-15.993").model_copy(
+        update={"stated_value_id": _cell(tb, "Baseline", "Set C")})
+    assert verify(AgentIssue(paper="a", title="t", claim="c", numbers=[circ]), tb)[0] is None
+    # an unknown id
+    bad = _check(tb, "-37.000").model_copy(update={"stated_value_id": "D-x:Table 1:r9c9"})
+    assert verify(AgentIssue(paper="a", title="t", claim="c", numbers=[bad]), tb)[0] is None
+    # inside a longer number does not count as printed
+    part = _check(tb, "7.000")
+    assert verify(AgentIssue(paper="a", title="t", claim="c", numbers=[part]), tb)[0] is None
+
+
+def test_access_is_a_lead_and_unrelated_results_are_dropped(tb: Toolbox) -> None:
+    page = tb.call("read_page", paper="a", page=1)["result_id"]
+    f, notes = verify(AgentIssue(paper="a", title="t", claim="c", tool_results=[page],
+                                 proposed_severity=Severity.critical), tb)
+    assert f is not None and f.severity == Severity.minor
+    assert f.extra["evidence"][0]["role"] == "access" and any("lead only" in n for n in notes)
+    other = tb.call("read_page", paper="b", page=1)["result_id"]
+    f, notes = verify(AgentIssue(paper="a", title="t", claim="c", tool_results=[other]), tb)
+    assert f is None and any("not a paper of this issue" in n for n in notes)
+    empty = tb.call("search_value", raw="-99.123")["result_id"]
+    f, _ = verify(AgentIssue(paper="a", title="t", claim="c", tool_results=[empty],
+                             proposed_severity=Severity.major), tb)
+    assert f is None or f.severity == Severity.minor        # an empty search supports nothing
+    shared = tb.call("search_value", raw="-31.427")["result_id"]    # in a and b
+    f, _ = verify(AgentIssue(paper="a", title="t", claim="c", tool_results=[shared],
+                             proposed_severity=Severity.major), tb)
+    assert f is not None and f.severity == Severity.major

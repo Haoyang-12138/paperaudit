@@ -174,8 +174,13 @@ designed; it does not replace a real group with known problems.
 
 Preset questions miss what nobody thought to ask, so an agent also reads each paper and decides
 what to check. The code does not trust it: every issue it reports must quote text verified in
-the paper or cite the id of a tool result, numbers are recomputed by code, and the severity is
-capped by the strength of that evidence. No model ever outputs a misconduct verdict.
+the paper or cite the id of a tool result; a number check must name the value the paper
+actually prints (a ledger cell whose text equals it, or the number verbatim in the text — the
+agent cannot supply it) and is recomputed by code; results that only show what was read (a
+page, a table) count as *access* and support a lead at most, while results that compare
+something (a value or curve found in two papers, a recomputed mismatch) count as *support*.
+Severity is capped accordingly. Whether the agent's formula is the scientifically right one is
+not verified and is noted for the reviewer. No model ever outputs a misconduct verdict.
 
 1. **Tier 1, every paper:** the baseline detectors and an *agent screen* — a quick read of the
    abstract, figures, tables, methods and conclusions, with the baseline results and the

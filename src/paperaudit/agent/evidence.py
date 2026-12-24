@@ -3,14 +3,20 @@
 An agent may investigate freely, but what it reports is only kept if the evidence holds:
 
 * every quote must be found in the paper (on the stated page when one is given);
-* every cited tool result must exist in this investigation's log;
-* every number check is recomputed from the ledger by code; a check whose recomputed value
+* every cited tool result must exist in this investigation's log and be about a paper of the
+  issue; results that only show what was read (a page, a table) are *access* and support a
+  lead at most, results that compare something (a value or curve found in two papers) are
+  *support*;
+* every number check's printed value must be the paper's own (a ledger value whose raw text
+  equals it, or the number verbatim in the text): the agent cannot supply it. The check is
+  recomputed from the ledger by code; a check whose recomputed value
   agrees with the printed value within its printed precision does not support an issue and is
   dropped (the model's own arithmetic is never used);
 * no misconduct language: an issue that calls something fraud or fabrication is rejected —
   that judgement belongs to a person;
-* severity is the agent's proposal capped by the evidence: quotes only → minor; a verified
-  number mismatch or a tool result → major; never critical.
+* severity is the agent's proposal capped by the evidence: quotes or access only → minor; a
+  verified number mismatch or a supporting comparison → major; never critical. Whether the
+  agent's formula is the scientifically right one is not verified and is noted for review.
 
 An issue with no verified evidence left is rejected, and the reasons are returned.
 """
@@ -75,6 +81,52 @@ def _half_unit(raw: str) -> Decimal:
     return Decimal(1).scaleb(-decimals) / 2
 
 
+# tool results that compare or constrain something; the rest show access (what was read)
+def supports(r: dict[str, Any]) -> bool:
+    res = r["result"]
+    if r["tool"] == "search_value":
+        return len({h.get("paper") for h in res.get("hits") or []}) >= 2
+    if r["tool"] == "search_curve":
+        return bool(res.get("hits"))
+    if r["tool"] == "get_identity":
+        return False   # a statement of identity; a conflict needs both sides (record_identity)
+    return False
+
+
+def _norm_num(raw: str) -> str:
+    return raw.strip().replace("−", "-").replace(",", "").lstrip("+")
+
+
+def printed_value(tb: Toolbox, n: NumberCheck) -> tuple[str | None, str]:
+    """The value the paper actually prints, never the agent's copy of it.
+
+    With ``stated_value_id`` the ledger value must exist, must not be an operand, and its raw
+    text must equal ``stated``; without it, ``stated`` must occur verbatim in the paper's text
+    as a number (not inside a longer number). Returns (printed raw, where) or (None, why)."""
+    try:
+        Decimal(_norm_num(n.stated))
+    except ArithmeticError:
+        return None, f"stated value {n.stated!r} is not a number"
+    if n.stated_value_id:
+        if n.stated_value_id in n.inputs.values():
+            return None, "the printed value cannot also be an operand"
+        try:
+            raw = tb.values(n.paper, [n.stated_value_id])[n.stated_value_id][0]
+        except (KeyError, ValueError) as e:
+            return None, f"stated_value_id: {e}"
+        if _norm_num(raw) != _norm_num(n.stated):
+            return None, (f"the paper prints {raw!r} at {n.stated_value_id}, not "
+                          f"{n.stated!r}")
+        return raw, n.stated_value_id
+    flat = re.sub(r"\s+", " ", tb.full_text(n.paper)).replace("−", "-")
+    pat = re.compile(r"(?<![\d.])" + re.escape(n.stated.strip().replace("−", "-"))
+                     + r"(?![\d])")
+    m = pat.search(flat)
+    if m is None:
+        return None, f"{n.stated!r} is not printed in {n.paper}"
+    return n.stated.strip(), f"text: …{flat[max(0, m.start() - 60): m.end() + 20]}…"
+
+
 def verify(issue: AgentIssue, tb: Toolbox) -> tuple[Finding | None, list[str]]:
     notes: list[str] = []
     if issue.paper not in tb.papers:
@@ -109,38 +161,54 @@ def verify(issue: AgentIssue, tb: Toolbox) -> tuple[Finding | None, list[str]]:
         evidence.append({"kind": "quote", "paper": q.paper, "page": page})
 
     strong = False
+    involved = {issue.paper} | {q.paper for q in issue.quotes} | {n.paper for n in issue.numbers}
     for rid in issue.tool_results:
         r = tb.results.get(rid)
         if r is None or "error" in r["result"]:
             notes.append(f"tool result {rid} does not exist or failed")
             continue
-        evidence.append({"kind": "tool", "result_id": rid, "tool": r["tool"]})
+        about = (r.get("args") or {}).get("paper")
+        hits = {h.get("paper") for h in (r["result"].get("hits") or []) if isinstance(h, dict)}
+        if about and about not in involved and not (hits & involved):
+            notes.append(f"tool result {rid} is about {about}, not a paper of this issue: "
+                         "dropped")
+            continue
+        support = supports(r)
+        evidence.append({"kind": "tool", "result_id": rid, "tool": r["tool"],
+                         "role": "support" if support else "access"})
         anchors.append(Anchor(doc_id=tb.papers[issue.paper].doc_id,
                               locator=f"tool {r['tool']} ({rid})", verbatim=""))
-        strong = True
+        if support:
+            strong = True
+        else:
+            notes.append(f"{r['tool']} ({rid}) shows what was read, not an inconsistency: "
+                         "counts as a lead only")
 
     for n in issue.numbers:
+        printed, where = printed_value(tb, n)
+        if printed is None:
+            notes.append(f"number check dropped: {where}")
+            continue
         out = tb.call("compute", paper=n.paper, expr=n.expr, inputs=n.inputs)
         if "error" in out:
             notes.append(f"number check could not be recomputed: {out['error']}")
             continue
-        try:
-            stated = Decimal(n.stated.replace("−", "-").replace(",", ""))
-        except ArithmeticError:
-            notes.append(f"stated value {n.stated!r} is not a number")
-            continue
+        stated = Decimal(printed.replace("−", "-").replace(",", ""))
         computed = Decimal(str(out["value"]))
-        if abs(computed - stated) <= _half_unit(n.stated):
+        if abs(computed - stated) <= _half_unit(printed):
             notes.append(f"recomputed {n.expr} = {computed:.6g} agrees with the printed "
-                         f"{n.stated}: dropped")
+                         f"{printed}: dropped")
             continue
+        notes.append(f"{n.expr}: the formula is the agent's choice; code checked the "
+                     "arithmetic and that the operands and printed value exist, not that the "
+                     "formula is the right one")
         evidence.append({"kind": "number", "result_id": out["result_id"], "expr": n.expr,
-                         "computed": str(computed), "stated": n.stated})
+                         "computed": str(computed), "stated": printed, "printed_at": where})
         anchors.append(Anchor(doc_id=tb.papers[n.paper].doc_id,
                               page=tb.value_page(n.paper, n.stated_value_id
                                                  or next(iter(n.inputs.values()), "")),
                               locator=f"recomputed {n.expr} ({out['result_id']})",
-                              verbatim=n.stated))
+                              verbatim=printed))
         strong = True
 
     if not evidence:
