@@ -327,3 +327,26 @@ def test_hosted_screen_call_cannot_use_deep_tools(pdfs: list[Path], tmp_path: Pa
     assert ok.exit_code == 0
     log = (tmp_path / "set" / "agent" / "agent_results.jsonl").read_text().splitlines()
     assert json.loads(log[-1])["pass"] == "screen"
+
+
+def test_summary_reports_stop_rule_for_an_expansion(pdfs: list[Path], tmp_path: Path) -> None:
+    case = tmp_path / "case"
+    (case / "investigate").mkdir(parents=True)
+    edges = case / "investigate" / "expansion_edge.jsonl"
+    edges.write_text("\n".join(json.dumps({"to_doc": d, "outcome": "fetched"})
+                               for d in ("10.5555/s1", "10.5555/s2")))
+    seen: set[str] = set()
+
+    def reader(system: str, user: str, schema: dict) -> dict:
+        paper = user.split("Paper under investigation: ")[1].split("\n")[0]
+        if paper not in seen:
+            seen.add(paper)
+            return {"action": "call", "tool": "read_page", "args": {"paper": paper, "page": 1}}
+        return {"action": "done"}
+
+    s = run_set(pdfs, case / "work" / "set", seed=pdfs[0], screen_step=reader)
+    md = Path(s["report"]).read_text()
+    assert "- expansion: no stop rule met" in md                  # 2 papers < streak of 5
+    # a set that did not come from an expansion says nothing about stopping
+    s2 = run_set(pdfs, tmp_path / "plain" / "set", seed=pdfs[0])
+    assert "expansion:" not in Path(s2["report"]).read_text()

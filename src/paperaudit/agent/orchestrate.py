@@ -236,7 +236,17 @@ def _todo(inv: Path, decisions: list[Decision], screened: set[str], deep_done: s
     (inv / "AGENT_TODO.md").write_text("\n".join(L) + "\n", "utf-8")
 
 
-def summary_section(result: dict[str, Any], cross: list[dict[str, Any]]) -> list[str]:
+def _stop_lines(stop: list[str] | None) -> list[str]:
+    if stop is None:
+        return []
+    if stop:
+        return [f"- expansion: stop suggested — {'; '.join(stop)}"]
+    return [("- expansion: no stop rule met (expand further only with a trigger and a "
+             "person's approval)")]
+
+
+def summary_section(result: dict[str, Any], cross: list[dict[str, Any]],
+                    stop: list[str] | None = None) -> list[str]:
     """A few lines at the top of CORPUS.md: what was done and what came out."""
     from collections import Counter
 
@@ -256,6 +266,7 @@ def summary_section(result: dict[str, Any], cross: list[dict[str, Any]]) -> list
              f"{n_dup} also found in depth), {len(result['deep_findings'])} from deep passes; "
              f"{contested} contested by the refuter"),
             f"- group-level candidate patterns: {len(pats)}",
+            *_stop_lines(stop),
             "", "Everything below is a lead for a person to check, not a conclusion.", ""]
 
 

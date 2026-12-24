@@ -788,7 +788,7 @@ D / D- / P / G / R / E 标签；按 root cause 统计有利与不利于作者的
 
 **REPORT.md 与 report.json** （🟡 partial · 规模 M）
 
-章节：已证实的矛盾 / 可疑信号 / 方向统计 / 已排除与已解释 / 筛查过的论文（含干净的）/ 未执行的检查 / 是否故意（留空）。中英文。 已完成 v1：REPORT.md（摘要、覆盖表、open findings、意图评估留空、已解释项、抽取备注）。待做：report.json、中文版、筛查过的论文列表。 report.json 已完成（覆盖表、根因与方向、open/explained、intent 恒为 null）。 轮12：CORPUS.md 顶部新增摘要：各状态的论文数、跨论文匹配按类别计数、经代码核验保留的 agent 疑点数（初筛去掉与深挖重复的）、被反驳的数量、组层面候选模式数，并声明以下均为待人核查的线索。
+章节：已证实的矛盾 / 可疑信号 / 方向统计 / 已排除与已解释 / 筛查过的论文（含干净的）/ 未执行的检查 / 是否故意（留空）。中英文。 已完成 v1：REPORT.md（摘要、覆盖表、open findings、意图评估留空、已解释项、抽取备注）。待做：report.json、中文版、筛查过的论文列表。 report.json 已完成（覆盖表、根因与方向、open/explained、intent 恒为 null）。 轮12：CORPUS.md 顶部新增摘要：各状态的论文数、跨论文匹配按类别计数、经代码核验保留的 agent 疑点数（初筛去掉与深挖重复的）、被反驳的数量、组层面候选模式数，并声明以下均为待人核查的线索。 轮16：摘要新增扩展停止规则一行。
 
 验收标准：
 
@@ -1126,7 +1126,7 @@ OpenAlex 作者、ORCID、单位、合作者网络；分为 高置信 / 待确�
 
 **停止规则与预算** （🟡 partial · 规模 S）
 
-前作链到头、连续 N 篇干净、离开设备/方法谱系、只剩原始数据能回答；达到即停止并说明。 已完成：预算上限（默认 15，超出需显式提高）。待做：停止规则。 stop 规则 v1：连续 5 篇干净、最近 3 篇都取不到文件时给出停止理由（fetch 返回 stop）。 2026-12-24 方向调整：停止规则需结合 agent 初筛与深挖结果（连续多篇初筛与底线均无疑点 → 停）。 轮9：修复“连续 N 篇干净即停”规则永远不会触发的问题——它查 expansion_edge 的 outcome 是否以 clean 开头，但 fetch 只写抓取结果，从没有地方写 clean。现在 set run 为每篇论文写 work/set/agent/outcomes.json（issues / nothing_found_deep / nothing_found_screen / baseline_only），stop_reasons 按扩展顺序用 DOI 对上：最近 5 篇都至少经过 agent 初筛且一无所获才给停止理由；只跑过底线的论文不算干净。
+前作链到头、连续 N 篇干净、离开设备/方法谱系、只剩原始数据能回答；达到即停止并说明。 已完成：预算上限（默认 15，超出需显式提高）。待做：停止规则。 stop 规则 v1：连续 5 篇干净、最近 3 篇都取不到文件时给出停止理由（fetch 返回 stop）。 2026-12-24 方向调整：停止规则需结合 agent 初筛与深挖结果（连续多篇初筛与底线均无疑点 → 停）。 轮9：修复“连续 N 篇干净即停”规则永远不会触发的问题——它查 expansion_edge 的 outcome 是否以 clean 开头，但 fetch 只写抓取结果，从没有地方写 clean。现在 set run 为每篇论文写 work/set/agent/outcomes.json（issues / nothing_found_deep / nothing_found_screen / baseline_only），stop_reasons 按扩展顺序用 DOI 对上：最近 5 篇都至少经过 agent 初筛且一无所获才给停止理由；只跑过底线的论文不算干净。 轮16：论文集来自作者扩展时（investigate/expansion_edge.jsonl 存在），CORPUS.md 摘要直接写出停止规则结论：“建议停止——理由”或“未满足停止规则（继续扩展仍需触发条件与人工批准）”；非扩展的论文集不写。
 
 验收标准：
 
@@ -1301,7 +1301,7 @@ set run 对组里每篇论文跑确定性底线 + agent 初筛（取代“只深
 
 **规则与文档同步** （🟡 partial · 规模 S）
 
-HANDOVER.md 2.1 与第 4 节已写入新方向；CLAUDE.md / AGENTS.md 第 5 条已改为“agent 主导调查，代码核验证据”；docs/design.md 已加指向 HANDOVER 的说明。待做：重写 design.md 的编排一节与用户指南。 2026-12-24 6h 第 1 轮：design.md 架构图与编排原则重写为两层流程（新增 M12 Agent），说明核验与严重度上限，原原则保留为历史说明。待做：用户指南。 轮5：用户指南新增 5.1“Agent 调查（两层）”：两层流程、升级规则、预算、深挖工具、反驳、api / hosted 两种模式与命令、日志与回放、增量重跑、注入提示、计划表各状态含义（初筛未发现≠干净）、组层面一节；set run 说明改为每篇跑底线。 轮15：用户指南补充“无模型试跑”（scripted provider 用法）与模型出错时的行为。
+HANDOVER.md 2.1 与第 4 节已写入新方向；CLAUDE.md / AGENTS.md 第 5 条已改为“agent 主导调查，代码核验证据”；docs/design.md 已加指向 HANDOVER 的说明。待做：重写 design.md 的编排一节与用户指南。 2026-12-24 6h 第 1 轮：design.md 架构图与编排原则重写为两层流程（新增 M12 Agent），说明核验与严重度上限，原原则保留为历史说明。待做：用户指南。 轮5：用户指南新增 5.1“Agent 调查（两层）”：两层流程、升级规则、预算、深挖工具、反驳、api / hosted 两种模式与命令、日志与回放、增量重跑、注入提示、计划表各状态含义（初筛未发现≠干净）、组层面一节；set run 说明改为每篇跑底线。 轮15：用户指南补充“无模型试跑”（scripted provider 用法）与模型出错时的行为。 轮16：README 新增“Agent investigation (two tiers)”一节与基准说明（含合成基准不能证明能抓到真实问题）、更新运行模式原则（agent 调查、代码核验证据、scripted 试跑）、工作流注释、路线图加入 M-g，并修正 clone 地址仍指向旧仓库名的问题；HANDOVER §7 写入 agent 调查现状、推进中发现并修复的真问题、以及“用真实模型跑真实案例”为第一优先；design.md 的升级规则、核验、覆盖测量、身份登记与“无 LLM 时的行为”与实现对齐（原文“没有 LLM 时不运行”已不符合实际）。
 
 验收标准：
 

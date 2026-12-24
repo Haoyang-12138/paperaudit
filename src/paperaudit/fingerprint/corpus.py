@@ -745,6 +745,17 @@ def coverage(papers: list[Paper]) -> list[dict[str, Any]]:
     return out
 
 
+def _stop(out: Path) -> list[str] | None:
+    """INV-05 stop rules for an expansion, now that this run recorded each paper's outcome;
+    None when the set did not come from an expansion."""
+    edges = out.parent.parent / "investigate" / "expansion_edge.jsonl"
+    if not edges.exists():
+        return None
+    from ..synth.extras import stop_reasons
+
+    return stop_reasons(edges, outcomes_path=out / "agent" / "outcomes.json")
+
+
 def run_set(pdfs: list[Path], out: Path, seed: Path | None = None,
             deep_all: bool = True, budget: int = 5, screen_step: Any = None,
             deep_step: Any = None, refuter: Any = None,
@@ -780,7 +791,7 @@ def run_set(pdfs: list[Path], out: Path, seed: Path | None = None,
     L = ["# Paper set: cross-document comparison", "",
          (f"{len(papers)} papers. Matches are candidates; reuse disclosed by citation and "
           "consistent labels is legitimate."), "",
-         *summary_section(inv, [f.model_dump(mode="json") for f in findings]),
+         *summary_section(inv, [f.model_dump(mode="json") for f in findings], _stop(out)),
          "## What was compared", "",
          (f"{len(papers) * (len(papers) - 1) // 2} paper pairs. A paper with nothing in a "
           "column could not be compared on that kind of evidence (no match there means "
