@@ -34,10 +34,15 @@ def coverage(inv: Path, tb: Any, passes: tuple[str, ...] = ("screen", "deep", ""
                                           "cells": {}, "n_cells": {}} for n in tb.papers}
     path = inv / "agent_results.jsonl"
     if path.exists():
-        for line in path.read_text("utf-8").splitlines():
-            if not line.strip():
+        lines = [json.loads(x) for x in path.read_text("utf-8").splitlines() if x.strip()]
+        delivered = {d["delivered"] for d in lines if "delivered" in d and d.get("full")}
+        for r in lines:
+            if "delivered" in r:
                 continue
-            r = json.loads(line)
+            # an API-loop result counts only once the model answered after seeing it in full;
+            # a hosted agent receives the whole result on its terminal
+            if r.get("via_loop") and r["result_id"] not in delivered:
+                continue
             a, res = r.get("args") or {}, r.get("result") or {}
             paper = a.get("paper")
             if paper not in seen or r.get("pass", "") not in passes or "error" in res:

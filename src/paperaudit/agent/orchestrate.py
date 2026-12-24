@@ -115,9 +115,17 @@ def ledger_digest(path: Path) -> str:
         return "-"
     d = hashlib.sha256()
     with sqlite3.connect(path) as c:
-        for q in ('SELECT id, raw, row_key, col_key, page, status FROM "values" ORDER BY id',
-                  "SELECT id, points_json, status FROM curves ORDER BY id",
-                  "SELECT id, sample, material, condition_json FROM identities ORDER BY id"):
+        # every column the tools consume: raw and parsed values, precision, units, metric,
+        # status; curve scales, points, calibration (resolution), source; identities
+        queries = (
+            ('SELECT id, raw, parsed, decimals, sig_figs, unit, table_id, row_key, col_key,'
+             ' metric, page, status, data_nature FROM "values" ORDER BY id'),
+            ("SELECT id, figure, panel, label, x_scale, y_scale, points_json, source, "
+             "px_resolution_json, status FROM curves ORDER BY id"),
+            ("SELECT id, sample, material, instrument, condition_json FROM identities "
+             "ORDER BY id"),
+        )
+        for q in queries:
             for row in c.execute(q):
                 d.update(json.dumps(row, default=str).encode("utf-8"))
     return d.hexdigest()
