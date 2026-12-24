@@ -63,6 +63,9 @@ def test_hosted_mode_plans_every_paper_without_screening(pdfs: list[Path], tmp_p
     assert "- other" in todo and "### reuse" in todo
     md = Path(s["report"]).read_text()
     assert "Investigation plan" in md and "(pending)" in md and "| other | not screened |" in md
+    oc = json.loads((tmp_path / "set" / "agent" / "outcomes.json").read_text())
+    assert oc["reuse"]["outcome"] == "issues" and oc["other"]["outcome"] == "baseline_only"
+    assert oc["seed"]["doi"] == "10.5555/s0"
 
 
 def test_api_mode_screens_all_and_deepens_only_escalated(pdfs: list[Path], tmp_path: Path) -> None:
@@ -211,3 +214,27 @@ def test_refuter_reason_without_quote_is_kept_but_bad_quote_dropped() -> None:
         {"explanation": "no quote", "quote": ""},
         {"explanation": "made up", "quote": "this sentence is not in the source"}]}, "source text")
     assert [r.explanation for r in ans.reasons] == ["no quote"] and dropped == 1
+
+
+def test_group_people_and_shared_identities() -> None:
+    from paperaudit.agent.group import GroupPaper, PaperMeta, group_section, outcomes, synthesize
+    from paperaudit.models import Anchor, Category, Finding
+
+    def f(doc: str) -> Finding:
+        return Finding(finding_id=f"F{doc}", doc_id=doc, category=Category.other,
+                       detector="recompute.derived.v1", observed="o",
+                       anchors=[Anchor(doc_id=doc, page=1, locator="Table 1, row 'x', col 'y'")])
+
+    m5083, d40 = "material: alloy 5083", "distance: 40 km"
+    gps = [GroupPaper("p1", "deep", [f("1")], PaperMeta(author="A", doi="d1"), facts={m5083}),
+           GroupPaper("p2", "deep", [f("2")], PaperMeta(author="B"), facts={m5083, d40}),
+           GroupPaper("p3", "screen_found_nothing", [], PaperMeta(author="B"), facts={d40}),
+           GroupPaper("p4", "not_screened", [], PaperMeta(author="B"), facts={m5083})]
+    syn = synthesize(gps)
+    assert syn["concentration"] == [(m5083, ["p1", "p2"], ["p4"])]  # d40: one problem paper
+    md = "\n".join(group_section(syn, {}))
+    assert "| A | 1 | 1 |" in md and "| B | 3 | 1 |" in md
+    assert f"- {m5083}: with problems p1, p2; without p4" in md
+    oc = outcomes(syn, {g.name: g.status for g in gps}, {"p1", "p2"})
+    assert [oc[n]["outcome"] for n in ("p1", "p3", "p4")] == [
+        "issues", "nothing_found_screen", "baseline_only"]

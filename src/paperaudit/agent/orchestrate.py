@@ -22,13 +22,26 @@ from typing import Any
 from ..models import Finding
 from ..review.triage import refute
 from .escalate import LABEL, Decision, PaperFacts, plan
-from .group import RELATED, GroupPaper, PaperMeta, group_section, synthesize
+from .group import RELATED, GroupPaper, PaperMeta, group_section, outcomes, synthesize
 from .loop import Step, run_loop
 from .tools import PaperHandle, Toolbox
 
 
 def _load(path: Path) -> Any:
     return json.loads(path.read_text("utf-8")) if path.exists() else None
+
+
+def stated_facts(tb: Toolbox, name: str) -> set[str]:
+    """Identity facts a paper states anywhere (captions and citing sentences)."""
+    out: set[str] = set()
+    items = tb.t_get_identity(name).get("items", {})
+    for e in items.values():
+        for k, vs in (e.get("caption") or {}).items():
+            out |= {f"{k}: {v}" for v in vs}
+        for c in e.get("citing", []):
+            for k, vs in c["facts"].items():
+                out |= {f"{k}: {v}" for v in vs}
+    return out
 
 
 def context_for(name: str, baseline: list[dict[str, Any]], cross: list[dict[str, Any]]) -> str:
@@ -113,7 +126,10 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
         n, status[n],
         [Finding.model_validate(f) for f in baseline[n]
          + [g for g in screen_found + deep_found if by_doc.get(g["doc_id"]) == n]],
-        (meta or {}).get(n, PaperMeta()), handles[n].doc_id) for n in handles], cross)
+        (meta or {}).get(n, PaperMeta()), handles[n].doc_id, stated_facts(tb, n))
+        for n in handles], cross)
+    (inv / "outcomes.json").write_text(json.dumps(outcomes(group, status, deep_done),
+                                                  indent=1), "utf-8")
     return {"decisions": decisions, "screen_findings": screen_found, "group": group,
             "refuter_pending": pending, "refuter_ran": refuter is not None,
             "deep_findings": deep_found, "deep_done": sorted(deep_done)}

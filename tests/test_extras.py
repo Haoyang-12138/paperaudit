@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from pathlib import Path
 
 from paperaudit.synth.extras import (
     ACCUSATORY,
@@ -52,3 +53,22 @@ def test_hidden_instruction_and_csv_and_stop(tmp_path):
     edges = tmp_path / "e.jsonl"
     edges.write_text("\n".join(json.dumps({"outcome": "clean"}) for _ in range(5)))
     assert stop_reasons(edges)
+
+
+def test_clean_streak_needs_screened_papers(tmp_path: Path) -> None:
+    edges = tmp_path / "e.jsonl"
+    edges.write_text("\n".join(json.dumps({"to_doc": f"10.5555/x{i}", "outcome": "fetched"})
+                               for i in range(6)))
+    out = tmp_path / "outcomes.json"
+
+    def write(kinds: list[str]) -> None:
+        out.write_text(json.dumps({f"p{i}": {"doi": f"10.5555/X{i}", "outcome": k}
+                                   for i, k in enumerate(kinds)}))
+
+    write(["issues"] + ["nothing_found_screen"] * 3 + ["nothing_found_deep"] * 2)
+    assert any("nothing was found" in r for r in stop_reasons(edges, outcomes_path=out))
+    write(["issues"] + ["nothing_found_screen"] * 4 + ["baseline_only"])
+    assert not stop_reasons(edges, outcomes_path=out)            # baseline alone is not clean
+    write(["nothing_found_screen"] * 5 + ["issues"])
+    assert not stop_reasons(edges, outcomes_path=out)
+    assert not stop_reasons(edges)                                 # fetch outcomes say nothing

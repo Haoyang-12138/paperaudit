@@ -295,5 +295,7 @@ def fetch_selected(case: Path, http: HttpClient | None, email: str | None) -> di
         (inv / "needs.md").write_text("\n".join(lines) + "\n", "utf-8")
     from ..synth.extras import stop_reasons
 
-    return {"fetched": fetched, "missing": missing, "stop": stop_reasons(edges)}
+    return {"fetched": fetched, "missing": missing,
+            "stop": stop_reasons(edges, outcomes_path=case / "work" / "set" / "agent"
+                                 / "outcomes.json")}
 
