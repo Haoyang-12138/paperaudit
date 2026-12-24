@@ -40,9 +40,21 @@ def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip().lower()
 
 
+MIN_SPACELESS = 20   # characters a quote needs before a space-insensitive match is trusted
+
+
 def quote_in(quote: str, source: str) -> bool:
+    """Is ``quote`` verbatim in ``source``? Whitespace and case are normalised. Some PDFs lose
+    the spaces between words in their text layer ("theredeviations"); for a quote long
+    enough to be specific, a match with all whitespace removed on both sides also counts."""
     q = _norm(quote)
-    return bool(q) and q in _norm(source)
+    if not q:
+        return False
+    src = _norm(source)
+    if q in src:
+        return True
+    q0 = q.replace(" ", "")
+    return len(q0) >= MIN_SPACELESS and q0 in src.replace(" ", "")
 
 
 @dataclass

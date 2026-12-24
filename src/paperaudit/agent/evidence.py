@@ -107,6 +107,8 @@ def supports(r: dict[str, Any]) -> bool:
         return len({h.get("paper") for h in res.get("hits") or []}) >= 2
     if r["tool"] == "search_curve":
         return bool(res.get("hits"))
+    if r["tool"] == "compare_values":
+        return bool(res.get("implausible_agreement"))   # verified uncertainty, ≥3 tight pairs
     if r["tool"] == "get_identity":
         return False   # a statement of identity; a conflict needs both sides (record_identity)
     return False
@@ -116,7 +118,7 @@ def _norm_num(raw: str) -> str:
     return raw.strip().replace("−", "-").replace(",", "").lstrip("+")
 
 
-def printed_value(tb: Toolbox, n: NumberCheck) -> tuple[str | None, str]:
+def printed_value(tb: Any, n: NumberCheck) -> tuple[str | None, str]:
     """The value the paper actually prints, never the agent's copy of it.
 
     With ``stated_value_id`` the ledger value must exist, must not be an operand, and its raw

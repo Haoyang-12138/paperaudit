@@ -136,6 +136,18 @@ SPEC: list[dict[str, Any]] = [
                                              "instrument", "dataset", "date"]},
          "value": {"type": "string"}, "quote": {"type": "string"}},
       "required": ["paper", "item", "kind", "value", "quote"]}},
+    {"name": "compare_values", "description": "Compare pairs of ledger values reported by two "
+                                              "methods (a, b; b is multiplied by scale_b, e.g. "
+                                              "1000 for mm → µm). Gives each difference, and how "
+                                              "many pairs agree to within a tenth of a stated "
+                                              "uncertainty. The uncertainty must be a number the "
+                                              "paper prints (value id or verbatim number).",
+     "parameters": {"type": "object", "properties": {
+         "paper": {"type": "string"},
+         "pairs": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
+         "scale_b": {"type": "number"},
+         "uncertainty": {"type": "string"}, "uncertainty_value_id": {"type": "string"}},
+      "required": ["paper", "pairs"]}},
     {"name": "search_curve", "description": "Compare one curve of a paper with every curve "
                                             "in the other papers (same matcher as the set "
                                             "comparison: pointwise, common offset, shifted copy).",
@@ -477,6 +489,38 @@ class Toolbox:
                 except InvalidOperation as e:
                     raise ValueError(f"value {vid!r} is not a number") from e
             return out
+
+    def t_compare_values(self, paper: str, pairs: list[list[str]], scale_b: float = 1.0,
+                         uncertainty: str | None = None,
+                         uncertainty_value_id: str | None = None) -> dict[str, Any]:
+        from .evidence import NumberCheck, _half_unit, printed_value
+
+        ids = [i for p in pairs for i in p[:2]]
+        vals = self.values(paper, ids)
+        rows = []
+        for a, b in (p[:2] for p in pairs):
+            (ra, va), (rb, vb) = vals[a], vals[b]
+            diff = vb * Decimal(str(scale_b)) - va
+            res = _half_unit(ra) + _half_unit(rb) * Decimal(str(abs(scale_b)))
+            rows.append({"a": a, "b": b, "a_raw": ra, "b_raw": rb, "difference": str(diff),
+                         "within_rounding": abs(diff) <= res})
+        out: dict[str, Any] = {"n_pairs": len(rows), "pairs": rows, "scale_b": scale_b,
+                               "n_within_rounding": sum(r["within_rounding"] for r in rows)}
+        if uncertainty or uncertainty_value_id:
+            raw, where = printed_value(self, NumberCheck(
+                paper=paper, expr="u", inputs={}, stated=uncertainty or "",
+                stated_value_id=uncertainty_value_id))
+            if raw is None:
+                out["uncertainty"] = {"verified": False, "why": where}
+            else:
+                u = abs(Decimal(raw.replace("−", "-").replace(",", "")))
+                tight = sum(abs(Decimal(str(r["difference"]))) <= u / 10 for r in rows)
+                out["uncertainty"] = {"verified": True, "printed": raw, "where": where}
+                out["n_within_tenth_of_uncertainty"] = tight
+                # support: several independent pairs agree far better than the paper's own
+                # uncertainty allows (the independence of the methods is the agent's claim)
+                out["implausible_agreement"] = tight >= 3 and tight >= len(rows) / 2
+        return out
 
     def t_compute(self, paper: str, expr: str, inputs: dict[str, str]) -> dict[str, Any]:
         vals = self.values(paper, list(inputs.values()))

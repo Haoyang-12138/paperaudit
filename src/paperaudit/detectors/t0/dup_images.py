@@ -72,16 +72,19 @@ class DupImagesIntra:
         from ...extract.pdf import PdfDocument
 
         arrays = []
+        used: set[tuple[int, int]] = set()     # (page, object index): each placement once
         with PdfDocument(pdf) as doc:
             for r in pool:
-                im = next((o for o in doc.image_objects(r.page)
-                           if (o.src_width, o.src_height) == (r.px_width, r.px_height)), None)
+                im, key = _placement(doc.image_objects(r.page), r, used)
                 arr = doc.image_array(r.page, im) if im is not None else None
-                if arr is not None:
+                if arr is not None and key is not None:
+                    used.add(key)
                     arrays.append((r.id, r.figure_id, r.page, arr))
         tested, matches = panel_matches(arrays)
         for m in matches:
             a, b = m["a"], m["b"]
+            if a.image_id == b.image_id and a.id == b.id:
+                continue        # a panel compared with itself is not a repeat
             if a.image_id != b.image_id and ((a.image_id, b.image_id) in whole
                                              or (b.image_id, a.image_id) in whole):
                 continue        # already reported as a whole-image repeat
@@ -105,3 +108,17 @@ class DupImagesIntra:
                 extra={k: v for k, v in m.items() if k not in ("a", "b")},
             ))
         return tested, f"{tested} panel pairs compared (ORB + RANSAC)"
+
+
+def _placement(objs: list[Any], r: Any, used: set[tuple[int, int]]) -> tuple[Any, Any]:
+    """The image placement of record ``r``: same pixel size, nearest bounding box, not
+    already taken by another record. Two images of the same size on one page used to map to
+    the first placement both times, so an image was compared with itself."""
+    best, key, dist = None, None, float("inf")
+    for i, o in enumerate(objs):
+        if (o.src_width, o.src_height) != (r.px_width, r.px_height) or (r.page, i) in used:
+            continue
+        d = sum(abs(a - b) for a, b in zip(o.bbox, r.bbox, strict=True)) if r.bbox else 0.0
+        if d < dist:
+            best, key, dist = o, (r.page, i), d
+    return best, key
