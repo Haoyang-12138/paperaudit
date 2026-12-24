@@ -92,6 +92,6 @@ def test_without_vision_the_image_is_reported_unseen(tb: Toolbox) -> None:
     prov = _Prov("scripted")
     run_loop(tb, "a", provider_step(prov), kind="screen")
     assert all(i is None for i in prov.images)
-    r = [x for x in tb.results.values() if x["tool"] == "render_page"][0]["result"]
+    r = next(x for x in tb.results.values() if x["tool"] == "render_page")["result"]
     assert r["vision"] is False and "not seen" in r["note"]
     assert coverage(tb.log_path.parent, tb)["a"]["pages_read"] == []   # not counted as read
