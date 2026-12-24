@@ -15,7 +15,7 @@ MIN_PAGE_FRACTION = 0.5   # a screen must read at least half the pages to count 
 
 def coverage(inv: Path, tb: Any, passes: tuple[str, ...] = ("screen", "deep", "")
              ) -> dict[str, dict[str, Any]]:
-    seen: dict[str, dict[str, set[Any]]] = {n: {"pages": set(), "tables": set()}
+    seen: dict[str, dict[str, set[Any]]] = {n: {"pages": set(), "tables": set(), "partial": set()}
                                            for n in tb.papers}
     path = inv / "agent_results.jsonl"
     if path.exists():
@@ -27,7 +27,11 @@ def coverage(inv: Path, tb: Any, passes: tuple[str, ...] = ("screen", "deep", ""
             paper = a.get("paper")
             if paper not in seen or r.get("pass", "") not in passes or "error" in res:
                 continue
-            if r["tool"] in ("read_page", "render_page"):
+            if r["tool"] == "read_page" and res.get("next_offset") is None:
+                seen[paper]["pages"].add(int(a.get("page", 0)))      # read to the end
+            elif r["tool"] == "read_page":
+                seen[paper]["partial"].add(int(a.get("page", 0)))
+            elif r["tool"] == "render_page" and res.get("vision") is not False:
                 seen[paper]["pages"].add(int(a.get("page", 0)))
             elif r["tool"] == "get_table":
                 seen[paper]["tables"].add(a.get("table"))
@@ -37,6 +41,7 @@ def coverage(inv: Path, tb: Any, passes: tuple[str, ...] = ("screen", "deep", ""
         n_pages, tables = info["pages"], info["tables"]
         pages = sorted(p for p in s["pages"] if 1 <= p <= n_pages)
         out[n] = {"pages_read": pages, "n_pages": n_pages,
+                  "pages_partly_read": sorted(set(s["partial"]) - set(pages)),
                   "tables_opened": sorted(t for t in s["tables"] if t in tables),
                   "n_tables": len(tables),
                   "complete": n_pages > 0 and len(pages) >= MIN_PAGE_FRACTION * n_pages}
