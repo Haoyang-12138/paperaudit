@@ -209,11 +209,15 @@ def set_add(case_dir: str, pdfs: tuple[str, ...]) -> None:
 
 @paper_set.command("run")
 @click.argument("case_dir", type=click.Path(exists=True, file_okay=False))
-@click.option("--deep-all", is_flag=True,
-              help="Deep-audit every paper, not only the seed and papers with a match.")
-def set_run(case_dir: str, deep_all: bool) -> None:
-    """Fingerprint every PDF in corpus/ (plus the case's main paper) and compare them; deep
-    audits run on the seed and on papers with a cross-paper match."""
+@click.option("--baseline-matched-only", is_flag=True,
+              help="Old behaviour: baseline detectors only on the seed and papers with a match.")
+@click.option("--budget", default=5, show_default=True, help="deep investigations at most")
+@click.option("--agent", "agent_mode", type=click.Choice(["hosted", "api"]), default="hosted",
+              show_default=True, help="api: run screen and deep passes with the configured "
+                                      "providers; hosted: write AGENT_TODO.md for Claude Code/Codex")
+def set_run(case_dir: str, baseline_matched_only: bool, budget: int, agent_mode: str) -> None:
+    """Two-tier investigation of corpus/ plus the case's main paper: baseline on every paper,
+    agent screen, then deep agent investigation of the papers the escalation rules pick."""
     from pathlib import Path
 
     from .case import case_pdfs
@@ -222,9 +226,17 @@ def set_run(case_dir: str, deep_all: bool) -> None:
     d = Path(case_dir)
     pdfs = sorted((d / "corpus").glob("*.pdf"))
     main_pdfs = case_pdfs(d)[:1]
+    screen = deep = None
+    if agent_mode == "api":
+        from .agent.loop import provider_step
+        from .llm import get_provider
+
+        screen = provider_step(get_provider("annotator"))
+        deep = provider_step(get_provider("proposer"))
     summary = run_set(main_pdfs + [p for p in pdfs if p.name not in {m.name for m in main_pdfs}],
                       d / "work" / "set", seed=main_pdfs[0] if main_pdfs else None,
-                      deep_all=deep_all)
+                      deep_all=not baseline_matched_only, budget=budget, screen_step=screen,
+                      deep_step=deep)
     click.echo(json.dumps(summary, indent=1))
 
 
@@ -680,7 +692,9 @@ def agent_call(inv_dir: str, tool: str, args_json: str) -> None:
 @click.argument("inv_dir", type=click.Path(exists=True, file_okay=False))
 @click.argument("issues_json", type=click.Path(exists=True, dir_okay=False))
 @click.option("--pass", "pass_kind", type=click.Choice(["deep", "screen"]), default="deep")
-def agent_report(inv_dir: str, issues_json: str, pass_kind: str) -> None:
+@click.option("--paper", default=None, help="the paper this pass covered (recorded as done, "
+                                            "even with no issues)")
+def agent_report(inv_dir: str, issues_json: str, pass_kind: str, paper: str | None) -> None:
     """Submit issues (a JSON list of AgentIssue); each is verified by code and kept or rejected."""
     import json
     from pathlib import Path
@@ -701,6 +715,10 @@ def agent_report(inv_dir: str, issues_json: str, pass_kind: str) -> None:
     out = d / f"agent_findings_{pass_kind}.json"
     prev = json.loads(out.read_text("utf-8")) if out.exists() else []
     out.write_text(json.dumps(prev + kept, indent=1), "utf-8")
+    if paper:
+        sp = d / ("screened.json" if pass_kind == "screen" else "deep_done.json")
+        done = set(json.loads(sp.read_text("utf-8"))) if sp.exists() else set()
+        sp.write_text(json.dumps(sorted(done | {paper})), "utf-8")
     click.echo(json.dumps({"kept": [k["finding_id"] for k in kept], "rejected": rejected},
                           indent=1))
 

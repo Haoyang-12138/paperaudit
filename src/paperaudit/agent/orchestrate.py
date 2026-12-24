@@ -1,0 +1,130 @@
+"""Two-tier investigation of a paper set (AGT-06; HANDOVER.md section 2.1).
+
+Tier 1, every paper: the deterministic baseline (single-paper detectors, run by ``run_set``)
+and an agent screen. Escalation rules (:mod:`.escalate`) then pick the papers for tier 2, a
+deep agent investigation. The screen and the deep pass see the paper's baseline findings and
+its cross-paper matches as context; the deep pass is not told what the screen suspected.
+
+Modes:
+
+* api — ``screen_step`` / ``deep_step`` drive the loops directly;
+* agent-hosted — nothing is run here; ``AGENT_TODO.md`` lists the commands for Claude Code /
+  Codex, and the next ``set run`` picks up what was reported
+  (``agent/agent_findings_{screen,deep}.json``, ``agent/screened.json``).
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from .escalate import LABEL, Decision, PaperFacts, plan
+from .loop import Step, run_loop
+from .tools import PaperHandle, Toolbox
+
+
+def _load(path: Path) -> Any:
+    return json.loads(path.read_text("utf-8")) if path.exists() else None
+
+
+def context_for(name: str, baseline: list[dict[str, Any]], cross: list[dict[str, Any]]) -> str:
+    lines = ["Baseline detector results (open candidates):"]
+    lines += [f"- [{f['severity']}] {f['detector']}: {f['observed'][:160]}"
+              for f in baseline if f.get("status") == "candidate"][:25] or ["- none"]
+    lines.append("Cross-paper matches involving this paper:")
+    lines += [f"- {(f.get('extra') or {}).get('reuse_class') or 'undetermined'}: "
+              f"{f['observed'][:200]}" for f in cross][:25] or ["- none"]
+    return "\n".join(lines)
+
+
+def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
+                    seed: str | None = None, budget: int = 5,
+                    screen_step: Step | None = None, deep_step: Step | None = None,
+                    screen_steps: int = 12, deep_steps: int = 40) -> dict[str, Any]:
+    """``papers`` are fingerprint ``Paper`` objects whose runs include the baseline."""
+    inv = out / "agent"
+    inv.mkdir(parents=True, exist_ok=True)
+    handles = {p.name: PaperHandle.from_run(p.name, Path(p.res.out_dir)) for p in papers}
+    tb = Toolbox(handles, inv / "agent_log.jsonl", needs_path=inv / "needs.md")
+    tb.save(inv / "papers.json")
+    by_doc = {h.doc_id: n for n, h in handles.items()}
+
+    def on(name: str, fs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        doc = handles[name].doc_id
+        return [f for f in fs if f.get("doc_id") == doc
+                or any(a.get("doc_id") == doc for a in f.get("anchors", []))]
+
+    screen_path, deep_path = inv / "agent_findings_screen.json", inv / "agent_findings_deep.json"
+    screened: set[str] = set(_load(inv / "screened.json") or [])
+    screen_found: list[dict[str, Any]] = _load(screen_path) or []
+    deep_found: list[dict[str, Any]] = _load(deep_path) or []
+    baseline = {n: (_load(h.run_dir / "findings.json") or []) for n, h in handles.items()}
+    contexts = {n: context_for(n, baseline[n], on(n, cross)) for n in handles}
+
+    if screen_step is not None:
+        for n in handles:
+            if n in screened:
+                continue
+            res = run_loop(tb, n, screen_step, kind="screen", max_steps=screen_steps,
+                           context=contexts[n])
+            screen_found += [f.model_dump(mode="json") for f in res.findings]
+            screened.add(n)
+        screen_path.write_text(json.dumps(screen_found, indent=1), "utf-8")
+        (inv / "screened.json").write_text(json.dumps(sorted(screened)), "utf-8")
+
+    facts = [PaperFacts(n, baseline=baseline[n], cross=on(n, cross),
+                        screen=[f for f in screen_found if by_doc.get(f["doc_id"]) == n],
+                        seed=(n == seed), screened=n in screened) for n in handles]
+    decisions = plan(facts, budget)
+    deep_done: set[str] = set(_load(inv / "deep_done.json") or [])
+    if deep_step is not None:
+        for d in decisions:
+            if d.status == "deep" and d.paper not in deep_done:
+                res = run_loop(tb, d.paper, deep_step, kind="deep", max_steps=deep_steps,
+                               context=contexts[d.paper])
+                deep_found += [f.model_dump(mode="json") for f in res.findings]
+                deep_done.add(d.paper)
+        deep_path.write_text(json.dumps(deep_found, indent=1), "utf-8")
+        (inv / "deep_done.json").write_text(json.dumps(sorted(deep_done)), "utf-8")
+    (inv / "plan.json").write_text(json.dumps([d.__dict__ for d in decisions], indent=1), "utf-8")
+    _todo(inv, decisions, screened, deep_done, contexts)
+    return {"decisions": decisions, "screen_findings": screen_found,
+            "deep_findings": deep_found, "deep_done": sorted(deep_done)}
+
+
+def _todo(inv: Path, decisions: list[Decision], screened: set[str], deep_done: set[str],
+          contexts: dict[str, str]) -> None:
+    L = ["# Agent work for this paper set (agent-hosted mode)", "",
+         "Rules and tool schemas: `paperaudit agent tools` (screen: `--screen`).",
+         (f"Call tools with `paperaudit agent call {inv} TOOL --args '{{...}}'` and submit "
+          f"issues with `paperaudit agent report {inv} issues.json --pass screen|deep "
+          "--paper NAME`."),
+         "Then run `paperaudit set run` again to update the plan.", ""]
+    todo_screen = [d.paper for d in decisions if d.paper not in screened]
+    todo_deep = [d.paper for d in decisions if d.status == "deep" and d.paper not in deep_done]
+    L += ["## Screen these papers", ""] + [f"- {n}" for n in todo_screen] + ["" if todo_screen
+                                                                               else "- none", ""]
+    L += ["## Investigate these papers in depth", ""]
+    for n in todo_deep:
+        L += [f"### {n}", "", "```", contexts[n], "```", ""]
+    if not todo_deep:
+        L.append("- none")
+    (inv / "AGENT_TODO.md").write_text("\n".join(L) + "\n", "utf-8")
+
+
+def plan_section(result: dict[str, Any]) -> list[str]:
+    L = ["", "## Investigation plan (two tiers)", "",
+         ("Every paper got the baseline detectors. Escalation rules decide which papers an "
+          "agent investigates in depth; the screen can only add papers."), "",
+         "| paper | status | reasons |", "|---|---|---|"]
+    for d in result["decisions"]:
+        label = LABEL[d.status]
+        if d.status == "deep" and d.paper not in result["deep_done"]:
+            label = "selected for deep investigation (pending)"
+        L.append(f"| {d.paper} | {label} | {', '.join(d.reasons) or '—'} |")
+    for kind in ("screen", "deep"):
+        fs = result[f"{kind}_findings"]
+        L += ["", f"### Agent {kind} findings ({len(fs)}, verified by code)", ""]
+        L += [f"- [{f['severity']}] {f['observed'][:240]}" for f in fs] or ["- none"]
+    return L

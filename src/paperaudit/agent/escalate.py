@@ -20,7 +20,9 @@ from typing import Any
 
 SEVERE = {"minor", "major", "critical"}
 P_CLASSES = {"P-candidate", "P-strong"}
-WEIGHT = {"seed": 100, "cross_paper": 40, "baseline_core": 30, "related": 20, "screen": 10}
+WEAK_CLASSES = {"reporting_issue", "undetermined"}
+WEIGHT = {"seed": 100, "cross_paper": 40, "baseline_core": 30, "related": 20,
+          "cross_paper_weak": 15, "screen": 10}
 
 
 @dataclass
@@ -49,8 +51,11 @@ def reasons_for(p: PaperFacts) -> list[str]:
     if any(f.get("status") == "candidate" and f.get("severity") in SEVERE
            and (f.get("extra") or {}).get("core") for f in p.baseline):
         r.append("baseline_core")
-    if any((f.get("extra") or {}).get("reuse_class") in P_CLASSES for f in p.cross):
+    classes = {(f.get("extra") or {}).get("reuse_class") or "undetermined" for f in p.cross}
+    if classes & P_CLASSES:
         r.append("cross_paper")
+    elif classes & WEAK_CLASSES:
+        r.append("cross_paper_weak")   # unexplained shared data without a core/identity signal
     if p.screen:
         r.append("screen")
     if p.related:
