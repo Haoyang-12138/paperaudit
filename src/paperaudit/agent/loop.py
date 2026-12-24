@@ -125,7 +125,7 @@ def _drive(tb: Toolbox, paper: str, step: Step, kind: str, max_steps: int, conte
     tb.vision = vision
     tb.via_loop = True
     images: list[str] = []
-    pending: list[tuple[str, bool]] = []
+    pending: list[tuple[str, str]] = []   # (result id, its transcript entry), unacknowledged
     for i in range(max_steps):
         out.steps = i + 1
         user = (f"Paper under investigation: {paper}\n{context}\n\nTools (JSON schema):\n"
@@ -135,10 +135,11 @@ def _drive(tb: Toolbox, paper: str, step: Step, kind: str, max_steps: int, conte
             action = (step(system, user, ACTION_SCHEMA, images) if images  # type: ignore[call-arg]
                       else step(system, user, ACTION_SCHEMA))
             images = []
-            # the model answered after seeing the history: the results in it were delivered
-            # (in full only if they were not shortened)
-            for rid, full in pending:
-                tb.mark_delivered(rid, full)
+            # the model answered after seeing *this* request: a result was delivered in full
+            # only if its whole entry is in the request that succeeded (a failed attempt
+            # acknowledges nothing; pending results wait for the next successful one)
+            for rid, entry in pending:
+                tb.mark_delivered(rid, entry in user)
             pending = []
             if not isinstance(action, dict):
                 raise TypeError(f"answer is not a JSON object: {str(action)[:80]}")
@@ -157,13 +158,12 @@ def _drive(tb: Toolbox, paper: str, step: Step, kind: str, max_steps: int, conte
                 transcript.append(f"[{i}] {name}: not allowed in this {kind} pass")
                 continue
             res = tb.call(name, **(action.get("args") or {}))
-            pending.append((res["result_id"],
-                            len(f"[{i}] {name}({json.dumps(action.get('args'))}) → "
-                                f"{json.dumps(res, default=str)}") <= LAST_FULL))
             if name == "render_page" and "image" in res and vision:
                 images = [res["image"]]
-            transcript.append(f"[{i}] {name}({json.dumps(action.get('args'))}) → "
-                              f"{json.dumps(res, default=str)}")
+            entry = (f"[{i}] {name}({json.dumps(action.get('args'))}) → "
+                     f"{json.dumps(res, default=str)}")
+            transcript.append(entry)
+            pending.append((res["result_id"], entry))
         elif kind_ == "report":
             for raw in action.get("issues") or []:
                 try:

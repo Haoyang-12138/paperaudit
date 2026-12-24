@@ -120,42 +120,76 @@ def _norm_num(raw: str) -> str:
     return raw.strip().replace("−", "-").replace(",", "").lstrip("+")
 
 
-def printed_value(tb: Any, n: NumberCheck) -> tuple[str | None, str]:
-    """The value the paper actually prints, never the agent's copy of it.
+_COMMA_NEIGHBOUR = re.compile(r"\d,\d")
 
-    With ``stated_value_id`` the ledger value must exist, must not be an operand, and its raw
-    text (or its parsed value) must equal ``stated``; without it, ``stated`` must occur verbatim in the paper's text
-    as a number (not inside a longer number). Returns (printed raw, where) or (None, why)."""
-    if not n.stated_value_id:   # with a cell id the ledger's parsed value is the number
-        try:
-            Decimal(_norm_num(n.stated))
-        except ArithmeticError:
-            return None, f"stated value {n.stated!r} is not a number"
+
+def text_numbers(flat: str) -> list[tuple[str, Decimal, Decimal, int, int]]:
+    """Complete numbers in text, read by the same parser as the extractor (so ``10^-13`` is one
+    number, 1e-13, not the tokens 10 and -13): (printed text, value, half a unit in the last
+    printed place, start, end). A number touching a comma between digits (``3,14``: a decimal
+    comma or a list?) is ambiguous and left out; it can only be cited through a ledger cell."""
+    from ..extract.numparse import find_numbers
+
+    out = []
+    for pn in find_numbers(flat):
+        if pn.value is None or pn.start is None or pn.end is None or pn.status != "ok":
+            continue
+        body = pn.raw
+        if pn.unit and body.endswith(pn.unit):
+            body = body[: -len(pn.unit)].rstrip()
+        a, b = pn.start, pn.start + len(body)
+        if _COMMA_NEIGHBOUR.search(flat[max(0, a - 2): a + 1]) or \
+                _COMMA_NEIGHBOUR.search(flat[b - 1: b + 2]):
+            continue
+        iv = pn.interval()
+        half = (iv[1] - iv[0]) / 2 if iv else Decimal(0)
+        out.append((body, pn.value, half, a, b))
+    return out
+
+
+def printed_quantity(tb: Any, n: NumberCheck
+                     ) -> tuple[str | None, Decimal | None, Decimal, str]:
+    """The value the paper actually prints, never the agent's copy of it: (printed text, value,
+    half a unit in its last place, where) or (None, None, 0, why).
+
+    With ``stated_value_id`` the ledger cell must exist, be confirmed (status ok), not be an
+    operand, and its raw text or parsed value must equal ``stated``; value and precision are
+    the ledger's parsed reading. Without it, ``stated`` must be a complete number of the
+    paper's text as the extractor reads it (not a fragment of a longer or scientific form)."""
     if n.stated_value_id:
         if n.stated_value_id in n.inputs.values():
-            return None, "the printed value cannot also be an operand"
+            return None, None, Decimal(0), "the printed value cannot also be an operand"
         try:
-            raw, value, _half, status = tb.quantity(n.paper, n.stated_value_id)
+            raw, value, half, status = tb.quantity(n.paper, n.stated_value_id)
         except (KeyError, ValueError) as e:
-            return None, f"stated_value_id: {e}"
+            return None, None, Decimal(0), f"stated_value_id: {e}"
         if status != "ok":
-            return None, (f"the cell {n.stated_value_id} was read with status {status!r}: "
-                          "its value is not confirmed, so it cannot be a strong mismatch")
+            return None, None, Decimal(0), (
+                f"the cell {n.stated_value_id} was read with status {status!r}: its value is "
+                "not confirmed, so it cannot be a strong mismatch")
         try:
             same = Decimal(_norm_num(n.stated)) == value or raw.strip() == n.stated.strip()
         except ArithmeticError:
             same = raw.strip() == n.stated.strip()
         if not same:
-            return None, (f"the paper prints {raw!r} (read as {value}) at "
-                          f"{n.stated_value_id}, not {n.stated!r}")
-        return raw, n.stated_value_id
+            return None, None, Decimal(0), (f"the paper prints {raw!r} (read as {value}) at "
+                                            f"{n.stated_value_id}, not {n.stated!r}")
+        return raw, value, half, n.stated_value_id
     flat = re.sub(r"\s+", " ", tb.full_text(n.paper))
     want = _canon(n.stated)
-    for tok, a, b in numeric_tokens(flat):
-        if _canon(tok) == want:   # the whole token, with its sign, precision and exponent
-            return tok, f"text: …{flat[max(0, a - 60): b + 20]}…"
-    return None, (f"{n.stated!r} is not printed as a complete number in {n.paper} "
-                  "(a part of a longer number, or a number without its sign, does not count)")
+    for body, value, half, a, b in text_numbers(flat):
+        # the whole number, with its sign, precision and exponent
+        if _canon(body) == want or body.replace(" ", "") == n.stated.replace(" ", ""):
+            return body, value, half, f"text: …{flat[max(0, a - 60): b + 20]}…"
+    return None, None, Decimal(0), (
+        f"{n.stated!r} is not printed as a complete number in {n.paper} (a part of a longer "
+        "or scientific number, an ambiguous comma form, or a number without its sign, does "
+        "not count)")
+
+
+def printed_value(tb: Any, n: NumberCheck) -> tuple[str | None, str]:
+    raw, _v, _h, where = printed_quantity(tb, n)
+    return raw, where
 
 
 UNCERTAINTY_WORDS = re.compile(
@@ -168,21 +202,18 @@ def printed_value_with_context(tb: Any, paper: str, stated: str, value_id: str |
     """An uncertainty the paper prints *as an uncertainty*: a finite positive number, printed
     (ledger cell or complete token), with uncertainty wording in its column/row, or in the
     same sentence of the text. A number found anywhere is not enough."""
-    raw, where = printed_value(tb, NumberCheck(paper=paper, expr="u", inputs={},
-                                               stated=stated, stated_value_id=value_id))
-    if raw is None:
+    raw, val, _h, where = printed_quantity(tb, NumberCheck(paper=paper, expr="u", inputs={},
+                                                         stated=stated,
+                                                         stated_value_id=value_id))
+    if raw is None or val is None:
         return None, {"verified": False, "why": where}
-    try:
-        u = (abs(tb.quantity(paper, value_id)[1]) if value_id
-             else abs(Decimal(_norm_num(raw))))
-    except (ArithmeticError, KeyError, ValueError):
-        return None, {"verified": False, "why": f"{raw!r} is not a number"}
+    u = abs(val)
     if not u.is_finite() or u == 0:
         return None, {"verified": False, "why": "the uncertainty must be finite and positive"}
     context = where
     if not value_id:   # the sentence that prints the number, not a fixed-width window
         flat = re.sub(r"\s+", " ", tb.full_text(paper))
-        for tok, a, b in numeric_tokens(flat):
+        for tok, _v, _hh, a, b in text_numbers(flat):
             if tok == raw:
                 start = max(flat.rfind(". ", 0, a), flat.rfind("; ", 0, a)) + 2
                 ends = [e for e in (flat.find(". ", b), flat.find("; ", b)) if e >= 0]
@@ -263,19 +294,27 @@ def verify(issue: AgentIssue, tb: Toolbox) -> tuple[Finding | None, list[str]]:
                          "counts as a lead only")
 
     for n in issue.numbers:
-        printed, where = printed_value(tb, n)
-        if printed is None:
+        printed, stated, half, where = printed_quantity(tb, n)
+        if printed is None or stated is None:
             notes.append(f"number check dropped: {where}")
+            continue
+        # every operand must be a confirmed reading: an uncertain one makes this a lead
+        weak = []
+        for name, vid in n.inputs.items():
+            try:
+                st = tb.quantity(n.paper, vid)[3]
+            except (KeyError, ValueError):
+                continue   # compute reports unknown or unparsable operands itself
+            if st != "ok":
+                weak.append(f"{name}={vid} ({st})")
+        if weak:
+            notes.append(f"{n.expr}: operand(s) {', '.join(weak)} were not read with "
+                         "confirmed status: recompute after confirming them; a lead only")
             continue
         out = tb.call("compute", paper=n.paper, expr=n.expr, inputs=n.inputs)
         if "error" in out:
             notes.append(f"number check could not be recomputed: {out['error']}")
             continue
-        if n.stated_value_id:   # the ledger's validated reading, not a re-read of the raw text
-            _raw, stated, half, _st = tb.quantity(n.paper, n.stated_value_id)
-        else:
-            stated = Decimal(_norm_num(printed))
-            half = _half_unit(printed)
         computed = Decimal(str(out["value"]))
         if abs(computed - stated) <= half:
             notes.append(f"recomputed {n.expr} = {computed:.6g} agrees with the printed "
