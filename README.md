@@ -95,13 +95,13 @@ See the **[user guide](docs/user_guide.md)** for installation, both run modes (i
 | `api` | your own API key (Anthropic / OpenAI / OpenAI-compatible / Ollama) | batch and unattended runs |
 | `agent-hosted` | an external coding agent (e.g. Claude Code, Codex) acts as the LLM layer | no key needed; the agent calls the deterministic CLI and writes annotations back |
 
-In both modes all arithmetic, matching and severity decisions are made by deterministic code; the LLM only reads, annotates and proposes. No keys are stored in this repository. Configure them through environment variables (see `docs/design.md` §3).
+In both modes an agent may decide what to investigate, follow leads and propose issues, but code verifies the evidence: every issue must cite a quote found in the paper or a logged tool result, numbers are recomputed by code, severity is capped by the evidence, and no model ever outputs a misconduct verdict. A scripted provider (`PAPERAUDIT_PROVIDER=scripted`) runs `api` mode end to end without a model, for dry runs. No keys are stored in this repository. Configure them through environment variables (see `docs/design.md` §3).
 
 ## Install (development)
 
 ```bash
-git clone https://github.com/Haoyang-12138/paper-audit.git
-cd paper-audit
+git clone https://github.com/Haoyang-12138/paperaudit.git
+cd paperaudit
 pip install -e ".[dev]"            # core + tests
 pip install -e ".[pdf,image]"      # PDF (pdfplumber, pypdfium2) and image extraction
 pip install -e ".[llm]"            # optional LLM providers
@@ -132,7 +132,10 @@ paperaudit review decide cases/c1/work/<run> F-xxxx confirmed --note "..."
 paperaudit investigate authors cases/c1      # confirm people in the UI or authors.yaml
 paperaudit investigate candidates cases/c1   # ranked by relation to the seed; X5 controls
 paperaudit investigate fetch cases/c1        # selected works → corpus/, the rest → needs.md
-paperaudit set run cases/c1                  # fingerprint all, deep-audit only matched papers
+paperaudit set run cases/c1                  # every paper: baseline + agent screen; escalation
+                                             # rules pick deep agent investigations (--agent
+                                             # api | hosted; hosted writes AGENT_TODO.md)
+paperaudit agent replay cases/c1/work/set/agent   # trace each agent issue to its tool calls
 
 # 5. outputs
 paperaudit letter cases/c1/work/<run>        # raw-data request DRAFT (never sent)
@@ -150,6 +153,24 @@ and images (whole, rotated, cropped panels); generation signatures (saw-tooth re
 text numbers vs the cited table/figure; identity conflicts; physics / domain rules; hidden
 instructions. Every detector reports what it could not test (`not_run`) instead of passing.
 
+## Agent investigation (two tiers)
+
+Preset detectors miss what nobody thought to ask, so in a paper set every paper gets the
+deterministic baseline **and** an agent screen; deterministic escalation rules (seed, suspect
+cross-paper match, an open baseline problem, a paper related to the seed's evidence, an
+anchored screen suspicion) choose the papers for an open-ended deep investigation, within a
+budget. A refuter looks for innocent explanations of every agent issue and can only mark it
+contested. What agents read is measured from the tool log, so the report distinguishes
+*screen found nothing* from a *partial* or *incomplete* screen, and never says "clean". The
+set report ends with a group-level synthesis: problem kinds recurring across papers and
+people, their direction, shared stated identities, a timeline, and negative results.
+Details: [`docs/user_guide.md`](docs/user_guide.md) §5.1, design: [`HANDOVER.md`](HANDOVER.md) §2.1.
+
+Benchmarks: `paperaudit bench inject` (single paper), `bench sets [--hard]` (cross-paper
+reuse classes), `bench agent` (evidence gate, escalation routing, group level — no model
+needed), `bench regression` (private real cases). Synthetic benchmarks show the rules behave as
+designed; they are not evidence that the tool finds real problems — that needs real cases.
+
 ## Roadmap
 
 Full task list with dependencies and acceptance criteria: [`docs/TASKS.md`](docs/TASKS.md) (generated from [`docs/tasks.yaml`](docs/tasks.yaml)).
@@ -160,6 +181,7 @@ Full task list with dependencies and acceptance criteria: [`docs/TASKS.md`](docs
 | M-b | claim card, T0 detectors, review, report |
 | M-c | one-hop provenance, cross-document fingerprint index |
 | M-d | human-gated investigation of related papers, local web UI |
+| M-g | agent investigation: tools, evidence gate, screen + deep passes, escalation, refuter, group synthesis |
 | M-e | T1/T2 detectors (raster digitisation, local image matching, code audit) |
 | M-f | evaluation on an independent test set |
 
