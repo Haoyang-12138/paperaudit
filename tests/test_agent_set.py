@@ -161,6 +161,25 @@ def test_group_synthesis_flags_recurrence_and_lists_negatives() -> None:
     assert "- 2022: p2 (1 open), ctrl (0 open)" in md
 
 
+def test_group_section_summarises_shared_data() -> None:
+    from paperaudit.agent.group import GroupPaper, PaperMeta, group_section, synthesize
+
+    gps = [GroupPaper(n, "deep", [], PaperMeta(author=a), doc_id=f"D{n}")
+           for n, a in (("p1", "A"), ("p2", "A"), ("p3", "B"), ("p4", None))]
+
+    def m(x: str, y: str, cls: str) -> dict:
+        return {"anchors": [{"doc_id": f"D{x}"}, {"doc_id": f"D{y}"}],
+                "extra": {"reuse_class": cls}}
+
+    syn = synthesize(gps, [m("p1", "p2", "P-candidate"), m("p1", "p3", "reporting_issue"),
+                           m("p2", "p4", "legit_reuse")])
+    cs = syn["cross"]
+    assert cs["pairs"] == {"P-candidate": [("p1", "p2")], "reporting_issue": [("p1", "p3")]}
+    assert cs["hubs"] == ["p1"] and cs["across_people"] == [("p1", "p3")]
+    md = "\n".join(group_section(syn, {}))
+    assert "### Shared data across papers" in md and "legit" not in md
+
+
 def test_refuter_reason_without_quote_is_kept_but_bad_quote_dropped() -> None:
     from paperaudit.llm.tasks import validate
     from paperaudit.models import Anchor, Category, Finding

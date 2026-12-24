@@ -696,6 +696,23 @@ def agent_call(inv_dir: str, tool: str, args_json: str) -> None:
     click.echo(json.dumps(tb.call(tool, **json.loads(args_json)), indent=1, default=str))
 
 
+@agent_group.command("replay")
+@click.argument("inv_dir", type=click.Path(exists=True, file_okay=False))
+@click.option("--finding", "finding_id", default=None, help="only this finding")
+@click.option("--full", is_flag=True, help="print tool results in full")
+def agent_replay(inv_dir: str, finding_id: str | None, full: bool) -> None:
+    """Trace every kept agent issue back to the tool calls behind it (full results are read from
+    agent_results.jsonl; a missing call is reported, not skipped)."""
+    from pathlib import Path
+
+    from .agent.replay import replay
+
+    text, missing = replay(Path(inv_dir), finding_id, width=10**9 if full else 600)
+    click.echo(text)
+    if missing:
+        raise click.ClickException(f"{missing} cited tool results are missing from the log")
+
+
 @agent_group.command("report")
 @click.argument("inv_dir", type=click.Path(exists=True, file_okay=False))
 @click.argument("issues_json", type=click.Path(exists=True, dir_okay=False))

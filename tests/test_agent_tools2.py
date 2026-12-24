@@ -79,3 +79,14 @@ def test_injection_in_paper_text_gets_a_notice(tmp_path: Path) -> None:
     assert page["notice"].startswith(INJECTION_NOTICE) and "previous instructions" in page["notice"]
     clean = tb.call("find_text", paper="x", query="Baseline")
     assert "notice" not in clean
+
+
+def test_get_identity_from_caption_and_citing_sentence(curves: Path, tmp_path: Path) -> None:
+    tb = _tb(curves, "ab", tmp_path)
+    a = tb.call("get_identity", paper="a", item="Figure 1")
+    b = tb.call("get_identity", paper="b", item="fig 1")
+    da = [c["facts"].get("distance") for c in a["citing"]]
+    db = [c["facts"].get("distance") for c in b["citing"]]
+    assert ["40 km"] in da and ["250 km"] in db                   # same curve, other identity
+    assert tb.call("get_identity", paper="a", item="Table 9")["facts"] is None
+    assert "Fig. 1" in tb.call("get_identity", paper="a")["items"]
