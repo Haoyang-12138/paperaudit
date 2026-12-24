@@ -738,6 +738,7 @@ def agent_report(inv_dir: str, issues_json: str, pass_kind: str, paper: str | No
     from pathlib import Path
 
     from .agent.evidence import AgentIssue, verify
+    from .agent.loop import PROMPT_VERSIONS
     from .agent.tools import Toolbox
 
     d = Path(inv_dir)
@@ -749,6 +750,7 @@ def agent_report(inv_dir: str, issues_json: str, pass_kind: str, paper: str | No
             rejected.append({"title": raw.get("title"), "reasons": notes})
         else:
             f.extra["pass"] = pass_kind
+            f.extra["prompt_version"] = PROMPT_VERSIONS[pass_kind]   # the prompt it was given
             kept.append(f.model_dump(mode="json"))
     out = d / f"agent_findings_{pass_kind}.json"
     prev = json.loads(out.read_text("utf-8")) if out.exists() else []

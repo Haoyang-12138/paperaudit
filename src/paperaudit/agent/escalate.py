@@ -82,4 +82,5 @@ def plan(papers: list[PaperFacts], budget: int) -> list[Decision]:
 LABEL = {"deep": "investigated in depth",
          "not_investigated_budget": "not investigated (budget)",
          "screen_found_nothing": "screen found nothing (not the same as clean)",
-         "not_screened": "not screened"}
+         "not_screened": "not screened",
+         "screen_incomplete": "screen stopped at its step budget (incomplete, not clean)"}

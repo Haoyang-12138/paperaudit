@@ -138,7 +138,8 @@ def test_hosted_refuter_leaves_tasks_pending(pdfs: list[Path], tmp_path: Path) -
     assert "1 agent issues await an answer" in Path(s["report"]).read_text()
     todo = (tmp_path / "set" / "agent" / "AGENT_TODO.md").read_text()
     assert "## Refuter questions" in todo and "- refute-" not in todo  # tasks live elsewhere here
-    assert list((tmp_path / "r" / "annotations" / "tasks").glob("*.json"))
+    tasks = list((tmp_path / "r" / "annotations" / "tasks").glob("*.json"))
+    assert tasks and len(json.loads(tasks[0].read_text())["prompt_version"]) == 8
 
 
 def test_group_synthesis_flags_recurrence_and_lists_negatives() -> None:
@@ -238,3 +239,41 @@ def test_group_people_and_shared_identities() -> None:
     oc = outcomes(syn, {g.name: g.status for g in gps}, {"p1", "p2"})
     assert [oc[n]["outcome"] for n in ("p1", "p3", "p4")] == [
         "issues", "nothing_found_screen", "baseline_only"]
+
+
+def test_screen_out_of_steps_is_not_found_nothing(pdfs: list[Path], tmp_path: Path) -> None:
+    def busy(system: str, user: str, schema: dict) -> dict:     # never says done
+        return {"action": "call", "tool": "list_papers", "args": {}}
+
+    s = run_set(pdfs, tmp_path / "set", seed=pdfs[0], screen_step=busy)
+    st = {d["paper"]: d["status"] for d in s["plan"]}
+    assert st["other"] == "screen_incomplete"
+    md = Path(s["report"]).read_text()
+    assert "| other | screen stopped at its step budget (incomplete, not clean) |" in md
+    oc = json.loads((tmp_path / "set" / "agent" / "outcomes.json").read_text())
+    assert oc["other"]["outcome"] == "baseline_only"               # never counts as clean
+
+
+def test_duplicate_screen_and_deep_issue_is_merged(pdfs: list[Path], tmp_path: Path) -> None:
+    from paperaudit.agent.loop import PROMPT_VERSIONS
+
+    issue = {"paper": "other", "title": "Method text", "claim": "Check the method section.",
+             "quotes": [{"paper": "other", "page": 1, "text": "Synthetic study other"}]}
+    told: set[str] = set()
+
+    def stepper(kind: str) -> Any:
+        def step(system: str, user: str, schema: dict) -> dict:
+            paper = user.split("Paper under investigation: ")[1].split("\n")[0]
+            if paper == "other" and (kind, paper) not in told:
+                told.add((kind, paper))
+                return {"action": "report", "issues": [issue]}
+            return {"action": "done"}
+        return step
+
+    s = run_set(pdfs, tmp_path / "set", seed=pdfs[0], screen_step=stepper("screen"),
+                deep_step=stepper("deep"))
+    md = Path(s["report"]).read_text()
+    assert "also found by the deep pass" in md
+    found = json.loads((tmp_path / "set" / "agent" / "agent_findings_deep.json").read_text())
+    assert found[0]["extra"]["prompt_version"] == PROMPT_VERSIONS["deep"]
+    assert f"Prompts: deep `{PROMPT_VERSIONS['deep']}`" in md

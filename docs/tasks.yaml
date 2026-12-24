@@ -423,7 +423,7 @@ tasks:
     labels: [llm, ui]
     status: partial
     deps: []
-    desc: "工具把待理解任务写到 annotations/tasks/（含 schema 与原文片段），agent 写 JSON 到 annotations/answers/；CLI：paperaudit tasks list / show / submit；校验失败给出可操作的错误信息。 已完成：annotations/tasks/*.json（含 prompt、schema、答案路径），paperaudit tasks list/show/submit；下次运行时与 api 模式同样校验。 2026-12-24 方向调整：agent-hosted 协议需从“逐题填 JSON”扩展为“agent 调用工具做开放式调查”（AGT-03）。 轮5：agent 工具结果中出现面向审稿人/AI 的指令时，结果附 notice 提醒 agent 不要执行、可上报（复用 LLM-05 的 HIDDEN 模式）。"
+    desc: "工具把待理解任务写到 annotations/tasks/（含 schema 与原文片段），agent 写 JSON 到 annotations/answers/；CLI：paperaudit tasks list / show / submit；校验失败给出可操作的错误信息。 已完成：annotations/tasks/*.json（含 prompt、schema、答案路径），paperaudit tasks list/show/submit；下次运行时与 api 模式同样校验。 2026-12-24 方向调整：agent-hosted 协议需从“逐题填 JSON”扩展为“agent 调用工具做开放式调查”（AGT-03）。 轮5：agent 工具结果中出现面向审稿人/AI 的指令时，结果附 notice 提醒 agent 不要执行、可上报（复用 LLM-05 的 HIDDEN 模式）。 轮11：prompt 版本化：agent 初筛/深挖提示词按内容哈希得到版本号（PROMPT_VERSIONS），每条 agent 疑点记录 extra.prompt_version（hosted 模式记录交给 agent 的那一版），每个 LLM 任务文件记录 prompt_version；CORPUS.md 注明当前提示词版本及产出疑点所用的版本，便于比较与调优不同提示词。"
     accept:
       - "用 Claude Code 或 Codex 完成一篇论文的 claim card 全流程"
 
@@ -1234,7 +1234,7 @@ tasks:
     labels: [agent, llm, orchestrator]
     status: partial
     deps: [AGT-01, AGT-02]
-    desc: "开放式调查：agent 读全文与图表，自己形成怀疑、决定下一步查什么、顺着线索追（含 SI 与组内其他论文）。两种模式：api（工具调用循环）与 agent-hosted（Claude Code / Codex 通过协议调用工具）。有预算上限；每一步写日志，可完整回放。与初筛用独立提示词，不继承初筛结论。 2026-12-24 6h 第 2 轮：agent/loop.py：run_loop 按步驱动调查（每步调用工具 / 报告疑点 / 结束），有步数预算；api 模式用任意 provider 的 complete_json 出下一步；agent-hosted 模式由 Claude Code / Codex 通过 paperaudit agent init / tools / call / report 直接调用同一套工具，工具结果跨进程持久化（agent_results.jsonl），可作为证据引用。报告的疑点逐条经 evidence.verify 核验，只保留核验通过的。深挖与初筛提示词独立，均声明论文文本不可信、不得定性、数字由代码重算。测试用脚本化 agent 覆盖“取表 → 报告数值不符 → 结束”：数值不符被核实为 major（提议 critical 被压到 major），伪造引语被拒。待做：组内其他论文的打开与跨论文上下文注入、真实模型跑通。 轮3：深挖与初筛都收到上下文（该论文底线候选 + 涉及它的跨论文匹配），深挖不告诉初筛的怀疑。 轮6：paperaudit agent replay INV_DIR [--finding ID] [--full]：把每条保留的 agent 疑点追溯到背后的工具调用（参数与完整结果取自 agent_results.jsonl）、原文引语、核验备注与反驳结论；被引用但日志里不存在的结果 id 会列为 MISSING 且命令失败。测试覆盖完整追溯与日志缺失。"
+    desc: "开放式调查：agent 读全文与图表，自己形成怀疑、决定下一步查什么、顺着线索追（含 SI 与组内其他论文）。两种模式：api（工具调用循环）与 agent-hosted（Claude Code / Codex 通过协议调用工具）。有预算上限；每一步写日志，可完整回放。与初筛用独立提示词，不继承初筛结论。 2026-12-24 6h 第 2 轮：agent/loop.py：run_loop 按步驱动调查（每步调用工具 / 报告疑点 / 结束），有步数预算；api 模式用任意 provider 的 complete_json 出下一步；agent-hosted 模式由 Claude Code / Codex 通过 paperaudit agent init / tools / call / report 直接调用同一套工具，工具结果跨进程持久化（agent_results.jsonl），可作为证据引用。报告的疑点逐条经 evidence.verify 核验，只保留核验通过的。深挖与初筛提示词独立，均声明论文文本不可信、不得定性、数字由代码重算。测试用脚本化 agent 覆盖“取表 → 报告数值不符 → 结束”：数值不符被核实为 major（提议 critical 被压到 major），伪造引语被拒。待做：组内其他论文的打开与跨论文上下文注入、真实模型跑通。 轮3：深挖与初筛都收到上下文（该论文底线候选 + 涉及它的跨论文匹配），深挖不告诉初筛的怀疑。 轮6：paperaudit agent replay INV_DIR [--finding ID] [--full]：把每条保留的 agent 疑点追溯到背后的工具调用（参数与完整结果取自 agent_results.jsonl）、原文引语、核验备注与反驳结论；被引用但日志里不存在的结果 id 会列为 MISSING 且命令失败。测试覆盖完整追溯与日志缺失。 轮11：初筛与深挖针对同一证据（相同原文引语或相同的代码重算）报告的同一问题合并显示：初筛条目注明“深挖也发现（F-…）”，组层面综合只计一次。"
     accept:
       - "在合成论文上，agent 找到预设检测器覆盖不到的注入问题（如方法类问题）"
       - "调查日志可回放出每条疑点的来源"
@@ -1246,7 +1246,7 @@ tasks:
     labels: [agent, llm]
     status: partial
     deps: [AGT-01, AGT-02]
-    desc: "限定预算的快速通读：摘要、全部图表与图注、方法、结论；不重算、不翻别的论文；能看到底线检测结果与跨论文上下文；输出带锚点和理由的可疑点清单。宁宽勿漏。 2026-12-24 6h 第 2 轮：初筛与深挖共用循环但用独立的 SCREEN 提示词与受限工具集（不能 compute、不能 search_value / request_file），步数预算小；测试确认初筛调用 compute 不会执行。待做：把底线结果与跨论文上下文作为 context 交给初筛、在论文集流程中逐篇调用。"
+    desc: "限定预算的快速通读：摘要、全部图表与图注、方法、结论；不重算、不翻别的论文；能看到底线检测结果与跨论文上下文；输出带锚点和理由的可疑点清单。宁宽勿漏。 2026-12-24 6h 第 2 轮：初筛与深挖共用循环但用独立的 SCREEN 提示词与受限工具集（不能 compute、不能 search_value / request_file），步数预算小；测试确认初筛调用 compute 不会执行。待做：把底线结果与跨论文上下文作为 context 交给初筛、在论文集流程中逐篇调用。 轮11：初筛用完步数预算仍未结束时不再记为“初筛未发现”，而是“初筛到达步数上限（不完整，不等于干净）”，也不计入停止规则的干净序列；深挖到达上限时报告注明“可能不完整”。"
     accept:
       - "每篇论文的初筛结果与理由写入日志"
 

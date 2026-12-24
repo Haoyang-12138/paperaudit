@@ -31,6 +31,29 @@ def _load(path: Path) -> Any:
     return json.loads(path.read_text("utf-8")) if path.exists() else None
 
 
+def _signature(f: dict[str, Any]) -> set[str]:
+    """What an agent issue rests on: verified quotes and recomputed numbers (not result ids,
+    which differ between passes even for the same call)."""
+    sig = {f"q:{a['doc_id']}:{' '.join((a.get('verbatim') or '').split())}"
+           for a in f.get("anchors", []) if a.get("locator", "").startswith("text")
+           and a.get("verbatim")}
+    sig |= {f"n:{f['doc_id']}:{e.get('expr')}:{e.get('stated')}:{e.get('computed')}"
+            for e in (f.get("extra") or {}).get("evidence", []) if e.get("kind") == "number"}
+    return sig
+
+
+def duplicates(screen: list[dict[str, Any]], deep: list[dict[str, Any]]) -> dict[str, str]:
+    """Screen issues the deep pass reported again on the same evidence: screen id → deep id."""
+    out = {}
+    for s in screen:
+        ss = _signature(s)
+        for d in deep:
+            if d["doc_id"] == s["doc_id"] and ss and ss & _signature(d):
+                out[s["finding_id"]] = d["finding_id"]
+                break
+    return out
+
+
 def stated_facts(tb: Toolbox, name: str) -> set[str]:
     """Identity facts a paper states anywhere (captions and citing sentences)."""
     out: set[str] = set()
@@ -75,6 +98,7 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
 
     screen_path, deep_path = inv / "agent_findings_screen.json", inv / "agent_findings_deep.json"
     screened: set[str] = set(_load(inv / "screened.json") or [])
+    incomplete: dict[str, list[str]] = _load(inv / "incomplete.json") or {"screen": [], "deep": []}
     screen_found: list[dict[str, Any]] = _load(screen_path) or []
     deep_found: list[dict[str, Any]] = _load(deep_path) or []
     baseline = {n: (_load(h.run_dir / "findings.json") or []) for n, h in handles.items()}
@@ -93,6 +117,8 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
                            context=contexts[n])
             screen_found += [f.model_dump(mode="json") for f in res.findings]
             screened.add(n)
+            if res.stopped == "budget":
+                incomplete["screen"].append(n)
         screen_path.write_text(json.dumps(screen_found, indent=1), "utf-8")
         (inv / "screened.json").write_text(json.dumps(sorted(screened)), "utf-8")
 
@@ -111,6 +137,8 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
                                context=contexts[d.paper])
                 deep_found += [f.model_dump(mode="json") for f in res.findings]
                 deep_done.add(d.paper)
+                if res.stopped == "budget":
+                    incomplete["deep"].append(d.paper)
         deep_path.write_text(json.dumps(deep_found, indent=1), "utf-8")
         (inv / "deep_done.json").write_text(json.dumps(sorted(deep_done)), "utf-8")
     pending = 0
@@ -124,19 +152,25 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
             if todo:
                 found[:] = [f.model_dump(mode="json") for f in todo]
                 path.write_text(json.dumps(found, indent=1), "utf-8")
+    (inv / "incomplete.json").write_text(json.dumps(incomplete), "utf-8")
+    for d in decisions:   # a screen that ran out of steps did not find "nothing"
+        if d.status == "screen_found_nothing" and d.paper in incomplete["screen"]:
+            d.status = "screen_incomplete"
     (inv / "plan.json").write_text(json.dumps([d.__dict__ for d in decisions], indent=1), "utf-8")
     _todo(inv, decisions, screened, deep_done, contexts)
     status = {d.paper: d.status for d in decisions}
+    dups = duplicates(screen_found, deep_found)
     group = synthesize([GroupPaper(
         n, status[n],
         [Finding.model_validate(f) for f in baseline[n]
-         + [g for g in screen_found + deep_found if by_doc.get(g["doc_id"]) == n]],
+         + [g for g in screen_found + deep_found
+            if by_doc.get(g["doc_id"]) == n and g["finding_id"] not in dups]],
         (meta or {}).get(n, PaperMeta()), handles[n].doc_id, stated_facts(tb, n))
         for n in handles], cross)
     (inv / "outcomes.json").write_text(json.dumps(outcomes(group, status, deep_done),
                                                   indent=1), "utf-8")
     return {"decisions": decisions, "screen_findings": screen_found, "group": group,
-            "reclassified": changed,
+            "reclassified": changed, "duplicates": dups, "incomplete": incomplete,
             "refuter_pending": pending, "refuter_ran": refuter is not None,
             "deep_findings": deep_found, "deep_done": sorted(deep_done)}
 
@@ -184,7 +218,9 @@ def plan_section(result: dict[str, Any]) -> list[str]:
     for kind in ("screen", "deep"):
         fs = result[f"{kind}_findings"]
         L += ["", f"### Agent {kind} findings ({len(fs)}, verified by code)", ""]
-        L += [f"- [{f['severity']}] {f['observed'][:240]}" + _refuted(f) for f in fs] \
+        L += [f"- [{f['severity']}] {f['observed'][:240]}" + _refuted(f)
+              + (f" — also found by the deep pass ({result['duplicates'][f['finding_id']]})"
+                 if f["finding_id"] in result.get("duplicates", {}) else "") for f in fs] \
             or ["- none"]
     if result.get("reclassified"):
         L += ["", "### Cross-paper matches re-classified with agent-verified identities", ""]
@@ -195,6 +231,17 @@ def plan_section(result: dict[str, Any]) -> list[str]:
             L.append(f"- {ex.get('reuse_class_before') or 'undetermined'} → "
                      f"{ex.get('reuse_class') or 'undetermined'}: {f['observed'][:160]} "
                      f"({facts}; quotes in `agent/identities.json`)")
+    inc = result.get("incomplete") or {}
+    if inc.get("deep"):
+        L += ["", "Deep passes that stopped at their step budget (may be incomplete): "
+              + ", ".join(sorted(set(inc["deep"]))) + "."]
+    versions = sorted({(f.get("extra") or {}).get("prompt_version", "?")
+                       for f in result["screen_findings"] + result["deep_findings"]})
+    from .loop import PROMPT_VERSIONS
+
+    L += ["", f"Prompts: deep `{PROMPT_VERSIONS['deep']}`, screen `{PROMPT_VERSIONS['screen']}`"
+          + (f"; findings were produced with {', '.join(f'`{v}`' for v in versions)}"
+             if versions else "") + "."]
     if not result["refuter_ran"]:
         L += ["", "Refuter: not run on agent issues (no refuter configured)."]
     elif result["refuter_pending"]:

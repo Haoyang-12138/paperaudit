@@ -70,6 +70,12 @@ class Task:
         return system, user
 
 
+def _hash(text: str) -> str:
+    import hashlib
+
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
+
+
 class TaskError(ValueError):
     pass
 
@@ -120,6 +126,7 @@ class TaskStore:
         path.write_text(json.dumps({
             "id": task.id, "kind": task.kind, "created_at": datetime.now(UTC).isoformat(),
             "system": system, "prompt": user, "schema": task.schema(), "meta": task.meta,
+            "prompt_version": _hash(system + "\n" + task.instructions),
             "images": task.images,
             "answer_to": str(self.answers / f"{task.id}.json"),
         }, ensure_ascii=False, indent=1), "utf-8")
