@@ -220,6 +220,24 @@ def set_add(case_dir: str, pdfs: tuple[str, ...]) -> None:
     click.echo(f"{n} PDF(s) in {dest}")
 
 
+def _agent_steps(agent_mode: str, inv: Any) -> tuple[Any, Any, Any, str | None]:
+    """Screen step, deep step, refuter and model family for --agent api | hosted."""
+    screen = deep = None
+    family: str | None = "agent"   # hosted: the same agent may answer as refuter
+    if agent_mode == "api":
+        from .agent.loop import provider_step
+        from .llm import ProviderError, get_provider
+
+        try:
+            prov = get_provider("proposer")
+            screen, deep, family = provider_step(get_provider("annotator")), \
+                provider_step(prov), prov.name
+        except ProviderError as e:
+            raise click.ClickException(f"--agent api: {e}") from e
+    refuter = _refuter("api" if agent_mode == "api" else "agent-hosted", inv)
+    return screen, deep, refuter, family
+
+
 @paper_set.command("run")
 @click.argument("case_dir", type=click.Path(exists=True, file_okay=False))
 @click.option("--baseline-matched-only", is_flag=True,
@@ -239,20 +257,7 @@ def set_run(case_dir: str, baseline_matched_only: bool, budget: int, agent_mode:
     d = Path(case_dir)
     pdfs = sorted((d / "corpus").glob("*.pdf"))
     main_pdfs = case_pdfs(d)[:1]
-    screen = deep = None
-    family: str | None = "agent"   # hosted: the same agent may answer as refuter
-    if agent_mode == "api":
-        from .agent.loop import provider_step
-        from .llm import ProviderError, get_provider
-
-        try:
-            prov = get_provider("proposer")
-            screen, deep, family = provider_step(get_provider("annotator")), \
-                provider_step(prov), prov.name
-        except ProviderError as e:
-            raise click.ClickException(f"--agent api: {e}") from e
-    refuter = _refuter("api" if agent_mode == "api" else "agent-hosted",
-                       d / "work" / "set" / "agent")
+    screen, deep, refuter, family = _agent_steps(agent_mode, d / "work" / "set" / "agent")
     summary = run_set(main_pdfs + [p for p in pdfs if p.name not in {m.name for m in main_pdfs}],
                       d / "work" / "set", seed=main_pdfs[0] if main_pdfs else None,
                       deep_all=not baseline_matched_only, budget=budget, screen_step=screen,
@@ -796,9 +801,17 @@ def export(run_dirs: tuple[str, ...], dest: str) -> None:
 @click.option("--json", "as_json", is_flag=True, help="print a JSON summary")
 @click.option("--llm", type=click.Choice(["off", "api", "agent-hosted"]), default="off",
               show_default=True, help="LLM layer: claims and table labels")
+@click.option("--agent", "agent_mode", type=click.Choice(["hosted", "api", "off"]),
+              default="hosted", show_default=True,
+              help="agent investigation of the paper (same two tiers as `set run`): hosted "
+                   "writes agent/AGENT_TODO.md for Claude Code/Codex; api runs the passes with "
+                   "the configured providers; off runs only the deterministic baseline")
+@click.option("--library", type=click.Path(exists=True, file_okay=False), default=None,
+              help="folder of further PDFs (SI, the group's papers) the agent may open")
 def run(pdf: str, out_dir: str | None, doc_id: str | None, dpi: int, no_evidence: bool,
-        as_json: bool, llm: str) -> None:
-    """Audit one PDF: tables, curves, T0 detectors, REPORT.md (no case directory needed)."""
+        as_json: bool, llm: str, agent_mode: str, library: str | None) -> None:
+    """Audit one PDF: the deterministic baseline (tables, curves, detectors, REPORT.md) and,
+    unless --agent off, the agent investigation (screen → escalation → deep → refuter)."""
     from pathlib import Path
 
     from .llm.tasks import Resolver, TaskStore
@@ -818,8 +831,24 @@ def run(pdf: str, out_dir: str | None, doc_id: str | None, dpi: int, no_evidence
     if res.understanding.pending:
         click.echo(f"{res.understanding.pending} LLM task(s) written to {out}/annotations/tasks;"
                    f" answer with `paperaudit tasks submit {out} ID FILE` and rerun")
+    agent: dict[str, Any] | None = None
+    if agent_mode != "off":
+        from .fingerprint.corpus import run_set
+
+        screen, deep, ref, family = _agent_steps(agent_mode, out / "agent" / "agent")
+        sres = run_set([Path(pdf)], out / "agent", seed=Path(pdf), screen_step=screen,
+                       deep_step=deep, refuter=ref, agent_family=family)
+        if library:
+            from .agent.tools import Toolbox
+
+            tb = Toolbox.open(out / "agent" / "agent")
+            tb.library = {p.name: p.resolve() for p in sorted(Path(library).glob("*.pdf"))}
+            tb.save(out / "agent" / "agent" / "papers.json")
+        agent = {"mode": agent_mode, "plan": sres["plan"], "report": sres["report"],
+                 "todo": str(out / "agent" / "agent" / "AGENT_TODO.md")}
     summary = {
         "doc_id": res.doc_id,
+        "agent": agent,
         "tables": len(res.tables),
         "values": len(res.values),
         "open_findings": len(res.open_findings),
@@ -837,6 +866,10 @@ def run(pdf: str, out_dir: str | None, doc_id: str | None, dpi: int, no_evidence
         click.echo(f"  {r.detector_id:<28} {r.result.value:<22} tested={r.n_tested:<4} "
                    f"candidates={r.n_candidates}")
     click.echo(f"report: {res.report}")
+    if agent:
+        click.echo(f"agent ({agent_mode}): plan in {agent['report']}"
+                   + (f"; work for the agent in {agent['todo']}" if agent_mode == "hosted"
+                      else ""))
 
 
 if __name__ == "__main__":

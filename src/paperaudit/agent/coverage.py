@@ -10,13 +10,28 @@ import json
 from pathlib import Path
 from typing import Any
 
-MIN_PAGE_FRACTION = 0.5   # a screen must read at least half the pages to count as complete
+# the required screening scope is every page: a page counts as read only when the delivered
+# text ranges cover it contiguously from offset 0 to its end (or, for a model that sees images,
+# the rendered page was delivered to it). Rendering a file the model may never open does not
+# count.
+MIN_PAGE_FRACTION = 1.0
+
+
+def _covered(ranges: list[tuple[int, int]], total: int) -> bool:
+    if total == 0:
+        return bool(ranges)
+    reach = 0
+    for a, b in sorted(ranges):
+        if a > reach:
+            return False
+        reach = max(reach, b)
+    return reach >= total
 
 
 def coverage(inv: Path, tb: Any, passes: tuple[str, ...] = ("screen", "deep", "")
              ) -> dict[str, dict[str, Any]]:
-    seen: dict[str, dict[str, set[Any]]] = {n: {"pages": set(), "tables": set(), "partial": set()}
-                                           for n in tb.papers}
+    seen: dict[str, dict[str, Any]] = {n: {"pages": set(), "tables": set(), "ranges": {},
+                                          "totals": {}} for n in tb.papers}
     path = inv / "agent_results.jsonl"
     if path.exists():
         for line in path.read_text("utf-8").splitlines():
@@ -27,21 +42,25 @@ def coverage(inv: Path, tb: Any, passes: tuple[str, ...] = ("screen", "deep", ""
             paper = a.get("paper")
             if paper not in seen or r.get("pass", "") not in passes or "error" in res:
                 continue
-            if r["tool"] == "read_page" and res.get("next_offset") is None:
-                seen[paper]["pages"].add(int(a.get("page", 0)))      # read to the end
-            elif r["tool"] == "read_page":
-                seen[paper]["partial"].add(int(a.get("page", 0)))
-            elif r["tool"] == "render_page" and res.get("vision") is not False:
-                seen[paper]["pages"].add(int(a.get("page", 0)))
+            if r["tool"] == "read_page" and "offset" in res and "end" in res:
+                pg = int(res.get("page", a.get("page", 0)))
+                seen[paper]["ranges"].setdefault(pg, []).append((int(res["offset"]),
+                                                                 int(res["end"])))
+                seen[paper]["totals"][pg] = int(res.get("total_chars", 0))
+            elif r["tool"] == "render_page" and res.get("vision") is True:
+                seen[paper]["pages"].add(int(a.get("page", 0)))   # delivered to the model
             elif r["tool"] == "get_table":
                 seen[paper]["tables"].add(a.get("table"))
     out = {}
     for n, s in seen.items():
         info = tb.t_paper_info(n)
         n_pages, tables = info["pages"], info["tables"]
-        pages = sorted(p for p in s["pages"] if 1 <= p <= n_pages)
+        text_read = {pg for pg, rs in s["ranges"].items()
+                     if _covered(rs, s["totals"].get(pg, 0))}
+        pages = sorted(p for p in s["pages"] | text_read if 1 <= p <= n_pages)
+        partly = sorted(pg for pg in s["ranges"] if pg not in pages and 1 <= pg <= n_pages)
         out[n] = {"pages_read": pages, "n_pages": n_pages,
-                  "pages_partly_read": sorted(set(s["partial"]) - set(pages)),
+                  "pages_partly_read": partly,
                   "tables_opened": sorted(t for t in s["tables"] if t in tables),
                   "n_tables": len(tables),
                   "complete": n_pages > 0 and len(pages) >= MIN_PAGE_FRACTION * n_pages}
