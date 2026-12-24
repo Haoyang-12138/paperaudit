@@ -10,8 +10,8 @@ import pytest
 pytest.importorskip("pdfplumber")
 pytest.importorskip("matplotlib")
 
-from paperaudit.agent.tools import PaperHandle, Toolbox
-from paperaudit.eval.set_inject import FILLER_REFS, FILL, _walk
+from paperaudit.agent.tools import Toolbox
+from paperaudit.eval.set_inject import FILL, FILLER_REFS, _walk
 from paperaudit.fingerprint.corpus import run_set
 
 
