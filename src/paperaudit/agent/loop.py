@@ -93,6 +93,17 @@ def run_loop(tb: Toolbox, paper: str, step: Step, kind: str = "deep", max_steps:
     tools = [s for s in SPEC if s["name"] in allowed]
     transcript: list[str] = []
     out = Outcome()
+    tb.pass_tag = kind
+    try:
+        return _drive(tb, paper, step, kind, max_steps, context, system, allowed, tools,
+                      transcript, out)
+    finally:
+        tb.pass_tag = ""
+
+
+def _drive(tb: Toolbox, paper: str, step: Step, kind: str, max_steps: int, context: str,
+           system: str, allowed: set[str], tools: list[dict[str, Any]], transcript: list[str],
+           out: Outcome) -> Outcome:
     for i in range(max_steps):
         out.steps = i + 1
         user = (f"Paper under investigation: {paper}\n{context}\n\nTools (JSON schema):\n"

@@ -765,7 +765,7 @@ def run_set(pdfs: list[Path], out: Path, seed: Path | None = None,
         papers[i] = index_pdf(pdfs[i], out / "papers", deep=True)
     skipped = [p.name for i, p in enumerate(papers) if i not in deep]
     from ..agent.group import load_meta
-    from ..agent.orchestrate import investigate_set, plan_section
+    from ..agent.orchestrate import investigate_set, plan_section, summary_section
 
     inv = investigate_set(papers, [f.model_dump(mode="json") for f in findings], out,
                           seed=next((papers[i].name for i, q in enumerate(pdfs) if q == seed),
@@ -779,7 +779,9 @@ def run_set(pdfs: list[Path], out: Path, seed: Path | None = None,
     cov = coverage(papers)
     L = ["# Paper set: cross-document comparison", "",
          (f"{len(papers)} papers. Matches are candidates; reuse disclosed by citation and "
-          "consistent labels is legitimate."), "", "## What was compared", "",
+          "consistent labels is legitimate."), "",
+         *summary_section(inv, [f.model_dump(mode="json") for f in findings]),
+         "## What was compared", "",
          (f"{len(papers) * (len(papers) - 1) // 2} paper pairs. A paper with nothing in a "
           "column could not be compared on that kind of evidence (no match there means "
           "*not tested*)."),
