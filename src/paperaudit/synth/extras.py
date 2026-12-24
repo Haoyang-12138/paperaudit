@@ -136,13 +136,28 @@ def hidden_instructions(doc_id: str, text: str) -> list[Finding]:
     return out
 
 
-def stop_reasons(edges_path: Path, clean_streak: int = 5) -> list[str]:
-    """INV-05 stop rules from expansion_edge.jsonl outcomes."""
+def stop_reasons(edges_path: Path, clean_streak: int = 5,
+                 outcomes_path: Path | None = None) -> list[str]:
+    """INV-05 stop rules from expansion_edge.jsonl outcomes.
+
+    A paper counts towards the clean streak only if the last set run found nothing in it *and*
+    it was at least screened by an agent (``work/set/agent/outcomes.json``); papers that only
+    got the baseline are not clean."""
     if not edges_path.exists():
         return []
     edges = [json.loads(x) for x in edges_path.read_text("utf-8").splitlines() if x.strip()]
     outcomes = [str(e.get("outcome", "")) for e in edges]
     reasons = []
+    found: dict[str, str] = {}
+    if outcomes_path is not None and outcomes_path.exists():
+        found = {str(v.get("doi") or "").lower(): v["outcome"]
+                 for v in json.loads(outcomes_path.read_text("utf-8")).values() if v.get("doi")}
+    checked = [found[str(e.get("to_doc", "")).lower()] for e in edges
+               if str(e.get("to_doc", "")).lower() in found]
+    tail = checked[-clean_streak:]
+    if len(tail) == clean_streak and all(o.startswith("nothing_found") for o in tail):
+        reasons.append(f"last {clean_streak} expanded papers were screened or investigated "
+                       "and nothing was found")
     tail = outcomes[-clean_streak:]
     if len(tail) == clean_streak and all(o.startswith("clean") for o in tail):
         reasons.append(f"last {clean_streak} expanded papers were clean")

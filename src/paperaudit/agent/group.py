@@ -36,6 +36,7 @@ class GroupPaper:
     findings: list[Finding] = field(default_factory=list)
     meta: PaperMeta = field(default_factory=PaperMeta)
     doc_id: str = ""
+    facts: set[str] = field(default_factory=set)   # stated identities, e.g. "material: X"
 
 
 SUSPECT = ("P-strong", "P-candidate", "reporting_issue", "undetermined")
@@ -136,8 +137,40 @@ def synthesize(papers: list[GroupPaper], cross: list[dict[str, Any]] | None = No
                  and not any(f.status in OPEN for f in gp.findings)]
     incomplete = {gp.name: sum(f.status == Status.insufficient_evidence for f in gp.findings)
                   for gp in papers}
+    problem = {gp.name for gp in papers
+               if gp.name in in_pairs or any(f.status in OPEN for f in gp.findings)}
+    people: dict[str, list[str]] = defaultdict(list)
+    for gp in papers:
+        people[gp.meta.author or "unknown"].append(gp.name)
+    by_fact: dict[str, list[str]] = defaultdict(list)
+    for gp in papers:
+        for fact in gp.facts:
+            by_fact[fact].append(gp.name)
+    concentration = sorted(
+        ((fact, sorted(n for n in ns if n in problem), sorted(n for n in ns if n not in problem))
+         for fact, ns in by_fact.items() if sum(n in problem for n in ns) >= 2),
+        key=lambda t: (-len(t[1]), len(t[2]), t[0]))
     return {"patterns": patterns, "negatives": negatives, "papers": papers,
-            "cross": cs, "incomplete": incomplete}
+            "cross": cs, "incomplete": incomplete, "problem": problem,
+            "people": dict(people), "concentration": concentration}
+
+
+def outcomes(syn: dict[str, Any], status: dict[str, str], deep_done: set[str]
+             ) -> dict[str, dict[str, Any]]:
+    """Per paper: whether anything was found and how deeply it was checked (INV-05 reads this:
+    only papers that were at least screened can count towards a clean streak)."""
+    out = {}
+    for gp in syn["papers"]:
+        if gp.name in syn["problem"]:
+            o = "issues"
+        elif gp.name in deep_done:
+            o = "nothing_found_deep"
+        elif status.get(gp.name) == "screen_found_nothing":
+            o = "nothing_found_screen"
+        else:
+            o = "baseline_only"
+        out[gp.name] = {"doi": gp.meta.doi, "outcome": o}
+    return out
 
 
 def group_section(syn: dict[str, Any], labels: dict[str, str]) -> list[str]:
@@ -168,6 +201,19 @@ def group_section(syn: dict[str, Any], labels: dict[str, str]) -> list[str]:
         if cs["across_people"]:
             L.append("- pairs found through different people: "
                      + "; ".join(f"{a} & {b}" for a, b in cs["across_people"]))
+    people = {k: v for k, v in (syn.get("people") or {}).items() if k != "unknown"}
+    if people:
+        L += ["", "### By person (the group member each paper was found through)", "",
+              "| person | papers | with problems |", "|---|---:|---:|"]
+        L += [f"| {k} | {len(v)} | {sum(n in syn['problem'] for n in v)} |"
+              for k, v in sorted(people.items())]
+    if syn.get("concentration"):
+        L += ["", "### Stated identities shared by papers with problems", "",
+              ("Materials and conditions the papers themselves state. A fact shared by several "
+               "papers with problems and few without may point to one sample, set-up or data "
+               "set; it is a lead, not a finding."), ""]
+        L += [f"- {fact}: with problems {', '.join(w)}; without {', '.join(wo) or 'none'}"
+              for fact, w, wo in syn["concentration"][:15]]
     years = sorted({gp.meta.year for gp in syn["papers"] if gp.meta.year})
     if years:
         L += ["", "### Timeline", ""]
