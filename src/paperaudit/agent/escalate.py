@@ -91,7 +91,8 @@ LABEL = {"deep": "investigated in depth",
          "not_investigated_budget": "not investigated (budget)",
          "screen_found_nothing": "screen found nothing (not the same as clean)",
          "not_screened": "not screened",
-         "screen_incomplete": "screen stopped at its step budget (incomplete, not clean)",
+         "screen_incomplete": "screen stopped early (step budget or model errors; "
+                              "incomplete, not clean)",
          "screen_partial": "screen read less than half the pages (partial, not clean)",
          "screen_nothing_baseline_open": "screen added nothing; baseline issues remain open "
                                          "(not on a main result)"}

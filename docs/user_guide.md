@@ -205,6 +205,13 @@ paperaudit agent report work/set/agent issues.json --pass screen --paper p1
 paperaudit set run cases/c1                            # updates the plan
 ```
 
+**Dry run without a model.** `PAPERAUDIT_PROVIDER=scripted` with `PAPERAUDIT_ANNOTATOR_SCRIPT`,
+`PAPERAUDIT_PROPOSER_SCRIPT` and `PAPERAUDIT_REFUTER_SCRIPT` (JSON lists of answers; an item
+`{"when": "investigation: p1", "answer": {...}}` answers only prompts containing that text)
+runs `--agent api` end to end with no key and no network — useful to check a set-up before
+paying for a model. Model errors (timeouts, overload, malformed answers) do not stop a set run:
+after three errors a pass is abandoned, reported as incomplete, and the errors are listed.
+
 Every tool call gets a result id and is logged (`agent_log.jsonl`, full results in
 `agent_results.jsonl`), so an investigation can be replayed. Reruns are incremental: papers
 already screened or investigated are not done again. Paper text is untrusted: when a tool
