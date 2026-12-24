@@ -53,6 +53,8 @@ def test_agent_identity_decides_undetermined_match(pdfs: list[Path], tmp_path: P
     s = run_set(pdfs, out, seed=pdfs[0])
     cross = json.loads((out / "findings.json").read_text())
     assert cross and all(f["extra"]["reuse_class"] is None for f in cross)   # undetermined
+    todo = (out / "agent" / "AGENT_TODO.md").read_text()
+    assert "## Undetermined cross-paper matches" in todo and "a Fig. 1 ↔ b Fig. 1" in todo
     tb = Toolbox.open(out / "agent")
     bad = [tb.call("record_identity", paper="a", item="Fig. 1", kind="sample", value="S-99",
                    quote="The trace in Fig. 1 was recorded on specimen S-17."),

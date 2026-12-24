@@ -41,10 +41,20 @@ group) for internal inconsistencies, implausible data and undisclosed reuse. Rea
 paper and its figures and tables, form your own suspicions, decide what to check next and
 follow leads, including into the SI and the group's other papers. Pay special attention to
 problems that move key results in the authors' favour.
+
+Useful checks, not a script: summary rows and stated improvements against the rows they
+summarise (compute); numbers in the text against the tables and figures they cite; the same
+values or curves elsewhere in the group (search_value, search_curve) and what each paper says
+they are (get_identity). When a cross-paper match is undetermined because a paper states the
+item's identity only in words the rules cannot read (a sample code, a data set, a set-up),
+record it with record_identity, quoting the sentence that names the figure or table. Ask for
+missing material (SI, raw data) with request_file rather than guessing.
 """ + RULES
 
-SCREEN = """You are screening one paper quickly. Look at the abstract, every figure and table
-with its caption, the methods and the conclusion. Do not recompute anything and do not open
+SCREEN = """You are screening one paper quickly. Read every page (read_page; render_page for
+figures that matter), look at every table (get_table) and caption, the methods and the
+conclusion. What you read is measured: a screen that reads less than half the pages is
+reported as partial, not as having found nothing. Do not recompute anything and do not open
 other papers. List anything that deserves a closer look, each with a quote or tool result as
 anchor. When in doubt, list it: missing a problem costs far more than a second look.
 """ + RULES

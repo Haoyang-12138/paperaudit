@@ -163,7 +163,7 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
         elif d.status == "screen_found_nothing" and not cov[d.paper]["complete"]:
             d.status = "screen_partial"
     (inv / "plan.json").write_text(json.dumps([d.__dict__ for d in decisions], indent=1), "utf-8")
-    _todo(inv, decisions, screened, deep_done, contexts)
+    _todo(inv, decisions, screened, deep_done, contexts, cross, by_doc)
     status = {d.paper: d.status for d in decisions}
     dups = duplicates(screen_found, deep_found)
     group = synthesize([GroupPaper(
@@ -183,7 +183,8 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
 
 
 def _todo(inv: Path, decisions: list[Decision], screened: set[str], deep_done: set[str],
-          contexts: dict[str, str]) -> None:
+          contexts: dict[str, str], cross: list[dict[str, Any]] | None = None,
+          by_doc: dict[str, str] | None = None) -> None:
     L = ["# Agent work for this paper set (agent-hosted mode)", "",
          "Rules and tool schemas: `paperaudit agent tools` (screen: `--screen`).",
          (f"Call tools with `paperaudit agent call {inv} TOOL --args '{{...}}'` and submit "
@@ -198,6 +199,23 @@ def _todo(inv: Path, decisions: list[Decision], screened: set[str], deep_done: s
     for n in todo_deep:
         L += [f"### {n}", "", "```", contexts[n], "```", ""]
     if not todo_deep:
+        L.append("- none")
+    from .identity import item_key
+
+    open_m = [f for f in cross or [] if (f.get("extra") or {}).get("reuse_class") is None
+              and len(f.get("anchors", [])) >= 2]
+    L += ["", "## Undetermined cross-paper matches", ""]
+    if open_m:
+        L += [("The rules could not tell whether these are the same experiment. If a paper "
+               "states the item's identity (sample, set-up, data set, distance …) anywhere, "
+               "record it for both sides with `record_identity` (quote must name the item); "
+               "the next `set run` re-classifies the match."), ""]
+        for f in open_m:
+            sides = [f"{(by_doc or {}).get(a.get('doc_id', ''), '?')} "
+                     f"{item_key(a.get('locator', '')) or a.get('locator', '')}"
+                     for a in f["anchors"][:2]]
+            L.append(f"- {' ↔ '.join(sides)}: {f['observed'][:140]}")
+    else:
         L.append("- none")
     questions = sorted(p.stem for p in (inv / "annotations" / "tasks").glob("refute-*.json")
                     if not (inv / "annotations" / "answers" / p.name).exists())
