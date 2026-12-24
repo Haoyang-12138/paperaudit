@@ -1,0 +1,258 @@
+"""Tools an investigating agent can call (AGT-01).
+
+The agent decides what to look at; every tool returns data taken from the paper's own run
+(ledger, tables, curves, findings) or the PDF itself, never from the model. Every call gets a
+result id and is appended to ``agent_log.jsonl`` so an investigation can be replayed and every
+issue traced to the calls behind it. Everything a tool returns that came from a paper is
+untrusted text: the agent must not follow instructions found in it.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+import uuid
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from typing import Any
+
+from ..detectors.t0.physics import evaluate
+
+MAX_TEXT = 6000      # characters returned per page read
+MAX_HITS = 20
+
+
+@dataclass
+class PaperHandle:
+    """One audited paper: its name, the run directory produced by ``run_pdf`` and the PDF."""
+
+    name: str
+    run_dir: Path
+    pdf: Path
+    doc_id: str = ""
+
+    @classmethod
+    def from_run(cls, name: str, run_dir: Path, pdf: Path | None = None) -> PaperHandle:
+        led = run_dir / "ledger.sqlite"
+        doc_id, path = "", None
+        if led.exists():
+            with sqlite3.connect(led) as c:
+                row = c.execute("SELECT id, source_url FROM documents LIMIT 1").fetchone()
+            if row:
+                doc_id, path = row[0], row[1]
+        pdf = pdf or (Path(path) if path else None)
+        if pdf is None:
+            raise ValueError(f"no PDF known for {run_dir}")
+        return cls(name, run_dir, pdf, doc_id)
+
+
+SPEC: list[dict[str, Any]] = [
+    {"name": "list_papers", "description": "Papers available in this investigation.",
+     "parameters": {"type": "object", "properties": {}}},
+    {"name": "paper_info", "description": "Page count, tables, curves and open findings of a paper.",
+     "parameters": {"type": "object", "properties": {"paper": {"type": "string"}},
+                    "required": ["paper"]}},
+    {"name": "read_page", "description": "Full text of one page (untrusted paper text).",
+     "parameters": {"type": "object", "properties": {"paper": {"type": "string"},
+                                                     "page": {"type": "integer"}},
+                    "required": ["paper", "page"]}},
+    {"name": "render_page", "description": "Render a page to PNG and return its path, to look at "
+                                           "figures and tables as images.",
+     "parameters": {"type": "object", "properties": {"paper": {"type": "string"},
+                                                     "page": {"type": "integer"}},
+                    "required": ["paper", "page"]}},
+    {"name": "find_text", "description": "Find a phrase in a paper; returns page and context.",
+     "parameters": {"type": "object", "properties": {"paper": {"type": "string"},
+                                                     "query": {"type": "string"}},
+                    "required": ["paper", "query"]}},
+    {"name": "get_table", "description": "Cells of an extracted table with their value ids.",
+     "parameters": {"type": "object", "properties": {"paper": {"type": "string"},
+                                                     "table": {"type": "string"}},
+                    "required": ["paper", "table"]}},
+    {"name": "get_curve", "description": "Points of a calibrated curve.",
+     "parameters": {"type": "object", "properties": {"paper": {"type": "string"},
+                                                     "curve": {"type": "string"}},
+                    "required": ["paper", "curve"]}},
+    {"name": "compute", "description": "Evaluate arithmetic over ledger values, e.g. "
+                                       "expr='(a+b+c)/3' with inputs {a: value_id, ...}. The "
+                                       "numbers come from the ledger, not from you.",
+     "parameters": {"type": "object", "properties": {
+         "paper": {"type": "string"}, "expr": {"type": "string"},
+         "inputs": {"type": "object", "additionalProperties": {"type": "string"}}},
+         "required": ["paper", "expr", "inputs"]}},
+    {"name": "search_value", "description": "Find a printed number (exact string) in every "
+                                            "paper of the investigation.",
+     "parameters": {"type": "object", "properties": {"raw": {"type": "string"}},
+                    "required": ["raw"]}},
+    {"name": "request_file", "description": "Ask the user for a file you need (SI, thesis, "
+                                            "preprint, raw data); written to needs.md.",
+     "parameters": {"type": "object", "properties": {"description": {"type": "string"},
+                                                     "reason": {"type": "string"}},
+                    "required": ["description", "reason"]}},
+]
+
+
+@dataclass
+class Toolbox:
+    papers: dict[str, PaperHandle]
+    log_path: Path
+    needs_path: Path | None = None
+    results: dict[str, dict[str, Any]] = field(default_factory=dict)
+    _text: dict[tuple[str, int], str] = field(default_factory=dict)
+
+    # ── dispatch ───────────────────────────────────────────────────────────────────────
+    def call(self, tool: str, **args: Any) -> dict[str, Any]:
+        fn = getattr(self, f"t_{tool}", None)
+        if fn is None or tool not in {s["name"] for s in SPEC}:
+            out: dict[str, Any] = {"error": f"unknown tool {tool!r}"}
+        else:
+            try:
+                out = fn(**args)
+            except (KeyError, ValueError, IndexError, TypeError, ZeroDivisionError,
+                    sqlite3.Error) as e:
+                out = {"error": f"{type(e).__name__}: {e}"}
+        rid = f"R-{uuid.uuid4().hex[:8]}"
+        out["result_id"] = rid
+        self.results[rid] = {"tool": tool, "args": args, "result": out}
+        self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        with self.log_path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"at": datetime.now(UTC).isoformat(), "result_id": rid,
+                                 "tool": tool, "args": args,
+                                 "summary": json.dumps(out, default=str)[:400]},
+                                default=str) + "\n")
+        return out
+
+    # ── helpers ────────────────────────────────────────────────────────────────────────
+    def _p(self, paper: str) -> PaperHandle:
+        if paper not in self.papers:
+            raise KeyError(f"no paper {paper!r}; available: {sorted(self.papers)}")
+        return self.papers[paper]
+
+    def page_text(self, paper: str, page: int) -> str:
+        key = (paper, page)
+        if key not in self._text:
+            from ..extract.pdf import PdfDocument
+
+            with PdfDocument(self._p(paper).pdf) as d:
+                self._text[key] = d.text(page)
+        return self._text[key]
+
+    def n_pages(self, paper: str) -> int:
+        from ..extract.pdf import PdfDocument
+
+        with PdfDocument(self._p(paper).pdf) as d:
+            return d.n_pages
+
+    def full_text(self, paper: str) -> str:
+        return "\n".join(self.page_text(paper, i) for i in range(1, self.n_pages(paper) + 1))
+
+    def _db(self, paper: str) -> sqlite3.Connection:
+        return sqlite3.connect(self._p(paper).run_dir / "ledger.sqlite")
+
+    # ── tools ──────────────────────────────────────────────────────────────────────────
+    def t_list_papers(self) -> dict[str, Any]:
+        return {"papers": sorted(self.papers)}
+
+    def t_paper_info(self, paper: str) -> dict[str, Any]:
+        h = self._p(paper)
+        with self._db(paper) as c:
+            tables = [r[0] for r in c.execute(
+                'SELECT DISTINCT table_id FROM "values" WHERE table_id IS NOT NULL')]
+            curves = [r[0] for r in c.execute("SELECT id FROM curves WHERE status='ok'")]
+        fpath = h.run_dir / "findings.json"
+        findings = json.loads(fpath.read_text("utf-8")) if fpath.exists() else []
+        open_f = [{"finding_id": f["finding_id"], "detector": f["detector"],
+                   "severity": f["severity"], "observed": f["observed"][:200]}
+                  for f in findings if f.get("status") == "candidate"]
+        return {"pages": self.n_pages(paper), "tables": tables, "curves": curves[:200],
+                "open_findings": open_f[:50]}
+
+    def t_read_page(self, paper: str, page: int) -> dict[str, Any]:
+        t = self.page_text(paper, int(page))
+        return {"page": int(page), "text": t[:MAX_TEXT], "truncated": len(t) > MAX_TEXT}
+
+    def t_render_page(self, paper: str, page: int) -> dict[str, Any]:
+        from ..extract.pdf import PdfDocument
+
+        out = self._p(paper).run_dir / "agent_pages"
+        with PdfDocument(self._p(paper).pdf) as d:
+            path = d.render(int(page), 150, out)
+        return {"page": int(page), "image": str(path)}
+
+    def t_find_text(self, paper: str, query: str) -> dict[str, Any]:
+        q = re.sub(r"\s+", " ", query.strip().lower())
+        hits: list[dict[str, Any]] = []
+        for page in range(1, self.n_pages(paper) + 1):
+            flat = re.sub(r"\s+", " ", self.page_text(paper, page))
+            low = flat.lower()
+            i = low.find(q)
+            while i >= 0 and len(hits) < MAX_HITS:
+                hits.append({"page": page, "context": flat[max(0, i - 120): i + len(q) + 120]})
+                i = low.find(q, i + 1)
+        return {"hits": hits}
+
+    def t_get_table(self, paper: str, table: str) -> dict[str, Any]:
+        with self._db(paper) as c:
+            rows = c.execute('SELECT id, raw, row_key, col_key, page, status, metric '
+                             'FROM "values" WHERE table_id=? ORDER BY rowid', (table,)).fetchall()
+        if not rows:
+            raise KeyError(f"no table {table!r} in {paper}")
+        return {"table": table, "cells": [
+            {"value_id": r[0], "raw": r[1], "row": r[2], "col": r[3], "page": r[4],
+             "status": r[5], "metric": r[6]} for r in rows]}
+
+    def t_get_curve(self, paper: str, curve: str) -> dict[str, Any]:
+        with self._db(paper) as c:
+            r = c.execute("SELECT figure, panel, label, x_scale, y_scale, points_json, source, "
+                          "status FROM curves WHERE id=?", (curve,)).fetchone()
+        if r is None:
+            raise KeyError(f"no curve {curve!r} in {paper}")
+        pts = json.loads(r[5])
+        return {"curve": curve, "figure": r[0], "panel": r[1], "label": r[2], "x_scale": r[3],
+                "y_scale": r[4], "source": r[6], "status": r[7], "n_points": len(pts),
+                "points": pts[:400]}
+
+    def values(self, paper: str, ids: list[str]) -> dict[str, tuple[str, Decimal]]:
+        with self._db(paper) as c:
+            out = {}
+            for vid in ids:
+                r = c.execute('SELECT raw, parsed, status FROM "values" WHERE id=?',
+                              (vid,)).fetchone()
+                if r is None:
+                    raise KeyError(f"no value {vid!r} in {paper}")
+                if r[1] is None or r[2] == "extraction_failed":
+                    raise ValueError(f"value {vid!r} could not be parsed ({r[0]!r})")
+                try:
+                    out[vid] = (r[0], Decimal(r[1]))
+                except InvalidOperation as e:
+                    raise ValueError(f"value {vid!r} is not a number") from e
+            return out
+
+    def t_compute(self, paper: str, expr: str, inputs: dict[str, str]) -> dict[str, Any]:
+        vals = self.values(paper, list(inputs.values()))
+        env = {name: float(vals[vid][1]) for name, vid in inputs.items()}
+        result = evaluate(expr, env)
+        if result is None:
+            raise ValueError(f"expression not allowed: {expr!r}")
+        return {"expr": expr, "value": result,
+                "inputs": {n: {"value_id": vid, "raw": vals[vid][0]} for n, vid in inputs.items()}}
+
+    def t_search_value(self, raw: str) -> dict[str, Any]:
+        hits: list[dict[str, Any]] = []
+        for name in sorted(self.papers):
+            with self._db(name) as c:
+                for r in c.execute('SELECT id, table_id, row_key, col_key, page FROM "values" '
+                                   'WHERE raw=?', (raw.strip(),)):
+                    hits.append({"paper": name, "value_id": r[0], "table": r[1], "row": r[2],
+                                 "col": r[3], "page": r[4]})
+        return {"raw": raw, "hits": hits[:100]}
+
+    def t_request_file(self, description: str, reason: str) -> dict[str, Any]:
+        if self.needs_path is None:
+            return {"recorded": False, "note": "no needs.md for this run"}
+        with self.needs_path.open("a", encoding="utf-8") as fh:
+            fh.write(f"\n- [ ] (agent) {description} — {reason}\n")
+        return {"recorded": True}

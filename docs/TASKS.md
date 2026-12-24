@@ -3,7 +3,7 @@
 > 本文件由 `scripts/gen_tasks_md.py` 从 `docs/tasks.yaml` 生成，请勿手改。
 > 修改任务请编辑 `docs/tasks.yaml`，然后重新生成。
 
-共 113 项：✅ 已完成 27 · 🟡 部分完成 77 · ⬜ 未开始 9
+共 113 项：✅ 已完成 27 · 🟡 部分完成 79 · ⬜ 未开始 7
 
 规模：S ≤ 1 天 · M 2–4 天 · L ≥ 1 周
 
@@ -1176,8 +1176,8 @@ FastAPI + 轻量前端：案例概览、needs、作者确认、候选勾选、fi
 
 | | ID | 任务 | 规模 | 依赖 | 标签 |
 |---|---|---|---|---|---|
-| ⬜ | [AGT-01](#agt-01) | Agent 调查工具集 | L | LED-02, LLM-03 | agent, llm |
-| ⬜ | [AGT-02](#agt-02) | 证据核验层 | M | AGT-01, LLM-04, REV-03 | agent, review, ethics |
+| 🟡 | [AGT-01](#agt-01) | Agent 调查工具集 | L | LED-02, LLM-03 | agent, llm |
+| 🟡 | [AGT-02](#agt-02) | 证据核验层 | M | AGT-01, LLM-04, REV-03 | agent, review, ethics |
 | ⬜ | [AGT-03](#agt-03) | 深挖调查循环 | L | AGT-01, AGT-02 | agent, llm, orchestrator |
 | ⬜ | [AGT-04](#agt-04) | Agent 初筛 | M | AGT-01, AGT-02 | agent, llm |
 | ⬜ | [AGT-05](#agt-05) | 升级规则与预算排序 | S | AGT-04 | agent, orchestrator |
@@ -1189,9 +1189,9 @@ FastAPI + 轻量前端：案例概览、needs、作者确认、候选勾选、fi
 
 ### AGT-01
 
-**Agent 调查工具集** （⬜ todo · 规模 L）
+**Agent 调查工具集** （🟡 partial · 规模 L）
 
-给 agent 的工具：读任意页原文与页面图像、查账本数值/曲线/身份、调用确定性检测器与重算、在论文集指纹库中搜索数字与曲线、打开组里其他论文、把缺的文件写进 needs.md。每个工具的输出带可回溯的 id 与锚点；工具输出和论文文本都是不可信输入。
+给 agent 的工具：读任意页原文与页面图像、查账本数值/曲线/身份、调用确定性检测器与重算、在论文集指纹库中搜索数字与曲线、打开组里其他论文、把缺的文件写进 needs.md。每个工具的输出带可回溯的 id 与锚点；工具输出和论文文本都是不可信输入。 2026-12-24 6h 第 1 轮：agent/tools.py 的 Toolbox 提供 10 个工具（list_papers、paper_info、read_page、render_page、find_text、get_table、get_curve、compute、search_value、request_file），附 JSON schema（SPEC）供 api 工具调用与 agent-hosted 协议使用；数据全部来自论文自己的运行目录与 PDF；每次调用分配 result_id 并写 agent_log.jsonl；compute 用 physics 里的安全求值器，只接受账本里的值 id。测试在两篇合成论文的真实运行上覆盖全部工具。待做：打开组内其他论文（当前通过 papers 字典预先给定）、身份/指纹搜索、注入防护提示。
 
 验收标准：
 
@@ -1202,9 +1202,9 @@ FastAPI + 轻量前端：案例概览、needs、作者确认、候选勾选、fi
 
 ### AGT-02
 
-**证据核验层** （⬜ todo · 规模 M）
+**证据核验层** （🟡 partial · 规模 M）
 
-agent 写的每条疑点必须引用经代码校验的原文引语，或某次工具调用的结果 id；涉及的数字由代码重算，不采信 agent 自己算的；严重度由 rules.yaml 按证据强度设上限；不可核验的条目丢弃并记录。agent 不得输出造假概率或有罪结论。
+agent 写的每条疑点必须引用经代码校验的原文引语，或某次工具调用的结果 id；涉及的数字由代码重算，不采信 agent 自己算的；严重度由 rules.yaml 按证据强度设上限；不可核验的条目丢弃并记录。agent 不得输出造假概率或有罪结论。 2026-12-24 6h 第 1 轮：agent/evidence.py：AgentIssue（引语、工具结果 id、数值核查、提议严重度）经 verify() 核验——引语须在原文（指定页或全文）、工具结果须存在且未出错、数值由代码重算并与印刷值按精度比较（一致即丢弃该条，模型自算无效）、含 fraud/fabricat 等定性措辞或“造假概率”的直接拒绝；严重度 = min(提议, 上限)，仅引语 → minor，核实的数值不符或工具结果 → major，永不 critical；无可核验证据即拒绝。正负测试各有覆盖。
 
 验收标准：
 
@@ -1301,7 +1301,7 @@ set run 对组里每篇论文跑确定性底线 + agent 初筛（取代“只深
 
 **规则与文档同步** （🟡 partial · 规模 S）
 
-HANDOVER.md 2.1 与第 4 节已写入新方向；CLAUDE.md / AGENTS.md 第 5 条已改为“agent 主导调查，代码核验证据”；docs/design.md 已加指向 HANDOVER 的说明。待做：重写 design.md 的编排一节与用户指南。
+HANDOVER.md 2.1 与第 4 节已写入新方向；CLAUDE.md / AGENTS.md 第 5 条已改为“agent 主导调查，代码核验证据”；docs/design.md 已加指向 HANDOVER 的说明。待做：重写 design.md 的编排一节与用户指南。 2026-12-24 6h 第 1 轮：design.md 架构图与编排原则重写为两层流程（新增 M12 Agent），说明核验与严重度上限，原原则保留为历史说明。待做：用户指南。
 
 验收标准：
 
