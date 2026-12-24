@@ -9,6 +9,7 @@ Planned:     consistency.text_vs_tables,
 """
 
 from . import (  # noqa: F401
+    benchmarks,  # baseline tagging, metric ontology, …: registered only when imported
     derived,
     dup_curves,
     dup_images,

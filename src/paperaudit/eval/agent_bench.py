@@ -47,6 +47,7 @@ class Case:
 class AgentBenchResult:
     verification: list[Case] = field(default_factory=list)
     routing: list[tuple[str, bool, bool]] = field(default_factory=list)  # kind, expected, got
+    group: list[Case] = field(default_factory=list)
 
     def summary(self) -> str:
         v_ok = sum(c.ok for c in self.verification)
@@ -60,12 +61,18 @@ class AgentBenchResult:
         bad = sorted({k for k, e, g in self.routing if e != g})
         if bad:
             L.append(f"  misrouted kinds: {', '.join(bad)}")
+        if self.group:
+            g_ok = sum(c.ok for c in self.group)
+            L.append(f"group level: {g_ok}/{len(self.group)} as expected")
+            L += [f"  BAD {c.name}: expected {c.expect}, got {c.got}"
+                  for c in self.group if not c.ok]
         return "\n".join(L)
 
     def to_json(self) -> dict[str, Any]:
         return {"verification": [c.__dict__ | {"ok": c.ok} for c in self.verification],
                 "routing": [{"kind": k, "expected_deep": e, "deep": g}
-                            for k, e, g in self.routing]}
+                            for k, e, g in self.routing],
+                "group": [c.__dict__ | {"ok": c.ok} for c in self.group]}
 
 
 def verification(out: Path) -> list[Case]:
@@ -139,7 +146,73 @@ def routing(out: Path, n_per_type: int = 2, seed: int = 0) -> list[tuple[str, bo
     return res
 
 
+def _group_paper(path: Path, i: int, rng: Any, wrong: bool) -> None:
+    from decimal import Decimal
+
+    from .inject import _write_pdf
+    from .set_inject import FILLER_REFS, MATERIALS, _paper, _row
+
+    a, b = _row(rng), _row(rng)
+    avg = [str((Decimal(x) + Decimal(y)) / 2) for x, y in zip(a, b, strict=True)]
+    avg = [f"{Decimal(v):.3f}" for v in avg]
+    if wrong:   # the mean of the last column is off by more than rounding
+        avg[-1] = f"{Decimal(avg[-1]) - Decimal('2.555'):.3f}"
+    _write_pdf(path, _paper(f"Synthetic group study {path.stem} number {i}",
+                            f"10.5555/grp.{path.parent.name}.{i}", MATERIALS[i % 4],
+                            [("Baseline", a), ("Proposed", b), ("Average", avg)], FILLER_REFS))
+
+
+def _reader(system: str, user: str, schema: dict[str, Any]) -> dict[str, Any]:
+    """A stand-in screen without a model: reads page 1 (the synthetic papers have one page),
+    then reports nothing."""
+    paper = user.split("Paper under investigation: ")[1].split("\n")[0]
+    if "read_page(" not in user:
+        return {"action": "call", "tool": "read_page", "args": {"paper": paper, "page": 1}}
+    return {"action": "done"}
+
+
+def group(out: Path, seed: int = 0) -> list[Case]:
+    """Synthetic groups: a problem recurring in three papers must become a candidate pattern
+    and the clean papers must be listed as negatives; one isolated problem, or a clean group,
+    must produce no pattern."""
+    import random
+
+    from ..fingerprint.corpus import run_set
+
+    rng = random.Random(seed)
+    specs = {"recurring": [True, True, True, False, False],
+             "isolated": [True, False, False, False],
+             "clean": [False, False, False]}
+    cases = []
+    for name, wrong in specs.items():
+        d = out / name
+        d.mkdir(parents=True, exist_ok=True)
+        pdfs = []
+        for i, w in enumerate(wrong):
+            p = d / f"p{i}.pdf"
+            _group_paper(p, i, rng, w)
+            pdfs.append(p)
+        s = run_set(pdfs, d / "set", seed=pdfs[0], budget=10, screen_step=_reader)
+        md = Path(s["report"]).read_text("utf-8")
+        g = md.split("## Group level", 1)[1]
+        has_pattern = "**candidate pattern**" in g
+        neg = g.split("negative results)", 1)[1].split("How far", 1)[0]
+        negs = sorted(ln[2:].split(" — ")[0] for ln in neg.splitlines()
+                      if ln.startswith("- ") and ln != "- none")
+        st = {p["paper"]: p["status"] for p in s["plan"]}
+        want_neg = sorted(f"p{i}" for i, w in enumerate(wrong) if not w)
+        cases += [
+            Case(f"{name}: candidate pattern", str(name == "recurring"), str(has_pattern)),
+            Case(f"{name}: negatives", ",".join(want_neg), ",".join(negs)),
+            Case(f"{name}: investigated in depth (seed + papers with the error)",
+                 ",".join(sorted({"p0"} | {f"p{i}" for i, w in enumerate(wrong) if w})),
+                 ",".join(sorted(n for n, v in st.items() if v == "deep"))),
+        ]
+    return cases
+
+
 def run(out: Path, n_per_type: int = 2, seed: int = 0) -> AgentBenchResult:
-    r = AgentBenchResult(verification(out / "verify"), routing(out / "route", n_per_type, seed))
+    r = AgentBenchResult(verification(out / "verify"), routing(out / "route", n_per_type, seed),
+                         group(out / "group", seed))
     (out / "agent_bench.json").write_text(json.dumps(r.to_json(), indent=1), "utf-8")
     return r

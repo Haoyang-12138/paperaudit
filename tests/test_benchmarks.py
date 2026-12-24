@@ -55,3 +55,12 @@ def test_video_pack_rule():
                         text="BD-rate is computed over 3 QPs for each sequence.")
     run = execute(PhysicsBounds(), c)
     assert any("bd_needs_four_rd_points" in f.observed for f in run.findings)
+
+
+def test_baseline_tagging_ignores_summary_rows():
+    # two uncited methods would be flagged; summary/statistics rows are not methods
+    t = mk(["Method", "PSNR", "SSIM"], [["AlphaNet", "31.2", "0.91"], ["Ours", "32.4", "0.93"],
+                                        ["Average", "31.8", "0.92"], ["Std", "0.6", "0.01"]],
+           caption="Table 2. Results.")
+    run = execute(BaselineTagging(), with_text(ctx(t), "We compare with several methods."))
+    assert run.n_candidates == 0

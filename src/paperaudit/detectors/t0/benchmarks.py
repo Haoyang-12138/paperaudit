@@ -18,6 +18,9 @@ RERUN = re.compile(r"\b(re-?implement|re-?train|re-?ran|re-?run|reproduc|our imp
 COPIED = re.compile(r"\b(reported in|taken from|copied from|results (are )?from (the )?"
                     r"(original|their)|as reported)\b", re.IGNORECASE)
 NUM = re.compile(r"^[-+−]?\d")
+# summary and statistics rows are not compared methods
+SUMMARY_ROW = re.compile(r"^\s*(average|avg\.?|mean|total|overall|sum|median|std\.?|s\.?d\.?|"
+                         r"min(imum)?|max(imum)?|gain|improvement|Δ|delta)\b", re.IGNORECASE)
 
 
 def _row_anchor(doc_id: str, t: Any, row: Any) -> Anchor:
@@ -47,6 +50,7 @@ class BaselineTagging:
             if t.status != "ok" or len(t.rows) < 3:
                 continue
             methods = [r for r in t.rows if r.key and not NUM.match(r.key)
+                       and not SUMMARY_ROW.match(r.key)
                        and any(c.value is not None for c in r.cells[1:])]
             if len(methods) < 3:
                 continue
