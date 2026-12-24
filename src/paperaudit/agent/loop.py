@@ -114,18 +114,24 @@ def run_loop(tb: Toolbox, paper: str, step: Step, kind: str = "deep", max_steps:
                       transcript, out)
     finally:
         tb.pass_tag = ""
+        tb.vision = None
 
 
 def _drive(tb: Toolbox, paper: str, step: Step, kind: str, max_steps: int, context: str,
            system: str, allowed: set[str], tools: list[dict[str, Any]], transcript: list[str],
            out: Outcome) -> Outcome:
+    vision = bool(getattr(step, "vision", False))
+    tb.vision = vision
+    images: list[str] = []
     for i in range(max_steps):
         out.steps = i + 1
         user = (f"Paper under investigation: {paper}\n{context}\n\nTools (JSON schema):\n"
-                f"{json.dumps(tools)}\n\nSo far:\n" + "\n".join(transcript[-30:]) +
+                f"{json.dumps(tools)}\n\nSo far:\n" + _history(transcript) +
                 "\n\nReply with one action: call a tool, report issues, or done.")
         try:
-            action = step(system, user, ACTION_SCHEMA)
+            action = (step(system, user, ACTION_SCHEMA, images) if images  # type: ignore[call-arg]
+                      else step(system, user, ACTION_SCHEMA))
+            images = []
             if not isinstance(action, dict):
                 raise TypeError(f"answer is not a JSON object: {str(action)[:80]}")
         # provider, network and parse errors must not abort a whole set run
@@ -143,8 +149,10 @@ def _drive(tb: Toolbox, paper: str, step: Step, kind: str, max_steps: int, conte
                 transcript.append(f"[{i}] {name}: not allowed in this {kind} pass")
                 continue
             res = tb.call(name, **(action.get("args") or {}))
+            if name == "render_page" and "image" in res and vision:
+                images = [res["image"]]
             transcript.append(f"[{i}] {name}({json.dumps(action.get('args'))}) → "
-                              f"{json.dumps(res, default=str)[:1500]}")
+                              f"{json.dumps(res, default=str)}")
         elif kind_ == "report":
             for raw in action.get("issues") or []:
                 try:
@@ -170,8 +178,29 @@ def _drive(tb: Toolbox, paper: str, step: Step, kind: str, max_steps: int, conte
     return out
 
 
+VISION_PROVIDERS = {"anthropic", "openai"}
+LAST_FULL = 12000   # characters of the latest tool result shown in full
+OLDER = 600         # characters of earlier results; their result ids stay citable
+
+
+def _history(transcript: list[str]) -> str:
+    """The latest entry in full (up to LAST_FULL), earlier ones shortened — always with an
+    explicit marker, never silently: the model can call again with an offset or cite the id."""
+    out = []
+    for j, t in enumerate(transcript[-30:]):
+        limit = LAST_FULL if j == len(transcript[-30:]) - 1 else OLDER
+        if len(t) > limit:
+            t = (t[:limit] + f" …[shortened here: {limit} of {len(t)} characters shown; call "
+                 "the tool again (with offset) to see the rest]")
+        out.append(t)
+    return "\n".join(out)
+
+
 def provider_step(provider: Any) -> Step:
-    """api mode: one ``complete_json`` call per step."""
-    def step(system: str, user: str, schema: dict[str, Any]) -> dict[str, Any]:
-        return dict(provider.complete_json(system, user, schema))
+    """api mode: one ``complete_json`` call per step; page images reach providers that take
+    them (``step.vision``), and are reported as not seen otherwise."""
+    def step(system: str, user: str, schema: dict[str, Any],
+             images: list[str] | None = None) -> dict[str, Any]:
+        return dict(provider.complete_json(system, user, schema, images or None))
+    step.vision = getattr(provider, "name", "") in VISION_PROVIDERS  # type: ignore[attr-defined]
     return step

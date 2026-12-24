@@ -21,7 +21,9 @@ from typing import Any
 
 from ..detectors.t0.physics import evaluate
 
-MAX_TEXT = 6000      # characters returned per page read
+MAX_TEXT = 6000      # characters returned per page read (more via offset / next_offset)
+MAX_CELLS = 150      # table cells per call
+MAX_POINTS = 400     # curve points per call
 MAX_HITS = 20
 
 
@@ -76,9 +78,12 @@ SPEC: list[dict[str, Any]] = [
     {"name": "paper_info", "description": "Page count, tables, curves and open findings of a paper.",
      "parameters": {"type": "object", "properties": {"paper": {"type": "string"}},
                     "required": ["paper"]}},
-    {"name": "read_page", "description": "Full text of one page (untrusted paper text).",
+    {"name": "read_page", "description": "Text of one page (untrusted paper text), in chunks: "
+                                         "if next_offset is not null, call again with offset "
+                                         "to read the rest.",
      "parameters": {"type": "object", "properties": {"paper": {"type": "string"},
-                                                     "page": {"type": "integer"}},
+                                                     "page": {"type": "integer"},
+                                                     "offset": {"type": "integer"}},
                     "required": ["paper", "page"]}},
     {"name": "render_page", "description": "Render a page to PNG and return its path, to look at "
                                            "figures and tables as images.",
@@ -89,13 +94,17 @@ SPEC: list[dict[str, Any]] = [
      "parameters": {"type": "object", "properties": {"paper": {"type": "string"},
                                                      "query": {"type": "string"}},
                     "required": ["paper", "query"]}},
-    {"name": "get_table", "description": "Cells of an extracted table with their value ids.",
+    {"name": "get_table", "description": "Cells of an extracted table with their value ids, "
+                                         "in chunks (next_offset).",
      "parameters": {"type": "object", "properties": {"paper": {"type": "string"},
-                                                     "table": {"type": "string"}},
+                                                     "table": {"type": "string"},
+                                                     "offset": {"type": "integer"}},
                     "required": ["paper", "table"]}},
-    {"name": "get_curve", "description": "Points of a calibrated curve.",
+    {"name": "get_curve", "description": "Points of a calibrated curve, in chunks "
+                                         "(next_offset).",
      "parameters": {"type": "object", "properties": {"paper": {"type": "string"},
-                                                     "curve": {"type": "string"}},
+                                                     "curve": {"type": "string"},
+                                                     "offset": {"type": "integer"}},
                     "required": ["paper", "curve"]}},
     {"name": "compute", "description": "Evaluate arithmetic over ledger values, e.g. "
                                        "expr='(a+b+c)/3' with inputs {a: value_id, ...}. The "
@@ -153,6 +162,7 @@ class Toolbox:
     needs_path: Path | None = None
     library: dict[str, Path] = field(default_factory=dict)   # file name → PDF open_paper may add
     pass_tag: str = ""   # "screen" | "deep" while a pass is running; logged with every call
+    vision: bool | None = None   # can the model see images? None: unknown (hosted agent)
     results: dict[str, dict[str, Any]] = field(default_factory=dict)
     _text: dict[tuple[str, int], str] = field(default_factory=dict)
 
@@ -375,9 +385,12 @@ class Toolbox:
         return {"pages": self.n_pages(paper), "tables": tables, "curves": curves[:200],
                 "open_findings": open_f[:50]}
 
-    def t_read_page(self, paper: str, page: int) -> dict[str, Any]:
+    def t_read_page(self, paper: str, page: int, offset: int = 0) -> dict[str, Any]:
         t = self.page_text(paper, int(page))
-        return {"page": int(page), "text": t[:MAX_TEXT], "truncated": len(t) > MAX_TEXT}
+        o = max(0, int(offset))
+        end = min(len(t), o + MAX_TEXT)
+        return {"page": int(page), "text": t[o:end], "offset": o, "end": end,
+                "total_chars": len(t), "next_offset": end if end < len(t) else None}
 
     def t_render_page(self, paper: str, page: int) -> dict[str, Any]:
         from ..extract.pdf import PdfDocument
@@ -385,7 +398,15 @@ class Toolbox:
         out = self._p(paper).run_dir / "agent_pages"
         with PdfDocument(self._p(paper).pdf) as d:
             path = d.render(int(page), 150, out)
-        return {"page": int(page), "image": str(path)}
+        if self.vision is False:
+            return {"page": int(page), "image": str(path), "vision": False,
+                    "note": "vision unavailable with this provider: the image was not seen; "
+                            "use read_page for the text"}
+        if self.vision:
+            return {"page": int(page), "image": str(path), "vision": True,
+                    "note": "the page image is attached to the next message"}
+        return {"page": int(page), "image": str(path),
+                "note": "open the image file to look at the page"}
 
     def t_find_text(self, paper: str, query: str) -> dict[str, Any]:
         q = re.sub(r"\s+", " ", query.strip().lower())
@@ -399,26 +420,33 @@ class Toolbox:
                 i = low.find(q, i + 1)
         return {"hits": hits}
 
-    def t_get_table(self, paper: str, table: str) -> dict[str, Any]:
+    def t_get_table(self, paper: str, table: str, offset: int = 0) -> dict[str, Any]:
         with self._db(paper) as c:
             rows = c.execute('SELECT id, raw, row_key, col_key, page, status, metric '
                              'FROM "values" WHERE table_id=? ORDER BY rowid', (table,)).fetchall()
         if not rows:
             raise KeyError(f"no table {table!r} in {paper}")
-        return {"table": table, "cells": [
-            {"value_id": r[0], "raw": r[1], "row": r[2], "col": r[3], "page": r[4],
-             "status": r[5], "metric": r[6]} for r in rows]}
+        o = max(0, int(offset))
+        part = rows[o:o + MAX_CELLS]
+        end = o + len(part)
+        return {"table": table, "n_cells": len(rows), "offset": o,
+                "next_offset": end if end < len(rows) else None, "cells": [
+                    {"value_id": r[0], "raw": r[1], "row": r[2], "col": r[3], "page": r[4],
+                     "status": r[5], "metric": r[6]} for r in part]}
 
-    def t_get_curve(self, paper: str, curve: str) -> dict[str, Any]:
+    def t_get_curve(self, paper: str, curve: str, offset: int = 0) -> dict[str, Any]:
         with self._db(paper) as c:
             r = c.execute("SELECT figure, panel, label, x_scale, y_scale, points_json, source, "
                           "status FROM curves WHERE id=?", (curve,)).fetchone()
         if r is None:
             raise self._no_curve(paper, curve)
         pts = json.loads(r[5])
+        o = max(0, int(offset))
+        end = min(len(pts), o + MAX_POINTS)
         return {"curve": curve, "figure": r[0], "panel": r[1], "label": r[2], "x_scale": r[3],
                 "y_scale": r[4], "source": r[6], "status": r[7], "n_points": len(pts),
-                "points": pts[:400]}
+                "offset": o, "next_offset": end if end < len(pts) else None,
+                "points": pts[o:end]}
 
     def value_page(self, paper: str, vid: str) -> int | None:
         if not vid:
