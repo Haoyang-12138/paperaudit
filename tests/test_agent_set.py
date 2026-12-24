@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from agent_helpers import next_read
 
 pytest.importorskip("pdfplumber")
 pytest.importorskip("reportlab")
@@ -42,8 +43,9 @@ def _screen(calls: list[str]) -> Any:
         assert "Cross-paper matches involving this paper" in user   # context reaches the agent
         paper = user.split("Paper under investigation: ")[1].split("\n")[0]
         calls.append(paper)
-        if "read_page(" not in user:   # read the (one-page) paper before anything else
-            return {"action": "call", "tool": "read_page", "args": {"paper": paper, "page": 1}}
+        nxt = next_read(user, paper)
+        if nxt:
+            return nxt
         if paper == "other" and paper not in reported:
             reported.add(paper)
             return {"action": "report", "issues": [{
@@ -76,8 +78,9 @@ def test_api_mode_screens_all_and_deepens_only_escalated(pdfs: list[Path], tmp_p
 
     def deep(system: str, user: str, schema: dict) -> dict:
         paper = user.split("Paper under investigation: ")[1].split("\n")[0]
-        if "read_page(" not in user:
-            return {"action": "call", "tool": "read_page", "args": {"paper": paper, "page": 1}}
+        nxt = next_read(user, paper)
+        if nxt:
+            return nxt
         deep_calls.append(user)
         return {"action": "done"}
 
@@ -264,8 +267,9 @@ def test_screen_out_of_steps_is_not_found_nothing(pdfs: list[Path], tmp_path: Pa
     def finishing(system: str, user: str, schema: dict) -> dict:
         paper = user.split("Paper under investigation: ")[1].split("\n")[0]
         calls.append(paper)
-        if "read_page(" not in user:
-            return {"action": "call", "tool": "read_page", "args": {"paper": paper, "page": 1}}
+        nxt = next_read(user, paper)
+        if nxt:
+            return nxt
         return {"action": "done"}
 
     s = run_set(pdfs, tmp_path / "set", seed=pdfs[0], screen_step=finishing)
@@ -321,10 +325,9 @@ def test_screen_that_reads_the_page_found_nothing(pdfs: list[Path], tmp_path: Pa
 
     def reader(system: str, user: str, schema: dict) -> dict:
         paper = user.split("Paper under investigation: ")[1].split("\n")[0]
-        if paper not in seen:
-            seen.add(paper)
-            return {"action": "call", "tool": "read_page", "args": {"paper": paper, "page": 1}}
-        return {"action": "done"}
+        seen.add(paper)
+        nxt = next_read(user, paper)
+        return nxt or {"action": "done"}
 
     s = run_set(pdfs, tmp_path / "set", seed=pdfs[0], screen_step=reader)
     assert {d["paper"]: d["status"] for d in s["plan"]}["other"] == "screen_found_nothing"
@@ -379,8 +382,9 @@ def test_summary_reports_stop_rule_for_an_expansion(pdfs: list[Path], tmp_path: 
 def test_deep_done_without_reading_is_incomplete(pdfs: list[Path], tmp_path: Path) -> None:
     def reader(system: str, user: str, schema: dict) -> dict:
         paper = user.split("Paper under investigation: ")[1].split("\n")[0]
-        if "read_page(" not in user:
-            return {"action": "call", "tool": "read_page", "args": {"paper": paper, "page": 1}}
+        nxt = next_read(user, paper)
+        if nxt:
+            return nxt
         return {"action": "done"}
 
     def lazy(system: str, user: str, schema: dict) -> dict:
@@ -405,8 +409,9 @@ def test_finished_passes_go_stale_when_versions_change(pdfs: list[Path], tmp_pat
     def reader(system: str, user: str, schema: dict) -> dict:
         paper = user.split("Paper under investigation: ")[1].split("\n")[0]
         calls.append(paper)
-        if "read_page(" not in user:
-            return {"action": "call", "tool": "read_page", "args": {"paper": paper, "page": 1}}
+        nxt = next_read(user, paper)
+        if nxt:
+            return nxt
         return {"action": "done"}
 
     run_set(pdfs, tmp_path / "set", seed=pdfs[0], screen_step=reader)
@@ -529,8 +534,9 @@ def test_old_reads_do_not_complete_a_new_generation(pdfs: list[Path], tmp_path: 
 
     def reader(system: str, user: str, schema: dict) -> dict:
         paper = user.split("Paper under investigation: ")[1].split("\n")[0]
-        if "read_page(" not in user:
-            return {"action": "call", "tool": "read_page", "args": {"paper": paper, "page": 1}}
+        nxt = next_read(user, paper)
+        if nxt:
+            return nxt
         if paper == "other" and "reported" not in user:
             return {"action": "report", "issues": [{
                 "paper": "other", "title": "t", "claim": "c",
@@ -554,3 +560,62 @@ def test_old_reads_do_not_complete_a_new_generation(pdfs: list[Path], tmp_path: 
     assert {f["finding_id"] for f in lead} <= {f["finding_id"] for f in again}
     oc = json.loads((inv / "outcomes.json").read_text())
     assert oc["other"]["outcome"] == "issues"
+
+
+def test_load_meta_doi_is_authoritative(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    import yaml
+
+    from paperaudit.agent.group import load_meta
+
+    case = tmp_path / "c"
+    (case / "investigate").mkdir(parents=True)
+
+    def cands(order: list[dict]) -> None:
+        (case / "investigate" / "candidates.yaml").write_text(yaml.safe_dump({"candidates": order}))
+
+    a = {"doi": "10.5555/abc", "author": "A", "relation": "same_lineage", "found_by": "orcid",
+         "tier": "high"}
+    x = {"doi": "10.5555/xyz", "author": "B", "relation": "cites_seed", "found_by": "openalex",
+         "tier": "check"}
+    p = SimpleNamespace(name="abc-figure", doi="10.5555/XYZ")
+    for order in ([a, x], [x, a]):                      # order-independent, exact DOI wins
+        cands(order)
+        m = load_meta(case, [p])["abc-figure"]
+        assert (m.doi, m.author, m.tier) == ("10.5555/xyz", "B", "check")
+    # known DOI with no candidate: no attribution, no suffix fallback
+    cands([a])
+    assert load_meta(case, [p])["abc-figure"].author is None
+    # no DOI: unique whole-token suffix match is provisional
+    q = SimpleNamespace(name="paper-abc", doi=None)
+    m = load_meta(case, [q])["paper-abc"]
+    assert m.author == "A" and m.tier == "provisional"
+    # ambiguous or partial-token suffixes: no attribution
+    cands([a, {**x, "doi": "10.5555/abc.2"}])
+    assert load_meta(case, [SimpleNamespace(name="abc", doi=None)])["abc"].author == "A"
+    assert load_meta(case, [SimpleNamespace(name="xabcx", doi=None)])["xabcx"].author is None
+
+
+def test_library_and_ledger_contents_enter_the_key(pdfs: list[Path], tmp_path: Path) -> None:
+    import sqlite3
+
+    from paperaudit.agent.orchestrate import ledger_digest
+
+    run_set(pdfs, tmp_path / "set", seed=pdfs[0])
+    inv = tmp_path / "set" / "agent"
+    si = tmp_path / "si.pdf"
+    si.write_bytes(b"version one")
+    (inv / "library.json").write_text(json.dumps({"si.pdf": str(si)}))
+    run_set(pdfs, tmp_path / "set", seed=pdfs[0])
+    k1 = _keys(tmp_path)
+    si.write_bytes(b"version two")                       # same name, new content
+    run_set(pdfs, tmp_path / "set", seed=pdfs[0])
+    assert _keys(tmp_path)["screen"]["other"] != k1["screen"]["other"]
+    # ledger content change (same PDF, tables.json, findings) changes the digest
+    db = tmp_path / "set" / "papers" / "other" / "ledger.sqlite"
+    before = ledger_digest(db)
+    with sqlite3.connect(db) as c:
+        c.execute('UPDATE "values" SET raw = raw || \'9\' WHERE rowid = (SELECT min(rowid) '
+                  'FROM "values")')
+    assert ledger_digest(db) != before

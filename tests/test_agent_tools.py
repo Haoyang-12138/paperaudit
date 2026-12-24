@@ -139,6 +139,10 @@ def test_access_is_a_lead_and_unrelated_results_are_dropped(tb: Toolbox) -> None
                              proposed_severity=Severity.major), tb)
     assert f is None or f.severity == Severity.minor        # an empty search supports nothing
     shared = tb.call("search_value", raw="-31.427")["result_id"]    # in a and b
-    f, _ = verify(AgentIssue(paper="a", title="t", claim="c", tool_results=[shared],
-                             proposed_severity=Severity.major), tb)
-    assert f is not None and f.severity == Severity.major
+    f, notes = verify(AgentIssue(paper="a", title="t", claim="c", tool_results=[shared],
+                                 proposed_severity=Severity.major), tb)
+    assert f is not None and f.severity == Severity.minor            # an equal number: a lead
+    # a search that hits only other papers cannot support an issue about this one
+    only_b = tb.call("search_value", raw="-12.345")["result_id"]
+    f, notes = verify(AgentIssue(paper="a", title="t", claim="c", tool_results=[only_b]), tb)
+    assert f is None and any("found nothing in the papers of this issue" in n for n in notes)

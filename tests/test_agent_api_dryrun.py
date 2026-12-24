@@ -37,20 +37,18 @@ def case(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def test_api_mode_dry_run(case: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    screen = [{"when": "investigation: other", "answer": {"action": "call", "tool": "read_page",
-                                                          "args": {"paper": "other", "page": 1}}},
-              {"when": "investigation: other", "answer": {"action": "report", "issues": [{
-                  "paper": "other", "title": "Average row", "claim": "Set C average looks off.",
-                  "quotes": [{"paper": "other", "page": 1, "text": "Synthetic dry run other"}]}]}},
-              {"when": "investigation: seed", "answer": {"action": "call", "tool": "read_page",
-                                                         "args": {"paper": "seed", "page": 1}}}]
-    deep = [{"when": "investigation: other", "answer": {"action": "call", "tool": "read_page",
-                                                        "args": {"paper": "other", "page": 1}}},
-            {"when": "investigation: seed", "answer": {"action": "call", "tool": "read_page",
-                                                       "args": {"paper": "seed", "page": 1}}},
-            {"when": "investigation: other", "answer": {"action": "report", "issues": [{
-        "paper": "other", "title": "Average row, Set C", "claim": "Not the mean of the rows.",
-        "quotes": [{"paper": "other", "page": 1, "text": "Synthetic dry run other"}]}]}}]
+    def reads(paper: str) -> list[dict]:
+        w = f"investigation: {paper}"
+        return [{"when": w, "answer": {"action": "call", "tool": "read_page",
+                                       "args": {"paper": paper, "page": 1}}},
+                {"when": w, "answer": {"action": "call", "tool": "get_table",
+                                       "args": {"paper": paper, "table": "Table 1"}}}]
+
+    issue = {"paper": "other", "title": "Average row", "claim": "Set C average looks off.",
+             "quotes": [{"paper": "other", "page": 1, "text": "Synthetic dry run other"}]}
+    report = {"when": "investigation: other", "answer": {"action": "report", "issues": [issue]}}
+    screen = reads("other") + [report] + reads("seed")
+    deep = reads("other") + reads("seed") + [report]
     for role, items in (("ANNOTATOR", screen), ("PROPOSER", deep)):
         p = tmp_path / f"{role}.json"
         p.write_text(json.dumps(items))
@@ -111,7 +109,9 @@ def test_single_paper_run_goes_through_the_agent(case: Path, tmp_path: Path,
     lib = json.loads((out / "agent" / "agent" / "library.json").read_text())
     assert "seed.pdf" in lib
     # api with the scripted provider: the screen reads, the deep pass reads and reports
-    steps = [{"action": "call", "tool": "read_page", "args": {"paper": "other", "page": 1}}]
+    steps = [{"action": "call", "tool": "read_page", "args": {"paper": "other", "page": 1}},
+             {"action": "call", "tool": "get_table",
+              "args": {"paper": "other", "table": "Table 1"}}]
     deep = steps + [{"action": "report", "issues": [{
         "paper": "other", "title": "t", "claim": "c",
         "quotes": [{"paper": "other", "page": 1, "text": "Synthetic dry run other"}]}]}]
@@ -148,7 +148,7 @@ def test_hosted_report_uses_the_same_completion_gate(case: Path, tmp_path: Path)
         res = r.invoke(main, ["agent", "report", str(inv), str(empty), "--pass", kind,
                               "--paper", "other"])
         assert res.exit_code == 0 and json.loads(res.output)["done"] is False
-        assert "every page is required" in json.loads(res.output)["not_done"]
+        assert "every page and every table is required" in json.loads(res.output)["not_done"]
     # a stale done marker written by hand is revalidated, not trusted
     (inv / "deep_done.json").write_text(json.dumps({"other": json.loads(
         (inv / "keys.json").read_text())["deep"]["other"]}))
@@ -161,6 +161,13 @@ def test_hosted_report_uses_the_same_completion_gate(case: Path, tmp_path: Path)
     res = r.invoke(main, ["agent", "call", str(inv), "read_page", "--pass", "deep",
                           "--args", '{"paper": "other", "page": 1}'])
     assert res.exit_code == 0 and json.loads(res.output)["next_offset"] is None
+    # the page alone is not the full scope: the table is required too
+    res = r.invoke(main, ["agent", "report", str(inv), str(empty), "--pass", "deep",
+                          "--paper", "other"])
+    assert json.loads(res.output)["done"] is False
+    assert "every table" in json.loads(res.output)["not_done"]
+    r.invoke(main, ["agent", "call", str(inv), "get_table", "--pass", "deep",
+                    "--args", '{"paper": "other", "table": "Table 1"}'])
     res = r.invoke(main, ["agent", "report", str(inv), str(empty), "--pass", "deep",
                           "--paper", "other"])
     assert json.loads(res.output)["done"] is True

@@ -164,7 +164,9 @@ def test_out_of_order_chunks_count_once(tb: Toolbox) -> None:
     for off in (12000, 6000, 6000, 0):           # out of order, with a duplicate
         tb.call("read_page", paper="a", page=1, offset=off)
     c = coverage(tb.log_path.parent, tb)["a"]
-    assert c["pages_read"] == [1] and c["complete"]
+    assert c["pages_read"] == [1] and not c["complete"]       # Table 1 not opened yet
+    tb.call("get_table", paper="a", table="Table 1")
+    assert coverage(tb.log_path.parent, tb)["a"]["complete"]
 
 
 def test_gap_in_chunks_is_not_read(tb: Toolbox) -> None:
@@ -172,6 +174,15 @@ def test_gap_in_chunks_is_not_read(tb: Toolbox) -> None:
     for off in (0, 12000):                         # 6000–12000 never delivered
         tb.call("read_page", paper="a", page=1, offset=off)
     assert coverage(tb.log_path.parent, tb)["a"]["pages_read"] == []
+
+
+def test_textless_page_is_not_read_by_an_empty_text_read(tb: Toolbox) -> None:
+    tb._text[("a", 1)] = ""                         # a scanned page: no text layer
+    r = tb.call("read_page", paper="a", page=1)
+    assert r["total_chars"] == 0
+    tb.call("get_table", paper="a", table="Table 1")
+    c = coverage(tb.log_path.parent, tb)["a"]
+    assert c["pages_read"] == [] and c["pages_without_text"] == [1] and not c["complete"]
 
 
 def test_hosted_render_is_not_delivery(tb: Toolbox) -> None:

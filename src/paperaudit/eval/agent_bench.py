@@ -178,11 +178,13 @@ def _group_paper(path: Path, i: int, rng: Any, wrong: bool) -> None:
 
 
 def _reader(system: str, user: str, schema: dict[str, Any]) -> dict[str, Any]:
-    """A stand-in screen without a model: reads page 1 (the synthetic papers have one page),
-    then reports nothing."""
+    """A stand-in screen without a model: reads page 1 and Table 1 (the synthetic papers have
+    one of each), then reports nothing."""
     paper = user.split("Paper under investigation: ")[1].split("\n")[0]
     if "read_page(" not in user:
         return {"action": "call", "tool": "read_page", "args": {"paper": paper, "page": 1}}
+    if "get_table(" not in user:
+        return {"action": "call", "tool": "get_table", "args": {"paper": paper, "table": "Table 1"}}
     return {"action": "done"}
 
 
