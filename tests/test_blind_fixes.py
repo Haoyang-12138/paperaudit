@@ -138,13 +138,14 @@ def fit_tb(tmp_path: Path):  # type: ignore[no-untyped-def]
     return Toolbox({"f": PaperHandle.from_run("f", tmp_path / "f")}, tmp_path / "log.jsonl")
 
 
-def test_fit_flags_values_a_model_reproduces_exactly(fit_tb) -> None:  # type: ignore[no-untyped-def]
+def test_fit_is_a_lead_and_refuses_leakage(fit_tb) -> None:  # type: ignore[no-untyped-def]
     from paperaudit.agent.evidence import AgentIssue, verify
     from paperaudit.models import Severity
 
     cells = fit_tb.call("get_table", paper="f", table="Table 1")["cells"]
     cols = sorted({c["col"] for c in cells})
     by = {(c["row"], c["col"]): c["value_id"] for c in cells}
+    raw = {c["value_id"]: c["raw"] for c in cells}
     rows_ = sorted({c["row"] for c in cells}, key=lambda r: int(r.split()[-1]))
 
     def rows(ycol: str) -> list[dict]:
@@ -153,19 +154,30 @@ def test_fit_flags_values_a_model_reproduces_exactly(fit_tb) -> None:  # type: i
     exact = fit_tb.call("fit", paper="f", rows=rows(cols[1]), target="y",
                         features=["tan(radians(20 - x))"])
     assert exact["fits_within_rounding"] is True and abs(exact["coefficients"][0] - 10) < 1e-3
+    assert exact["rank"] == 2 and exact["dof"] == 8
     noisy = fit_tb.call("fit", paper="f", rows=rows(cols[2]), target="y",
                         features=["tan(radians(20 - x))"])
     assert noisy["fits_within_rounding"] is False
+    # even an exact fit is a lead: the cap stays minor
     f, _ = verify(AgentIssue(paper="f", title="t", claim="reproduced exactly by design model",
                              tool_results=[exact["result_id"]],
                              proposed_severity=Severity.major), fit_tb)
-    assert f is not None and f.severity == Severity.major
-    f, _ = verify(AgentIssue(paper="f", title="t", claim="c", tool_results=[noisy["result_id"]],
+    assert f is not None and f.severity == Severity.minor
+    # the reviewer's four leakage cases
+    self_fit = fit_tb.call("fit", paper="f", rows=rows(cols[1]), target="y", features=["y"])
+    assert "error" in self_fit
+    alias = [{"x": r["y"], "y": r["y"]} for r in rows(cols[1])]
+    assert "error" in fit_tb.call("fit", paper="f", rows=alias, target="y", features=["x"])
+    repeated = [rows(cols[1])[0]] * 10
+    assert "error" in fit_tb.call("fit", paper="f", rows=repeated, target="y", features=["x"])
+    typed = [{"x": float(raw[r["y"]]), "y": r["y"]} for r in rows(cols[1])]
+    t = fit_tb.call("fit", paper="f", rows=typed, target="y", features=["x"])
+    assert t["agent_supplied_row_values"] == ["x"] and t["role"] == "lead"
+    f, _ = verify(AgentIssue(paper="f", title="t", claim="c", tool_results=[t["result_id"]],
                              proposed_severity=Severity.major), fit_tb)
     assert f is None or f.severity == Severity.minor
-    # refusals: too few rows for the parameters, code instead of an expression
-    few = fit_tb.call("fit", paper="f", rows=rows(cols[1])[:4], target="y", features=["x"])
-    assert "error" in few
-    bad = fit_tb.call("fit", paper="f", rows=rows(cols[1]), target="y",
-                      features=["__import__('os').system('true')"])
-    assert "error" in bad
+    # too few rows, code instead of an expression
+    assert "error" in fit_tb.call("fit", paper="f", rows=rows(cols[1])[:4], target="y",
+                                  features=["x"])
+    assert "error" in fit_tb.call("fit", paper="f", rows=rows(cols[1]), target="y",
+                                  features=["__import__('os').system('true')"])

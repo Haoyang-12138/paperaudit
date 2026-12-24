@@ -28,8 +28,8 @@ def _covered(ranges: list[tuple[int, int]], total: int) -> bool:
     return reach >= total
 
 
-def coverage(inv: Path, tb: Any, passes: tuple[str, ...] = ("screen", "deep", "")
-             ) -> dict[str, dict[str, Any]]:
+def coverage(inv: Path, tb: Any, passes: tuple[str, ...] = ("screen", "deep", ""),
+             current_only: bool = True) -> dict[str, dict[str, Any]]:
     seen: dict[str, dict[str, Any]] = {n: {"pages": set(), "tables": set(), "ranges": {},
                                           "totals": {}} for n in tb.papers}
     path = inv / "agent_results.jsonl"
@@ -42,6 +42,14 @@ def coverage(inv: Path, tb: Any, passes: tuple[str, ...] = ("screen", "deep", ""
             paper = a.get("paper")
             if paper not in seen or r.get("pass", "") not in passes or "error" in res:
                 continue
+            if current_only and tb.generations:
+                # only reads made under the current generation of this paper count: after an
+                # input, tool or prompt change the paper must be read again
+                cur = {k: tb.generations.get(k, {}).get(paper) for k in ("screen", "deep")}
+                gen = r.get("gen") or {}
+                wanted = [k for k in ("screen", "deep") if k in passes] or ["screen", "deep"]
+                if not any(gen.get(k) and gen.get(k) == cur[k] for k in wanted):
+                    continue
             if r["tool"] == "read_page" and "offset" in res and "end" in res:
                 pg = int(res.get("page", a.get("page", 0)))
                 seen[paper]["ranges"].setdefault(pg, []).append((int(res["offset"]),

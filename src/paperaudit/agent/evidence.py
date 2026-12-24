@@ -108,7 +108,7 @@ def supports(r: dict[str, Any]) -> bool:
     if r["tool"] == "search_curve":
         return bool(res.get("hits"))
     if r["tool"] == "fit":
-        return bool(res.get("fits_within_rounding"))   # exact reproduction by a model
+        return False   # a lead: the model and the independence of its inputs are claims
     if r["tool"] == "compare_values":
         return False   # a lead: independence and comparability are claims, not computations
     if r["tool"] == "get_identity":
