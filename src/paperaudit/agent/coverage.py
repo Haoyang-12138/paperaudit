@@ -30,8 +30,8 @@ def _covered(ranges: list[tuple[int, int]], total: int) -> bool:
 
 def coverage(inv: Path, tb: Any, passes: tuple[str, ...] = ("screen", "deep", ""),
              current_only: bool = True) -> dict[str, dict[str, Any]]:
-    seen: dict[str, dict[str, Any]] = {n: {"pages": set(), "tables": set(), "ranges": {},
-                                          "totals": {}} for n in tb.papers}
+    seen: dict[str, dict[str, Any]] = {n: {"pages": set(), "ranges": {}, "totals": {},
+                                          "cells": {}, "n_cells": {}} for n in tb.papers}
     path = inv / "agent_results.jsonl"
     if path.exists():
         for line in path.read_text("utf-8").splitlines():
@@ -57,21 +57,32 @@ def coverage(inv: Path, tb: Any, passes: tuple[str, ...] = ("screen", "deep", ""
                 seen[paper]["totals"][pg] = int(res.get("total_chars", 0))
             elif r["tool"] == "render_page" and res.get("vision") is True:
                 seen[paper]["pages"].add(int(a.get("page", 0)))   # delivered to the model
-            elif r["tool"] == "get_table":
-                seen[paper]["tables"].add(a.get("table"))
+            elif r["tool"] == "get_table" and "n_cells" in res:
+                t = a.get("table")
+                o = int(res.get("offset", 0))
+                seen[paper]["cells"].setdefault(t, []).append((o, o + len(res.get("cells", []))))
+                seen[paper]["n_cells"][t] = int(res["n_cells"])
     out = {}
     for n, s in seen.items():
         info = tb.t_paper_info(n)
         n_pages, tables = info["pages"], info["tables"]
+        # a page with no text layer (a scan) is read only if its image reached a model that
+        # sees images: an empty text read inspects nothing
         text_read = {pg for pg, rs in s["ranges"].items()
-                     if _covered(rs, s["totals"].get(pg, 0))}
+                     if s["totals"].get(pg, 0) > 0 and _covered(rs, s["totals"][pg])}
+        no_text = sorted(pg for pg, tot in s["totals"].items()
+                         if tot == 0 and pg not in s["pages"])
+        tables_read = sorted(t for t, rs in s["cells"].items()
+                             if t in tables and _covered(rs, s["n_cells"][t]))
         pages = sorted(p for p in s["pages"] | text_read if 1 <= p <= n_pages)
         partly = sorted(pg for pg in s["ranges"] if pg not in pages and 1 <= pg <= n_pages)
         out[n] = {"pages_read": pages, "n_pages": n_pages,
                   "pages_partly_read": partly,
-                  "tables_opened": sorted(t for t in s["tables"] if t in tables),
-                  "n_tables": len(tables),
-                  "complete": n_pages > 0 and len(pages) >= MIN_PAGE_FRACTION * n_pages}
+                  "pages_without_text": no_text,
+                  "tables_opened": tables_read, "n_tables": len(tables),
+                  # the required scope: every page and every extracted table, in full
+                  "complete": n_pages > 0 and len(pages) >= MIN_PAGE_FRACTION * n_pages
+                  and len(tables_read) == len(tables)}
     return out
 
 
@@ -87,4 +98,6 @@ def pass_complete(inv: Path, tb: Any, kind: str, paper: str) -> tuple[bool, str]
     c = coverage(inv, tb, passes=(kind, ""))[paper]
     if c["complete"]:
         return True, describe(c)
-    return False, f"read {describe(c)}; every page is required"
+    extra = (f"; pages {c['pages_without_text']} have no text layer: render them for a model "
+             "that sees images" if c.get("pages_without_text") else "")
+    return False, f"read {describe(c)}; every page and every table is required{extra}"

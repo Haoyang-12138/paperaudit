@@ -105,6 +105,30 @@ def _source_hash(*mods: Any) -> str:
 VOLATILE = {"finding_id", "created_at", "updated_at"}
 
 
+def ledger_digest(path: Path) -> str:
+    """A stable digest of what the tools read from a ledger (values, curves, identities) —
+    the content, not the SQLite file bytes, which change without the content changing."""
+    import hashlib
+    import sqlite3
+
+    if not path.exists():
+        return "-"
+    d = hashlib.sha256()
+    with sqlite3.connect(path) as c:
+        for q in ('SELECT id, raw, row_key, col_key, page, status FROM "values" ORDER BY id',
+                  "SELECT id, points_json, status FROM curves ORDER BY id",
+                  "SELECT id, sample, material, condition_json FROM identities ORDER BY id"):
+            for row in c.execute(q):
+                d.update(json.dumps(row, default=str).encode("utf-8"))
+    return d.hexdigest()
+
+
+def file_digest(path: Path) -> str:
+    import hashlib
+
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else "-"
+
+
 def input_hash(h: PaperHandle, baseline: list[dict[str, Any]], cross: list[dict[str, Any]],
                manifest: list[str]) -> str:
     """Everything a pass on this paper reads, in full: the PDF bytes, the extracted tables,
@@ -115,6 +139,7 @@ def input_hash(h: PaperHandle, baseline: list[dict[str, Any]], cross: list[dict[
     d = hashlib.sha256()
     for part in (h.pdf, h.run_dir / "tables.json"):
         d.update(part.read_bytes() if part.exists() else b"-")
+    d.update(ledger_digest(h.run_dir / "ledger.sqlite").encode("utf-8"))
     def stable(fs: list[dict[str, Any]]) -> list[dict[str, Any]]:
         # generated ids differ between runs of the same comparison; the content does not
         return sorted(({k: v for k, v in f.items() if k not in VOLATILE} for f in fs),
@@ -200,7 +225,10 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
     cross = reclassify(cross, load_identities(inv), by_doc)
     changed = [f for f in cross if "identity_from_agent" in (f.get("extra") or {})]
     contexts = {n: context_for(n, baseline[n], on(n, cross)) for n in handles}
-    manifest = sorted([h.doc_id for h in handles.values()] + sorted(tb.library))
+    # the set: every paper, and every approved library file by content (a file replaced under
+    # the same name is a different input)
+    manifest = sorted([h.doc_id for h in handles.values()]
+                      + [f"{k}:{file_digest(v)}" for k, v in sorted(tb.library.items())])
     inputs = {n: input_hash(handles[n], baseline[n], on(n, cross), manifest) for n in handles}
     keys = {kind: {n: pass_key(kind, inputs[n]) for n in handles}
             for kind in ("screen", "deep")}
@@ -244,7 +272,8 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
                         seed=(n == seed), screened=n in screened,
                         related=[r for r in [(meta or {}).get(n, PaperMeta()).relation]
                                  if r in RELATED
-                                 and (meta or {}).get(n, PaperMeta()).tier != "unlikely"])
+                                 and (meta or {}).get(n, PaperMeta()).tier
+                                 not in ("unlikely", "provisional")])
              for n in handles]
     decisions = plan(facts, budget)
     deep_done = _valid(inv / "deep_done.json", keys["deep"], stale, "deep", inv, tb)

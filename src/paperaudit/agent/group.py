@@ -7,6 +7,7 @@ pattern for a human to look at; it is never a conclusion about intent.
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -50,8 +51,14 @@ SUSPECT = ("P-strong", "P-candidate", "reporting_issue", "undetermined")
 
 
 def load_meta(case: Path, papers: list[Any]) -> dict[str, PaperMeta]:
-    """Metadata for each paper from ``investigate/candidates.yaml``, matched by first-page DOI
-    or by a DOI suffix in the file name; papers without a match get empty metadata."""
+    """Metadata for each paper from ``investigate/candidates.yaml``.
+
+    The paper's own DOI (from its first page) is authoritative: only a candidate with that
+    exact DOI matches, and a paper whose DOI is known never takes another candidate's
+    identity. Only a paper without a DOI may fall back to a DOI suffix in its file name, and
+    only when exactly one candidate fits; that match is marked provisional."""
+    from ..acquire.metadata import normalize_doi
+
     out = {p.name: PaperMeta(doi=p.doi) for p in papers}
     cfile = case / "investigate" / "candidates.yaml"
     if not cfile.exists():
@@ -59,14 +66,24 @@ def load_meta(case: Path, papers: list[Any]) -> dict[str, PaperMeta]:
     import yaml
 
     cands = (yaml.safe_load(cfile.read_text("utf-8")) or {}).get("candidates", [])
+    by_doi = {normalize_doi(str(c.get("doi") or "")): c for c in cands if c.get("doi")}
+
+    def meta(c: dict[str, Any], doi: str, provisional: bool) -> PaperMeta:
+        return PaperMeta(doi=doi, year=c.get("year"), author=c.get("author"),
+                         relation=c.get("relation"), found_by=c.get("found_by"),
+                         tier="provisional" if provisional else c.get("tier"))
+
     for p in papers:
-        for c in cands:
-            doi = str(c.get("doi") or "").lower()
-            if doi and ((p.doi and p.doi.lower() == doi) or doi.split("/")[-1] in p.name.lower()):
-                out[p.name] = PaperMeta(doi=doi, year=c.get("year"), author=c.get("author"),
-                                        relation=c.get("relation"), found_by=c.get("found_by"),
-                                        tier=c.get("tier"))
-                break
+        own = normalize_doi(p.doi) if p.doi else ""
+        if own:
+            if own in by_doi:
+                out[p.name] = meta(by_doi[own], own, False)
+            continue   # a known DOI with no candidate: no attribution, never a fallback
+        name = p.name.lower()
+        fits = [d for d in by_doi if d and re.search(
+            r"(?<![a-z0-9])" + re.escape(d.split("/")[-1]) + r"(?![a-z0-9])", name)]
+        if len(fits) == 1:
+            out[p.name] = meta(by_doi[fits[0]], fits[0], True)
     return out
 
 

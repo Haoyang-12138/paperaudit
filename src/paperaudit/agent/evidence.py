@@ -104,7 +104,7 @@ def numeric_tokens(text: str) -> list[tuple[str, int, int]]:
 def supports(r: dict[str, Any]) -> bool:
     res = r["result"]
     if r["tool"] == "search_value":
-        return len({h.get("paper") for h in res.get("hits") or []}) >= 2
+        return False   # an equal number elsewhere is an exploratory match, not evidence of reuse
     if r["tool"] == "search_curve":
         return bool(res.get("hits"))
     if r["tool"] == "fit":
@@ -234,6 +234,10 @@ def verify(issue: AgentIssue, tb: Toolbox) -> tuple[Finding | None, list[str]]:
             continue
         about = (r.get("args") or {}).get("paper")
         hits = {h.get("paper") for h in (r["result"].get("hits") or []) if isinstance(h, dict)}
+        if not about and not (hits & involved):   # a global search must hit this issue's papers
+            notes.append(f"tool result {rid} ({r['tool']}) found nothing in the papers of this "
+                         "issue: dropped")
+            continue
         if about and about not in involved and not (hits & involved):
             notes.append(f"tool result {rid} is about {about}, not a paper of this issue: "
                          "dropped")
