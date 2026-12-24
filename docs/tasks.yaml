@@ -1232,9 +1232,9 @@ tasks:
     milestone: M-g
     size: L
     labels: [agent, llm, orchestrator]
-    status: todo
+    status: partial
     deps: [AGT-01, AGT-02]
-    desc: "开放式调查：agent 读全文与图表，自己形成怀疑、决定下一步查什么、顺着线索追（含 SI 与组内其他论文）。两种模式：api（工具调用循环）与 agent-hosted（Claude Code / Codex 通过协议调用工具）。有预算上限；每一步写日志，可完整回放。与初筛用独立提示词，不继承初筛结论。"
+    desc: "开放式调查：agent 读全文与图表，自己形成怀疑、决定下一步查什么、顺着线索追（含 SI 与组内其他论文）。两种模式：api（工具调用循环）与 agent-hosted（Claude Code / Codex 通过协议调用工具）。有预算上限；每一步写日志，可完整回放。与初筛用独立提示词，不继承初筛结论。 2026-12-24 6h 第 2 轮：agent/loop.py：run_loop 按步驱动调查（每步调用工具 / 报告疑点 / 结束），有步数预算；api 模式用任意 provider 的 complete_json 出下一步；agent-hosted 模式由 Claude Code / Codex 通过 paperaudit agent init / tools / call / report 直接调用同一套工具，工具结果跨进程持久化（agent_results.jsonl），可作为证据引用。报告的疑点逐条经 evidence.verify 核验，只保留核验通过的。深挖与初筛提示词独立，均声明论文文本不可信、不得定性、数字由代码重算。测试用脚本化 agent 覆盖“取表 → 报告数值不符 → 结束”：数值不符被核实为 major（提议 critical 被压到 major），伪造引语被拒。待做：组内其他论文的打开与跨论文上下文注入、真实模型跑通。"
     accept:
       - "在合成论文上，agent 找到预设检测器覆盖不到的注入问题（如方法类问题）"
       - "调查日志可回放出每条疑点的来源"
@@ -1244,9 +1244,9 @@ tasks:
     milestone: M-g
     size: M
     labels: [agent, llm]
-    status: todo
+    status: partial
     deps: [AGT-01, AGT-02]
-    desc: "限定预算的快速通读：摘要、全部图表与图注、方法、结论；不重算、不翻别的论文；能看到底线检测结果与跨论文上下文；输出带锚点和理由的可疑点清单。宁宽勿漏。"
+    desc: "限定预算的快速通读：摘要、全部图表与图注、方法、结论；不重算、不翻别的论文；能看到底线检测结果与跨论文上下文；输出带锚点和理由的可疑点清单。宁宽勿漏。 2026-12-24 6h 第 2 轮：初筛与深挖共用循环但用独立的 SCREEN 提示词与受限工具集（不能 compute、不能 search_value / request_file），步数预算小；测试确认初筛调用 compute 不会执行。待做：把底线结果与跨论文上下文作为 context 交给初筛、在论文集流程中逐篇调用。"
     accept:
       - "每篇论文的初筛结果与理由写入日志"
 
@@ -1255,9 +1255,9 @@ tasks:
     milestone: M-g
     size: S
     labels: [agent, orchestrator]
-    status: todo
+    status: partial
     deps: [AGT-04]
-    desc: "确定性代码决定是否深挖，满足任一即升级：底线在主结果上有问题；跨论文匹配为 P-candidate 或更严重；初筛提出带锚点的可疑点；与种子论文共享设备/样品/数据或同一作者（种子本身直接深挖）。agent 只能加入不能撤出。超预算时按优先级排序，排不进的报告“因预算未深挖”；初筛放过的写“初筛未发现疑点”，不写“干净”。不做随机抽查。"
+    desc: "确定性代码决定是否深挖，满足任一即升级：底线在主结果上有问题；跨论文匹配为 P-candidate 或更严重；初筛提出带锚点的可疑点；与种子论文共享设备/样品/数据或同一作者（种子本身直接深挖）。agent 只能加入不能撤出。超预算时按优先级排序，排不进的报告“因预算未深挖”；初筛放过的写“初筛未发现疑点”，不写“干净”。不做随机抽查。 2026-12-24 6h 第 2 轮：agent/escalate.py：确定性升级规则（种子、主结果上 ≥minor 的底线问题、跨论文 P-candidate/P-strong、核实过的初筛疑点、与种子的关系），任一满足即深挖；初筛只能加入不能撤出；超预算按权重排序，其余标“因预算未深挖”；初筛无疑点标“初筛未发现疑点（不等于干净）”，未初筛标“未初筛”。正反测试覆盖每条规则与预算排序。待做：接入 set run 与报告。"
     accept:
       - "每条升级规则有正反测试；底线标红的论文无法被初筛撤出"
 

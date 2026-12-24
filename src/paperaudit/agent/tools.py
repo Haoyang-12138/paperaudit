@@ -118,12 +118,38 @@ class Toolbox:
         out["result_id"] = rid
         self.results[rid] = {"tool": tool, "args": args, "result": out}
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        with self.results_path.open("a", encoding="utf-8") as fh:   # full results, for replay
+            fh.write(json.dumps({"result_id": rid, **self.results[rid]}, default=str) + "\n")
         with self.log_path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps({"at": datetime.now(UTC).isoformat(), "result_id": rid,
                                  "tool": tool, "args": args,
                                  "summary": json.dumps(out, default=str)[:400]},
                                 default=str) + "\n")
         return out
+
+    @property
+    def results_path(self) -> Path:
+        return self.log_path.with_name("agent_results.jsonl")
+
+    def save(self, path: Path) -> None:
+        """Write the investigation's paper list so later processes can reopen it."""
+        path.write_text(json.dumps({n: {"run_dir": str(h.run_dir), "pdf": str(h.pdf),
+                                        "doc_id": h.doc_id} for n, h in self.papers.items()},
+                                   indent=1), "utf-8")
+
+    @classmethod
+    def open(cls, inv_dir: Path) -> Toolbox:
+        """Reopen an investigation (agent-hosted mode: every tool call is its own process)."""
+        papers = {n: PaperHandle(n, Path(d["run_dir"]), Path(d["pdf"]), d.get("doc_id", ""))
+                  for n, d in json.loads((inv_dir / "papers.json").read_text("utf-8")).items()}
+        tb = cls(papers, inv_dir / "agent_log.jsonl", needs_path=inv_dir / "needs.md")
+        if tb.results_path.exists():
+            for line in tb.results_path.read_text("utf-8").splitlines():
+                if line.strip():
+                    r = json.loads(line)
+                    tb.results[r["result_id"]] = {"tool": r["tool"], "args": r["args"],
+                                                  "result": r["result"]}
+        return tb
 
     # ── helpers ────────────────────────────────────────────────────────────────────────
     def _p(self, paper: str) -> PaperHandle:

@@ -627,6 +627,84 @@ def evalset_score(runs_dir: str, key: str) -> None:
     click.echo(json.dumps(evaluate(runs_dir, key), indent=1))
 
 
+@main.group("agent")
+def agent_group() -> None:
+    """Agent-hosted investigation: Claude Code / Codex calls the tools and reports issues."""
+
+
+@agent_group.command("init")
+@click.argument("inv_dir")
+@click.argument("runs", nargs=-1, required=True, type=click.Path(exists=True, file_okay=False))
+def agent_init(inv_dir: str, runs: tuple[str, ...]) -> None:
+    """Open an investigation over one or more run directories (names = folder names)."""
+    from pathlib import Path
+
+    from .agent.tools import PaperHandle, Toolbox
+
+    d = Path(inv_dir)
+    d.mkdir(parents=True, exist_ok=True)
+    papers = {Path(r).name: PaperHandle.from_run(Path(r).name, Path(r)) for r in runs}
+    Toolbox(papers, d / "agent_log.jsonl", needs_path=d / "needs.md").save(d / "papers.json")
+    click.echo(f"investigation {d}: {', '.join(sorted(papers))}")
+
+
+@agent_group.command("tools")
+@click.option("--screen", is_flag=True, help="only the tools a screening pass may use")
+def agent_tools(screen: bool) -> None:
+    """Print the tools, the rules and their JSON schemas."""
+    import json
+
+    from .agent.loop import DEEP, SCREEN, SCREEN_TOOLS
+    from .agent.tools import SPEC
+
+    click.echo(SCREEN if screen else DEEP)
+    click.echo(json.dumps([s for s in SPEC if not screen or s["name"] in SCREEN_TOOLS], indent=1))
+
+
+@agent_group.command("call")
+@click.argument("inv_dir", type=click.Path(exists=True, file_okay=False))
+@click.argument("tool")
+@click.option("--args", "args_json", default="{}", help="tool arguments as JSON")
+def agent_call(inv_dir: str, tool: str, args_json: str) -> None:
+    """Call one tool; prints its result with a result_id to cite as evidence."""
+    import json
+    from pathlib import Path
+
+    from .agent.tools import Toolbox
+
+    tb = Toolbox.open(Path(inv_dir))
+    click.echo(json.dumps(tb.call(tool, **json.loads(args_json)), indent=1, default=str))
+
+
+@agent_group.command("report")
+@click.argument("inv_dir", type=click.Path(exists=True, file_okay=False))
+@click.argument("issues_json", type=click.Path(exists=True, dir_okay=False))
+@click.option("--pass", "pass_kind", type=click.Choice(["deep", "screen"]), default="deep")
+def agent_report(inv_dir: str, issues_json: str, pass_kind: str) -> None:
+    """Submit issues (a JSON list of AgentIssue); each is verified by code and kept or rejected."""
+    import json
+    from pathlib import Path
+
+    from .agent.evidence import AgentIssue, verify
+    from .agent.tools import Toolbox
+
+    d = Path(inv_dir)
+    tb = Toolbox.open(d)
+    kept, rejected = [], []
+    for raw in json.loads(Path(issues_json).read_text("utf-8")):
+        f, notes = verify(AgentIssue.model_validate(raw), tb)
+        if f is None:
+            rejected.append({"title": raw.get("title"), "reasons": notes})
+        else:
+            f.extra["pass"] = pass_kind
+            kept.append(f.model_dump(mode="json"))
+    out = d / f"agent_findings_{pass_kind}.json"
+    prev = json.loads(out.read_text("utf-8")) if out.exists() else []
+    out.write_text(json.dumps(prev + kept, indent=1), "utf-8")
+    click.echo(json.dumps({"kept": [k["finding_id"] for k in kept], "rejected": rejected},
+                          indent=1))
+
+
 @main.command("export")
 @click.argument("run_dirs", nargs=-1, required=True, type=click.Path(exists=True))
 @click.option("--out", "dest", required=True, type=click.Path(), help="zip file to write")
