@@ -65,7 +65,10 @@ def test_api_mode_dry_run(case: Path, tmp_path: Path, monkeypatch: pytest.Monkey
     assert "refuter (scripted" in md and "no benign explanation found" in md
     assert "also found by the deep pass" in md          # same quote in both passes → merged
     log = (case / "work" / "set" / "agent" / "agent_results.jsonl").read_text().splitlines()
-    assert {json.loads(x)["pass"] for x in log} == {"screen", "deep"}
+    recs = [json.loads(x) for x in log]
+    assert {r["pass"] for r in recs if "result_id" in r} == {"screen", "deep"}
+    # the API loop confirms delivery of what the model actually saw
+    assert any("delivered" in r for r in recs)
 
 
 def test_api_mode_without_provider_is_a_clear_error(case: Path,

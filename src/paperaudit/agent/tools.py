@@ -23,6 +23,7 @@ from ..detectors.t0.physics import evaluate
 
 MAX_TEXT = 6000      # characters returned per page read (more via offset / next_offset)
 MAX_CELLS = 150      # table cells per call
+MAX_CHUNK_CHARS = 7000   # serialized size of one chunk (well inside the model's view)
 MAX_POINTS = 400     # curve points per call
 MAX_HITS = 20
 
@@ -194,6 +195,7 @@ class Toolbox:
     # tagged with them, so coverage from an earlier generation is never counted again
     generations: dict[str, dict[str, str]] = field(default_factory=dict)
     vision: bool | None = None   # can the model see images? None: unknown (hosted agent)
+    via_loop: bool = False       # an API loop is running: delivery is confirmed per result
     results: dict[str, dict[str, Any]] = field(default_factory=dict)
     _text: dict[tuple[str, int], str] = field(default_factory=dict)
 
@@ -217,7 +219,7 @@ class Toolbox:
         about = args.get("paper") if isinstance(args.get("paper"), str) else None
         gen = {k: v.get(about) for k, v in self.generations.items()} if about else {}
         self.results[rid] = {"tool": tool, "args": args, "result": out, "pass": self.pass_tag,
-                             "gen": gen}
+                             "gen": gen, "via_loop": self.via_loop}
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         with self.results_path.open("a", encoding="utf-8") as fh:   # full results, for replay
             fh.write(json.dumps({"result_id": rid, **self.results[rid]}, default=str) + "\n")
@@ -259,6 +261,8 @@ class Toolbox:
             for line in tb.results_path.read_text("utf-8").splitlines():
                 if line.strip():
                     r = json.loads(line)
+                    if "delivered" in r:
+                        continue
                     tb.results[r["result_id"]] = {"tool": r["tool"], "args": r["args"],
                                                   "result": r["result"],
                                                   "pass": r.get("pass", ""),
@@ -467,8 +471,19 @@ class Toolbox:
                              'FROM "values" WHERE table_id=? ORDER BY rowid', (table,)).fetchall()
         if not rows:
             raise KeyError(f"no table {table!r} in {paper}")
-        o = max(0, int(offset))
-        part = rows[o:o + MAX_CELLS]
+        o = int(offset)
+        if o < 0 or (o >= len(rows) and o != 0):
+            raise ValueError(f"offset {o} is outside {table} ({len(rows)} cells)")
+        # a chunk is bounded by size as well as count, so a whole chunk fits in what the model
+        # is shown at once (long cell labels used to push the end of a chunk out of view)
+        part: list[Any] = []
+        size = 0
+        for r in rows[o:o + MAX_CELLS]:
+            cell = json.dumps(list(r), default=str)
+            if part and size + len(cell) > MAX_CHUNK_CHARS:
+                break
+            part.append(r)
+            size += len(cell) + 60
         end = o + len(part)
         return {"table": table, "n_cells": len(rows), "offset": o,
                 "next_offset": end if end < len(rows) else None, "cells": [
@@ -501,6 +516,27 @@ class Toolbox:
             ids = [r[0] for r in c.execute("SELECT id FROM curves")]
         return KeyError(f"no curve {cid!r} in {paper}; curves: {ids[:20]}")
 
+    def mark_delivered(self, rid: str, full: bool) -> None:
+        """API loop: the model has answered after seeing this result (in full or shortened)."""
+        with self.results_path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"delivered": rid, "full": full}) + "\n")
+
+    def quantity(self, paper: str, vid: str) -> tuple[str, Decimal, Decimal, str]:
+        """The ledger's validated reading of a value: (raw, parsed value, half a unit in the
+        last printed place, status). Precision comes from the parsed value, which carries the
+        reading the extractor validated (decimal comma, exponent), never from re-reading raw."""
+        with self._db(paper) as c:
+            r = c.execute('SELECT raw, parsed, status FROM "values" WHERE id=?',
+                          (vid,)).fetchone()
+        if r is None:
+            raise KeyError(f"no value {vid!r} in {paper}")
+        if r[1] is None or r[2] == "extraction_failed":
+            raise ValueError(f"value {vid!r} could not be parsed ({r[0]!r})")
+        v = Decimal(r[1])
+        exp = v.as_tuple().exponent
+        half = Decimal(1).scaleb(int(exp)) / 2 if isinstance(exp, int) else Decimal(0)
+        return r[0], v, half, r[2]
+
     def values(self, paper: str, ids: list[str]) -> dict[str, tuple[str, Decimal]]:
         with self._db(paper) as c:
             out = {}
@@ -527,7 +563,7 @@ class Toolbox:
         is checked to be printed and to sit next to wording that makes it an uncertainty;
         even then the result is a lead: that the methods are independent and the conditions
         comparable is the agent's claim, not something code can verify."""
-        from .evidence import _half_unit, printed_value_with_context
+        from .evidence import printed_value_with_context
 
         seen_pairs: set[frozenset[str]] = set()
         seen_ops: set[str] = set()
@@ -547,7 +583,8 @@ class Toolbox:
         for a, b in kept:
             (ra, va), (rb, vb) = vals[a], vals[b]
             diff = vb * Decimal(str(scale_b)) - va
-            res = _half_unit(ra) + _half_unit(rb) * Decimal(str(abs(scale_b)))
+            res = self.quantity(paper, a)[2] + self.quantity(paper, b)[2] * \
+                Decimal(str(abs(scale_b)))
             rows.append({"a": a, "b": b, "a_raw": ra, "b_raw": rb, "difference": str(diff),
                          "within_rounding": abs(diff) <= res})
         out: dict[str, Any] = {"n_pairs": len(rows), "pairs": rows, "dropped": dropped,
@@ -581,7 +618,6 @@ class Toolbox:
 
         import numpy as np
 
-        from .evidence import _half_unit
 
         if not features or len(features) > 8:
             raise ValueError("give 1–8 features")
@@ -614,7 +650,7 @@ class Toolbox:
             env = {k: float(vals[v][1]) if isinstance(v, str) else float(v)
                    for k, v in r.items() if k != target}
             y.append(float(vals[r[target]][1]))
-            units.append(float(_half_unit(vals[r[target]][0])))
+            units.append(float(self.quantity(paper, r[target])[2]))
             X.append([float(evaluate(f, env)) for f in features] + ([1.0] if intercept else []))
         A, b = np.array(X), np.array(y)
         n, k = A.shape

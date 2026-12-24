@@ -115,6 +115,7 @@ def run_loop(tb: Toolbox, paper: str, step: Step, kind: str = "deep", max_steps:
     finally:
         tb.pass_tag = ""
         tb.vision = None
+        tb.via_loop = False
 
 
 def _drive(tb: Toolbox, paper: str, step: Step, kind: str, max_steps: int, context: str,
@@ -122,7 +123,9 @@ def _drive(tb: Toolbox, paper: str, step: Step, kind: str, max_steps: int, conte
            out: Outcome) -> Outcome:
     vision = bool(getattr(step, "vision", False))
     tb.vision = vision
+    tb.via_loop = True
     images: list[str] = []
+    pending: list[tuple[str, bool]] = []
     for i in range(max_steps):
         out.steps = i + 1
         user = (f"Paper under investigation: {paper}\n{context}\n\nTools (JSON schema):\n"
@@ -132,6 +135,11 @@ def _drive(tb: Toolbox, paper: str, step: Step, kind: str, max_steps: int, conte
             action = (step(system, user, ACTION_SCHEMA, images) if images  # type: ignore[call-arg]
                       else step(system, user, ACTION_SCHEMA))
             images = []
+            # the model answered after seeing the history: the results in it were delivered
+            # (in full only if they were not shortened)
+            for rid, full in pending:
+                tb.mark_delivered(rid, full)
+            pending = []
             if not isinstance(action, dict):
                 raise TypeError(f"answer is not a JSON object: {str(action)[:80]}")
         # provider, network and parse errors must not abort a whole set run
@@ -149,6 +157,9 @@ def _drive(tb: Toolbox, paper: str, step: Step, kind: str, max_steps: int, conte
                 transcript.append(f"[{i}] {name}: not allowed in this {kind} pass")
                 continue
             res = tb.call(name, **(action.get("args") or {}))
+            pending.append((res["result_id"],
+                            len(f"[{i}] {name}({json.dumps(action.get('args'))}) → "
+                                f"{json.dumps(res, default=str)}") <= LAST_FULL))
             if name == "render_page" and "image" in res and vision:
                 images = [res["image"]]
             transcript.append(f"[{i}] {name}({json.dumps(action.get('args'))}) → "

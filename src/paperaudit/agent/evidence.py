@@ -124,22 +124,30 @@ def printed_value(tb: Any, n: NumberCheck) -> tuple[str | None, str]:
     """The value the paper actually prints, never the agent's copy of it.
 
     With ``stated_value_id`` the ledger value must exist, must not be an operand, and its raw
-    text must equal ``stated``; without it, ``stated`` must occur verbatim in the paper's text
+    text (or its parsed value) must equal ``stated``; without it, ``stated`` must occur verbatim in the paper's text
     as a number (not inside a longer number). Returns (printed raw, where) or (None, why)."""
-    try:
-        Decimal(_norm_num(n.stated))
-    except ArithmeticError:
-        return None, f"stated value {n.stated!r} is not a number"
+    if not n.stated_value_id:   # with a cell id the ledger's parsed value is the number
+        try:
+            Decimal(_norm_num(n.stated))
+        except ArithmeticError:
+            return None, f"stated value {n.stated!r} is not a number"
     if n.stated_value_id:
         if n.stated_value_id in n.inputs.values():
             return None, "the printed value cannot also be an operand"
         try:
-            raw = tb.values(n.paper, [n.stated_value_id])[n.stated_value_id][0]
+            raw, value, _half, status = tb.quantity(n.paper, n.stated_value_id)
         except (KeyError, ValueError) as e:
             return None, f"stated_value_id: {e}"
-        if _norm_num(raw) != _norm_num(n.stated):
-            return None, (f"the paper prints {raw!r} at {n.stated_value_id}, not "
-                          f"{n.stated!r}")
+        if status != "ok":
+            return None, (f"the cell {n.stated_value_id} was read with status {status!r}: "
+                          "its value is not confirmed, so it cannot be a strong mismatch")
+        try:
+            same = Decimal(_norm_num(n.stated)) == value or raw.strip() == n.stated.strip()
+        except ArithmeticError:
+            same = raw.strip() == n.stated.strip()
+        if not same:
+            return None, (f"the paper prints {raw!r} (read as {value}) at "
+                          f"{n.stated_value_id}, not {n.stated!r}")
         return raw, n.stated_value_id
     flat = re.sub(r"\s+", " ", tb.full_text(n.paper))
     want = _canon(n.stated)
@@ -165,8 +173,9 @@ def printed_value_with_context(tb: Any, paper: str, stated: str, value_id: str |
     if raw is None:
         return None, {"verified": False, "why": where}
     try:
-        u = abs(Decimal(raw.replace("−", "-").replace(",", "")))
-    except ArithmeticError:
+        u = (abs(tb.quantity(paper, value_id)[1]) if value_id
+             else abs(Decimal(_norm_num(raw))))
+    except (ArithmeticError, KeyError, ValueError):
         return None, {"verified": False, "why": f"{raw!r} is not a number"}
     if not u.is_finite() or u == 0:
         return None, {"verified": False, "why": "the uncertainty must be finite and positive"}
@@ -262,9 +271,13 @@ def verify(issue: AgentIssue, tb: Toolbox) -> tuple[Finding | None, list[str]]:
         if "error" in out:
             notes.append(f"number check could not be recomputed: {out['error']}")
             continue
-        stated = Decimal(printed.replace("−", "-").replace(",", ""))
+        if n.stated_value_id:   # the ledger's validated reading, not a re-read of the raw text
+            _raw, stated, half, _st = tb.quantity(n.paper, n.stated_value_id)
+        else:
+            stated = Decimal(_norm_num(printed))
+            half = _half_unit(printed)
         computed = Decimal(str(out["value"]))
-        if abs(computed - stated) <= _half_unit(printed):
+        if abs(computed - stated) <= half:
             notes.append(f"recomputed {n.expr} = {computed:.6g} agrees with the printed "
                          f"{printed}: dropped")
             continue
@@ -272,7 +285,8 @@ def verify(issue: AgentIssue, tb: Toolbox) -> tuple[Finding | None, list[str]]:
                      "arithmetic and that the operands and printed value exist, not that the "
                      "formula is the right one")
         evidence.append({"kind": "number", "result_id": out["result_id"], "expr": n.expr,
-                         "computed": str(computed), "stated": printed, "printed_at": where})
+                         "computed": str(computed), "stated": printed,
+                         "stated_value": str(stated), "printed_at": where})
         anchors.append(Anchor(doc_id=tb.papers[n.paper].doc_id,
                               page=tb.value_page(n.paper, n.stated_value_id
                                                  or next(iter(n.inputs.values()), "")),

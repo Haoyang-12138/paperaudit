@@ -18,7 +18,8 @@ def _results(inv: Path) -> dict[str, dict[str, Any]]:
         for line in path.read_text("utf-8").splitlines():
             if line.strip():
                 r = json.loads(line)
-                out[r["result_id"]] = r
+                if "result_id" in r:          # delivery records have no result of their own
+                    out[r["result_id"]] = r
     return out
 
 
