@@ -165,7 +165,7 @@ def outcomes(syn: dict[str, Any], status: dict[str, str], deep_done: set[str]
             o = "issues"
         elif gp.name in deep_done:
             o = "nothing_found_deep"
-        elif status.get(gp.name) == "screen_found_nothing":
+        elif status.get(gp.name) == "screen_found_nothing":   # screen_incomplete stays out
             o = "nothing_found_screen"
         else:
             o = "baseline_only"

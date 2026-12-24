@@ -49,6 +49,16 @@ other papers. List anything that deserves a closer look, each with a quote or to
 anchor. When in doubt, list it: missing a problem costs far more than a second look.
 """ + RULES
 
+def prompt_version(text: str) -> str:
+    """Short content hash of a prompt: findings record which prompt produced them, so runs
+    with different prompts can be told apart and compared."""
+    import hashlib
+
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
+
+
+PROMPT_VERSIONS = {"deep": prompt_version(DEEP), "screen": prompt_version(SCREEN)}
+
 SCREEN_TOOLS = {"list_papers", "paper_info", "read_page", "render_page", "find_text",
                 "get_table", "get_curve"}
 
@@ -110,6 +120,7 @@ def run_loop(tb: Toolbox, paper: str, step: Step, kind: str = "deep", max_steps:
                     out.rejected.append({"issue": raw, "reasons": notes})
                 else:
                     f.extra["pass"] = kind
+                    f.extra["prompt_version"] = PROMPT_VERSIONS[kind]
                     out.findings.append(f)
             transcript.append(f"[{i}] reported {len(action.get('issues') or [])} issue(s); "
                               f"{len(out.findings)} verified so far")
