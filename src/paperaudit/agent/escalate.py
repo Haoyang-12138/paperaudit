@@ -3,6 +3,8 @@
 A paper is escalated when any of these holds:
 
 * ``baseline_core``  — a baseline detector reported a minor-or-worse candidate on a main result;
+* ``baseline_open``  — a major-or-worse candidate whose bearing on the main results is unknown
+  (no claim card): it cannot be ruled out, so it counts, with a lower weight;
 * ``cross_paper``    — a cross-paper match on it is a P-candidate or P-strong;
 * ``screen``         — the agent screen reported at least one verified, anchored suspicion;
 * ``seed`` / ``related`` — it is the seed paper, or shares the seed's first author, device,
@@ -22,7 +24,7 @@ SEVERE = {"minor", "major", "critical"}
 P_CLASSES = {"P-candidate", "P-strong"}
 WEAK_CLASSES = {"reporting_issue", "undetermined"}
 WEIGHT = {"seed": 100, "cross_paper": 40, "baseline_core": 30, "related": 20,
-          "cross_paper_weak": 15, "screen": 10}
+          "cross_paper_weak": 15, "baseline_open": 12, "screen": 10}
 
 
 @dataclass
@@ -51,6 +53,9 @@ def reasons_for(p: PaperFacts) -> list[str]:
     if any(f.get("status") == "candidate" and f.get("severity") in SEVERE
            and (f.get("extra") or {}).get("core") for f in p.baseline):
         r.append("baseline_core")
+    elif any(f.get("status") == "candidate" and f.get("severity") in ("major", "critical")
+             and (f.get("extra") or {}).get("core") is None for f in p.baseline):
+        r.append("baseline_open")
     classes = {(f.get("extra") or {}).get("reuse_class") or "undetermined" for f in p.cross}
     if classes & P_CLASSES:
         r.append("cross_paper")
@@ -69,6 +74,9 @@ def plan(papers: list[PaperFacts], budget: int) -> list[Decision]:
         r = reasons_for(p)
         if r:
             out.append(Decision(p.name, "deep", r, sum(WEIGHT[x] for x in r)))
+        elif p.screened and any(f.get("status") == "candidate" and f.get("severity") in SEVERE
+                                for f in p.baseline):
+            out.append(Decision(p.name, "screen_nothing_baseline_open", []))
         elif p.screened:
             out.append(Decision(p.name, "screen_found_nothing", []))
         else:
@@ -84,4 +92,6 @@ LABEL = {"deep": "investigated in depth",
          "screen_found_nothing": "screen found nothing (not the same as clean)",
          "not_screened": "not screened",
          "screen_incomplete": "screen stopped at its step budget (incomplete, not clean)",
-         "screen_partial": "screen read less than half the pages (partial, not clean)"}
+         "screen_partial": "screen read less than half the pages (partial, not clean)",
+         "screen_nothing_baseline_open": "screen added nothing; baseline issues remain open "
+                                         "(not on a main result)"}
