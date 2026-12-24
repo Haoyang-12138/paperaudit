@@ -70,3 +70,13 @@ def coverage(inv: Path, tb: Any, passes: tuple[str, ...] = ("screen", "deep", ""
 def describe(c: dict[str, Any]) -> str:
     t = f", {len(c['tables_opened'])}/{c['n_tables']} tables" if c["n_tables"] else ""
     return f"{len(c['pages_read'])}/{c['n_pages']} pages{t}"
+
+
+def pass_complete(inv: Path, tb: Any, kind: str, paper: str) -> tuple[bool, str]:
+    """The one completion gate for hosted and API passes: the pass read every page of the
+    paper (delivered text ranges, or images delivered to a model that sees them). Calls a
+    hosted agent made without ``--pass`` are attributed to either pass."""
+    c = coverage(inv, tb, passes=(kind, ""))[paper]
+    if c["complete"]:
+        return True, describe(c)
+    return False, f"read {describe(c)}; every page is required"

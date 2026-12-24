@@ -21,7 +21,7 @@ from typing import Any
 
 from ..models import Finding
 from ..review.triage import refute
-from .coverage import coverage, describe
+from .coverage import coverage, describe, pass_complete
 from .escalate import LABEL, Decision, PaperFacts, plan
 from .group import RELATED, GroupPaper, PaperMeta, group_section, outcomes, synthesize
 from .loop import MAX_ERRORS, Step, run_loop
@@ -93,13 +93,18 @@ def pass_key(kind: str, context: str) -> str:
     return hashlib.sha256("\x00".join(parts).encode("utf-8")).hexdigest()[:16]
 
 
-def _valid(path: Path, keys: dict[str, str], stale: list[str], kind: str) -> set[str]:
-    """Papers whose finished pass is still valid. A list (older format) or a different key
-    means the pass is stale."""
+def _valid(path: Path, keys: dict[str, str], stale: list[str], kind: str,
+           inv: Path | None = None, tb: Any = None) -> set[str]:
+    """Papers whose finished pass is still valid: same version key, and — revalidated every
+    time, whoever wrote the record — the pass meets the completion gate. A list (older
+    format), a different key or a pass that did not read every page is not valid."""
+    from .coverage import pass_complete
+
     data = _load(path) or {}
     if isinstance(data, list):
         data = {n: "" for n in data}
-    ok = {n for n, k in data.items() if n in keys and k == keys[n]}
+    ok = {n for n, k in data.items() if n in keys and k == keys[n]
+          and (tb is None or pass_complete(inv or path.parent, tb, kind, n)[0])}
     stale += [f"{kind}:{n}" for n in sorted(set(data) - ok) if n in keys]
     return ok
 
@@ -149,7 +154,9 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
             for kind in ("screen", "deep")}
     (inv / "keys.json").write_text(json.dumps(keys, indent=1), "utf-8")
     stale: list[str] = []
-    screened = _valid(inv / "screened.json", keys["screen"], stale, "screen")
+    screened = _valid(inv / "screened.json", keys["screen"], stale, "screen", inv, tb)
+    (inv / "screened.json").write_text(
+        json.dumps({n: keys["screen"][n] for n in sorted(screened)}, indent=1), "utf-8")
 
     if screen_step is not None:
         for n in handles:
@@ -160,7 +167,7 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
             # a rerun of an incomplete pass supersedes its earlier findings
             screen_found = [f for f in screen_found if by_doc.get(f["doc_id"]) != n]
             screen_found += [f.model_dump(mode="json") for f in res.findings]
-            short = not coverage(inv, tb, passes=("screen", ""))[n]["complete"]
+            short = not pass_complete(inv, tb, "screen", n)[0]
             if res.stopped in ("budget", "error") or short:   # resumed on the next run
                 incomplete["screen"] = sorted({*incomplete["screen"], n})
                 incomplete.setdefault("why", {})[f"screen:{n}"] = (
@@ -183,7 +190,10 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
                                  if r in RELATED])
              for n in handles]
     decisions = plan(facts, budget)
-    deep_done = _valid(inv / "deep_done.json", keys["deep"], stale, "deep")
+    deep_done = _valid(inv / "deep_done.json", keys["deep"], stale, "deep", inv, tb)
+    # persist only what is valid now: a record that fails the gate is removed, not kept
+    (inv / "deep_done.json").write_text(
+        json.dumps({n: keys["deep"][n] for n in sorted(deep_done)}, indent=1), "utf-8")
     if deep_step is not None:
         for d in decisions:
             if d.status == "deep" and d.paper not in deep_done:
@@ -191,7 +201,7 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
                                context=contexts[d.paper])
                 deep_found = [f for f in deep_found if by_doc.get(f["doc_id"]) != d.paper]
                 deep_found += [f.model_dump(mode="json") for f in res.findings]
-                short = not coverage(inv, tb, passes=("deep", ""))[d.paper]["complete"]
+                short = not pass_complete(inv, tb, "deep", d.paper)[0]
                 if res.stopped in ("budget", "error") or short:   # resumed on the next run
                     incomplete["deep"] = sorted({*incomplete["deep"], d.paper})
                     incomplete.setdefault("why", {})[f"deep:{d.paper}"] = (
