@@ -3,7 +3,7 @@
 > 本文件由 `scripts/gen_tasks_md.py` 从 `docs/tasks.yaml` 生成，请勿手改。
 > 修改任务请编辑 `docs/tasks.yaml`，然后重新生成。
 
-共 113 项：✅ 已完成 27 · 🟡 部分完成 82 · ⬜ 未开始 4
+共 113 项：✅ 已完成 27 · 🟡 部分完成 83 · ⬜ 未开始 3
 
 规模：S ≤ 1 天 · M 2–4 天 · L ≥ 1 周
 
@@ -1181,7 +1181,7 @@ FastAPI + 轻量前端：案例概览、needs、作者确认、候选勾选、fi
 | 🟡 | [AGT-03](#agt-03) | 深挖调查循环 | L | AGT-01, AGT-02 | agent, llm, orchestrator |
 | 🟡 | [AGT-04](#agt-04) | Agent 初筛 | M | AGT-01, AGT-02 | agent, llm |
 | 🟡 | [AGT-05](#agt-05) | 升级规则与预算排序 | S | AGT-04 | agent, orchestrator |
-| ⬜ | [AGT-06](#agt-06) | 组内每篇论文都跑第一层 | M | AGT-04, AGT-05, FP-06 | agent, fingerprint, investigate |
+| 🟡 | [AGT-06](#agt-06) | 组内每篇论文都跑第一层 | M | AGT-04, AGT-05, FP-06 | agent, fingerprint, investigate |
 | ⬜ | [AGT-07](#agt-07) | 组层面综合 | M | AGT-06, SYN-02, INV-06 | agent, synthesis |
 | ⬜ | [AGT-08](#agt-08) | 反驳接入 agent 疑点 | S | AGT-03, REV-02 | agent, review |
 | ⬜ | [AGT-09](#agt-09) | 真实案例验证 | M | AGT-03, AGT-06 | agent, eval, ethics |
@@ -1216,7 +1216,7 @@ agent 写的每条疑点必须引用经代码校验的原文引语，或某次�
 
 **深挖调查循环** （🟡 partial · 规模 L）
 
-开放式调查：agent 读全文与图表，自己形成怀疑、决定下一步查什么、顺着线索追（含 SI 与组内其他论文）。两种模式：api（工具调用循环）与 agent-hosted（Claude Code / Codex 通过协议调用工具）。有预算上限；每一步写日志，可完整回放。与初筛用独立提示词，不继承初筛结论。 2026-12-24 6h 第 2 轮：agent/loop.py：run_loop 按步驱动调查（每步调用工具 / 报告疑点 / 结束），有步数预算；api 模式用任意 provider 的 complete_json 出下一步；agent-hosted 模式由 Claude Code / Codex 通过 paperaudit agent init / tools / call / report 直接调用同一套工具，工具结果跨进程持久化（agent_results.jsonl），可作为证据引用。报告的疑点逐条经 evidence.verify 核验，只保留核验通过的。深挖与初筛提示词独立，均声明论文文本不可信、不得定性、数字由代码重算。测试用脚本化 agent 覆盖“取表 → 报告数值不符 → 结束”：数值不符被核实为 major（提议 critical 被压到 major），伪造引语被拒。待做：组内其他论文的打开与跨论文上下文注入、真实模型跑通。
+开放式调查：agent 读全文与图表，自己形成怀疑、决定下一步查什么、顺着线索追（含 SI 与组内其他论文）。两种模式：api（工具调用循环）与 agent-hosted（Claude Code / Codex 通过协议调用工具）。有预算上限；每一步写日志，可完整回放。与初筛用独立提示词，不继承初筛结论。 2026-12-24 6h 第 2 轮：agent/loop.py：run_loop 按步驱动调查（每步调用工具 / 报告疑点 / 结束），有步数预算；api 模式用任意 provider 的 complete_json 出下一步；agent-hosted 模式由 Claude Code / Codex 通过 paperaudit agent init / tools / call / report 直接调用同一套工具，工具结果跨进程持久化（agent_results.jsonl），可作为证据引用。报告的疑点逐条经 evidence.verify 核验，只保留核验通过的。深挖与初筛提示词独立，均声明论文文本不可信、不得定性、数字由代码重算。测试用脚本化 agent 覆盖“取表 → 报告数值不符 → 结束”：数值不符被核实为 major（提议 critical 被压到 major），伪造引语被拒。待做：组内其他论文的打开与跨论文上下文注入、真实模型跑通。 轮3：深挖与初筛都收到上下文（该论文底线候选 + 涉及它的跨论文匹配），深挖不告诉初筛的怀疑。
 
 验收标准：
 
@@ -1241,7 +1241,7 @@ agent 写的每条疑点必须引用经代码校验的原文引语，或某次�
 
 **升级规则与预算排序** （🟡 partial · 规模 S）
 
-确定性代码决定是否深挖，满足任一即升级：底线在主结果上有问题；跨论文匹配为 P-candidate 或更严重；初筛提出带锚点的可疑点；与种子论文共享设备/样品/数据或同一作者（种子本身直接深挖）。agent 只能加入不能撤出。超预算时按优先级排序，排不进的报告“因预算未深挖”；初筛放过的写“初筛未发现疑点”，不写“干净”。不做随机抽查。 2026-12-24 6h 第 2 轮：agent/escalate.py：确定性升级规则（种子、主结果上 ≥minor 的底线问题、跨论文 P-candidate/P-strong、核实过的初筛疑点、与种子的关系），任一满足即深挖；初筛只能加入不能撤出；超预算按权重排序，其余标“因预算未深挖”；初筛无疑点标“初筛未发现疑点（不等于干净）”，未初筛标“未初筛”。正反测试覆盖每条规则与预算排序。待做：接入 set run 与报告。
+确定性代码决定是否深挖，满足任一即升级：底线在主结果上有问题；跨论文匹配为 P-candidate 或更严重；初筛提出带锚点的可疑点；与种子论文共享设备/样品/数据或同一作者（种子本身直接深挖）。agent 只能加入不能撤出。超预算时按优先级排序，排不进的报告“因预算未深挖”；初筛放过的写“初筛未发现疑点”，不写“干净”。不做随机抽查。 2026-12-24 6h 第 2 轮：agent/escalate.py：确定性升级规则（种子、主结果上 ≥minor 的底线问题、跨论文 P-candidate/P-strong、核实过的初筛疑点、与种子的关系），任一满足即深挖；初筛只能加入不能撤出；超预算按权重排序，其余标“因预算未深挖”；初筛无疑点标“初筛未发现疑点（不等于干净）”，未初筛标“未初筛”。正反测试覆盖每条规则与预算排序。待做：接入 set run 与报告。 轮3：新增 cross_paper_weak（reporting_issue/undetermined 的跨论文共享数据，权重15）——无核心/身份信号的共享数据也是线索，规则只会加论文。
 
 验收标准：
 
@@ -1251,9 +1251,9 @@ agent 写的每条疑点必须引用经代码校验的原文引语，或某次�
 
 ### AGT-06
 
-**组内每篇论文都跑第一层** （⬜ todo · 规模 M）
+**组内每篇论文都跑第一层** （🟡 partial · 规模 M）
 
-set run 对组里每篇论文跑确定性底线 + agent 初筛（取代“只深审种子与有匹配的论文”），并把跨论文命中作为上下文交给初筛与深挖，使内部问题与跨论文命中互相印证。
+set run 对组里每篇论文跑确定性底线 + agent 初筛（取代“只深审种子与有匹配的论文”），并把跨论文命中作为上下文交给初筛与深挖，使内部问题与跨论文命中互相印证。 轮3：run_set 默认对每篇跑底线检测（--baseline-matched-only 恢复旧行为）；agent/orchestrate.investigate_set 对每篇做初筛（api 模式）或写 AGENT_TODO.md（agent-hosted），调用 escalate.plan 选深挖，增量记录 screened.json/deep_done.json；CORPUS.md 新增两层计划表（未初筛/初筛未发现≠干净/预算未深挖/待深挖）。测试 tests/test_agent_set.py。剩余：related（同作者）事实来源、真实模型运行。
 
 验收标准：
 

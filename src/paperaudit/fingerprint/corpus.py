@@ -746,15 +746,16 @@ def coverage(papers: list[Paper]) -> list[dict[str, Any]]:
 
 
 def run_set(pdfs: list[Path], out: Path, seed: Path | None = None,
-            deep_all: bool = False) -> dict[str, Any]:
-    """Compare a paper set; deep-audit only where a trigger fires.
+            deep_all: bool = True, budget: int = 5, screen_step: Any = None,
+            deep_step: Any = None) -> dict[str, Any]:
+    """Compare a paper set and investigate it in two tiers (HANDOVER.md section 2.1).
 
-    Every paper is fingerprinted (extraction only). Single-paper detectors then run on the seed
-    and on papers with a cross-paper match — not on the whole set: the reviews found that
-    deep-auditing a group's other papers without a trigger rarely pays (``deep_all`` overrides,
-    and the report says so)."""
+    Tier 1 on every paper: fingerprints, the single-paper baseline detectors, and an agent
+    screen when a screening agent is available. Escalation rules then choose the papers for a
+    deep agent investigation (``budget`` of them). ``deep_all=False`` restores the old
+    behaviour of running the baseline only on the seed and on papers with a match."""
     out.mkdir(parents=True, exist_ok=True)
-    papers = [index_pdf(p, out / "papers") for p in pdfs]
+    papers = [index_pdf(p, out / "papers", deep=deep_all) for p in pdfs]
     findings = compare(papers)
     hit = {an.doc_id for f in findings for an in f.anchors}
     deep = [i for i, p in enumerate(papers)
@@ -762,6 +763,12 @@ def run_set(pdfs: list[Path], out: Path, seed: Path | None = None,
     for i in deep:
         papers[i] = index_pdf(pdfs[i], out / "papers", deep=True)
     skipped = [p.name for i, p in enumerate(papers) if i not in deep]
+    from ..agent.orchestrate import investigate_set, plan_section
+
+    inv = investigate_set(papers, [f.model_dump(mode="json") for f in findings], out,
+                          seed=next((papers[i].name for i, q in enumerate(pdfs) if q == seed),
+                                    None), budget=budget, screen_step=screen_step,
+                          deep_step=deep_step)
     table, recurring = recurrence([papers[i] for i in deep])
     (out / "findings.json").write_text(
         json.dumps([f.model_dump(mode="json") for f in findings], indent=1), "utf-8")
@@ -788,8 +795,9 @@ def run_set(pdfs: list[Path], out: Path, seed: Path | None = None,
         L.append("None at the tested scope (table rows, rare numbers, calibrated curves).")
     L += match_sections(findings)
     L += control_section(out.parent.parent, papers, [papers[i] for i in deep])
-    L += ["", "## Deep audits", "",
-          ("All papers (deep_all)." if deep_all else
+    L += plan_section(inv)
+    L += ["", "## Baseline audits", "",
+          ("Every paper (tier 1)." if deep_all else
            f"Seed and papers with a cross-paper match: {len(deep)}. Fingerprint only, no "
            f"trigger: {', '.join(skipped) if skipped else 'none'}."),
           "", "## Recurrence (open findings per deep-audited paper and detector)", ""]
@@ -809,4 +817,6 @@ def run_set(pdfs: list[Path], out: Path, seed: Path | None = None,
     return {"papers": [p.name for p in papers], "coverage": cov,
             "deep": [papers[i].name for i in deep],
             "fingerprint_only": skipped, "matches": len(findings),
-            "recurring": recurring, "report": str(out / "CORPUS.md")}
+            "recurring": recurring, "report": str(out / "CORPUS.md"),
+            "plan": [{"paper": d.paper, "status": d.status, "reasons": d.reasons}
+                     for d in inv["decisions"]]}
