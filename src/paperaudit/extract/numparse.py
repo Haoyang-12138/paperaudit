@@ -35,7 +35,8 @@ _EXP_X10 = (
     rf"\s?[×xX*·]\s?10\s?(?:\^|\*\*)?\s?"
     rf"(?:(?P<x_sign>[{MINUS_CHARS}+])?\s?(?P<x_digits>\d+)|(?P<x_sup>[⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+))"
 )
-_POW10 = r"10(?P<p_sup>[⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)"
+_POW10 = (r"10(?:(?P<p_sup>[⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)"
+          rf"|(?:\^|\*\*)\s?(?P<p_sign>[{MINUS_CHARS}+])?(?P<p_digits>\d+))")
 _UNIT = r"(?P<unit>%|‰|[A-Za-zµμ°Ω][A-Za-zµμ°Ω/²³⁻¹·]*)"
 
 NUMBER_RE = re.compile(
@@ -115,7 +116,11 @@ def _build(m: re.Match, text: str) -> ParsedNumber:
     exponent = 0
     if m.group("pow10"):
         mantissa = "1"
-        exponent = int(m.group("p_sup").translate(SUPERSCRIPT))
+        if m.group("p_sup"):
+            exponent = int(m.group("p_sup").translate(SUPERSCRIPT))
+        else:   # 10^-13, 10**-13
+            ps = m.group("p_sign") or "+"
+            exponent = int(m.group("p_digits")) * (-1 if ps in MINUS_CHARS and ps != "+" else 1)
         decimals = 0
         notes.append("bare_power_of_ten")
     else:
@@ -132,6 +137,10 @@ def _build(m: re.Match, text: str) -> ParsedNumber:
             else:
                 xs = m.group("x_sign") or "+"
                 exponent = int(m.group("x_digits")) * (-1 if xs in MINUS_CHARS and xs != "+" else 1)
+                tail = m.group(0)[m.group(0).rfind("10"):]
+                if re.fullmatch(r"10[−\-+]?\d+\S*", tail.split()[0] if tail.split() else ""):
+                    # "× 10−13" / "×1013": a superscript flattened by text extraction
+                    notes.append("flattened_exponent")
         if "," in mantissa:
             notes.append("thousands_separator")
 
@@ -171,7 +180,32 @@ def find_numbers(text: str) -> list[ParsedNumber]:
     return out
 
 
-def parse_number(token: str) -> ParsedNumber:
+DECIMAL_COMMA = re.compile(r"^[−\-+]?\d+,\d+$")
+
+
+def uses_decimal_comma(tokens: list[str]) -> bool:
+    """Do these cells (one table or column) write decimals with a comma (``3,14``)? Only when
+    no cell uses a decimal point and at least one comma group is not three digits long, so
+    ``1,234`` (a thousands separator) stays a thousands separator."""
+    toks = [t.strip() for t in tokens if t and t.strip()]
+    if not toks or any("." in t for t in toks):
+        return False
+    commas = [t for t in toks if DECIMAL_COMMA.match(t)]
+    return bool(commas) and any(len(t.split(",")[1]) != 3 for t in commas)
+
+
+def parse_number(token: str, decimal_comma: bool = False) -> ParsedNumber:
+    """``decimal_comma``: the token comes from a table that writes ``3,14`` for 3.14 (see
+    ``uses_decimal_comma``); the comma is then read as the decimal point."""
+    if decimal_comma and DECIMAL_COMMA.match(token.strip()):
+        p = parse_number(token.strip().replace(",", "."))
+        p.raw = token
+        p.notes.append("decimal_comma")
+        return p
+    return _parse_number(token)
+
+
+def _parse_number(token: str) -> ParsedNumber:
     """Parse a single token such as a table cell: ``'−105.214'``, ``'1.85 ± 0.02'``, ``'≈5 %'``."""
     s = token.strip()
     qualifier = None

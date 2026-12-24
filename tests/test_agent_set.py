@@ -619,3 +619,15 @@ def test_library_and_ledger_contents_enter_the_key(pdfs: list[Path], tmp_path: P
         c.execute('UPDATE "values" SET raw = raw || \'9\' WHERE rowid = (SELECT min(rowid) '
                   'FROM "values")')
     assert ledger_digest(db) != before
+
+
+def test_corpus_json_mirrors_the_report(pdfs: list[Path], tmp_path: Path) -> None:
+    s = run_set(pdfs, tmp_path / "set", seed=pdfs[0], screen_step=_screen([]))
+    data = json.loads((tmp_path / "set" / "CORPUS.json").read_text())
+    assert data["schema"] == "paperaudit.corpus/1"
+    by = {p["paper"]: p for p in data["papers"]}
+    assert set(by) == {"seed", "reuse", "other"}
+    assert by["seed"]["status"] == {d["paper"]: d["status"] for d in s["plan"]}["seed"]
+    assert data["cross_paper_matches"] and data["agent_issues"]
+    assert all("verification_notes" in i for i in data["agent_issues"])
+    assert "limitations" in data and "clean" not in json.dumps(data["papers"]).lower()

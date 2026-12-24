@@ -29,6 +29,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from decimal import Decimal
 from itertools import pairwise
+from typing import Any
 
 from .captions import Located
 from .layout import DocumentLayout, Line, group_lines
@@ -261,6 +262,25 @@ def _make_cell(row: int, col: int, words: list[Word], uncertain: bool) -> Cell:
     return cell
 
 
+def _apply_decimal_comma(table: Any) -> None:
+    """A table that writes decimals with commas (3,14) is re-read with the comma as the
+    decimal point; ``1,234``-style thousands separators are left alone (see
+    ``numparse.uses_decimal_comma``)."""
+    from .numparse import DECIMAL_COMMA, uses_decimal_comma
+
+    raws = [c.raw for r in table.rows for c in r.cells[1:] if c.raw]
+    if not uses_decimal_comma(raws):
+        return
+    for r in table.rows:
+        for c in r.cells[1:]:
+            if c.raw and DECIMAL_COMMA.match(c.raw.strip()) and c.status in ("ok", "text"):
+                pn = parse_number(c.raw, decimal_comma=True)
+                if pn.status == "ok":
+                    c.value, c.decimals, c.status = pn.value, pn.decimals, "ok"
+                    c.notes.append("decimal comma (table uses commas for decimals)")
+    table.notes.append("decimal commas: values read with ',' as the decimal point")
+
+
 def _rule_header_end(rows: list[Line], rules: list[float]) -> int | None:
     """Index of the first body row, taken from the first horizontal rule that separates rows.
 
@@ -374,6 +394,7 @@ def build_table(words: list[Word], table_id: str, caption: str, page: int,
 
     _merge_vertical_text(table)
     _fill_group_labels(table)
+    _apply_decimal_comma(table)
 
     # Safety gate: a header with more cells than detected columns means columns were merged.
     # Values may sit under the wrong header, so none of them may be used with confidence.

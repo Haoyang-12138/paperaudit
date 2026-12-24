@@ -439,6 +439,50 @@ def summary_section(result: dict[str, Any], cross: list[dict[str, Any]],
             "", "Everything below is a lead for a person to check, not a conclusion.", ""]
 
 
+def report_json(result: dict[str, Any], cross: list[dict[str, Any]]) -> dict[str, Any]:
+    """The set report in machine-readable form (CORPUS.json), next to CORPUS.md: every paper
+    with its status, reasons, what agents read and its outcome; cross-paper matches; agent
+    issues with their evidence and refuter notes; group-level patterns; and the open
+    limitations (incomplete passes, unanswered tasks, stale passes). No conclusions about
+    intent — the same leads as the Markdown report."""
+    from .coverage import describe as _describe
+
+    cov = result.get("coverage") or {}
+    group = result["group"]
+    return {
+        "schema": "paperaudit.corpus/1",
+        "papers": [{"paper": d.paper, "status": d.status, "status_label": LABEL[d.status],
+                    "reasons": d.reasons,
+                    "read_by_agents": _describe(cov[d.paper]) if d.paper in cov else None,
+                    "deep_done": d.paper in result["deep_done"]}
+                   for d in result["decisions"]],
+        "cross_paper_matches": [{"finding_id": f.get("finding_id"),
+                                 "detector": f.get("detector"),
+                                 "reuse_class": (f.get("extra") or {}).get("reuse_class"),
+                                 "observed": f.get("observed"),
+                                 "anchors": f.get("anchors")} for f in cross],
+        "agent_issues": [{"pass": kind, "finding_id": f["finding_id"], "doc_id": f["doc_id"],
+                          "severity": f["severity"], "observed": f["observed"],
+                          "evidence": (f.get("extra") or {}).get("evidence", []),
+                          "verification_notes": (f.get("extra") or {}).get(
+                              "verification_notes", []),
+                          "refuter": f.get("refuter")}
+                         for kind in ("screen", "deep")
+                         for f in result[f"{kind}_findings"]],
+        "group": {"candidate_patterns": [{"kind": p.kind, "papers": p.papers,
+                                          "people": p.authors, "years": p.years,
+                                          "directions": p.directions}
+                                         for p in group["patterns"] if p.candidate],
+                  "negatives": [gp.name for gp in group["negatives"]],
+                  "shared_data": group.get("cross")},
+        "limitations": {"incomplete": result.get("incomplete"),
+                        "unanswered_tasks": result.get("unanswered"),
+                        "stale_reruns": result.get("stale"),
+                        "refuter_pending": result.get("refuter_pending"),
+                        "refuter_ran": result.get("refuter_ran")},
+    }
+
+
 def plan_section(result: dict[str, Any]) -> list[str]:
     L = ["", "## Investigation plan (two tiers)", "",
          ("Every paper got the baseline detectors. Escalation rules decide which papers an "
