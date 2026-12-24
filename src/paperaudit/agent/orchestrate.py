@@ -19,7 +19,10 @@ import json
 from pathlib import Path
 from typing import Any
 
+from ..models import Finding
+from ..review.triage import refute
 from .escalate import LABEL, Decision, PaperFacts, plan
+from .group import RELATED, GroupPaper, PaperMeta, group_section, synthesize
 from .loop import Step, run_loop
 from .tools import PaperHandle, Toolbox
 
@@ -41,7 +44,9 @@ def context_for(name: str, baseline: list[dict[str, Any]], cross: list[dict[str,
 def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
                     seed: str | None = None, budget: int = 5,
                     screen_step: Step | None = None, deep_step: Step | None = None,
-                    screen_steps: int = 12, deep_steps: int = 40) -> dict[str, Any]:
+                    screen_steps: int = 12, deep_steps: int = 40,
+                    meta: dict[str, PaperMeta] | None = None, refuter: Any = None,
+                    agent_family: str | None = None) -> dict[str, Any]:
     """``papers`` are fingerprint ``Paper`` objects whose runs include the baseline."""
     inv = out / "agent"
     inv.mkdir(parents=True, exist_ok=True)
@@ -75,7 +80,10 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
 
     facts = [PaperFacts(n, baseline=baseline[n], cross=on(n, cross),
                         screen=[f for f in screen_found if by_doc.get(f["doc_id"]) == n],
-                        seed=(n == seed), screened=n in screened) for n in handles]
+                        seed=(n == seed), screened=n in screened,
+                        related=[r for r in [(meta or {}).get(n, PaperMeta()).relation]
+                                 if r in RELATED])
+             for n in handles]
     decisions = plan(facts, budget)
     deep_done: set[str] = set(_load(inv / "deep_done.json") or [])
     if deep_step is not None:
@@ -87,9 +95,27 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
                 deep_done.add(d.paper)
         deep_path.write_text(json.dumps(deep_found, indent=1), "utf-8")
         (inv / "deep_done.json").write_text(json.dumps(sorted(deep_done)), "utf-8")
+    pending = 0
+    if refuter is not None:   # AGT-08: a benign explanation for every agent issue
+        for path, found in ((screen_path, screen_found), (deep_path, deep_found)):
+            todo = [Finding.model_validate(f) for f in found]
+            for n in handles:
+                mine = [f for f in todo if by_doc.get(f.doc_id) == n and not f.refuter.model]
+                if mine:
+                    pending += refute(mine, refuter, tb.full_text(n), agent_family)
+            if todo:
+                found[:] = [f.model_dump(mode="json") for f in todo]
+                path.write_text(json.dumps(found, indent=1), "utf-8")
     (inv / "plan.json").write_text(json.dumps([d.__dict__ for d in decisions], indent=1), "utf-8")
     _todo(inv, decisions, screened, deep_done, contexts)
-    return {"decisions": decisions, "screen_findings": screen_found,
+    status = {d.paper: d.status for d in decisions}
+    group = synthesize([GroupPaper(
+        n, status[n],
+        [Finding.model_validate(f) for f in baseline[n]
+         + [g for g in screen_found + deep_found if by_doc.get(g["doc_id"]) == n]],
+        (meta or {}).get(n, PaperMeta())) for n in handles])
+    return {"decisions": decisions, "screen_findings": screen_found, "group": group,
+            "refuter_pending": pending, "refuter_ran": refuter is not None,
             "deep_findings": deep_found, "deep_done": sorted(deep_done)}
 
 
@@ -126,5 +152,20 @@ def plan_section(result: dict[str, Any]) -> list[str]:
     for kind in ("screen", "deep"):
         fs = result[f"{kind}_findings"]
         L += ["", f"### Agent {kind} findings ({len(fs)}, verified by code)", ""]
-        L += [f"- [{f['severity']}] {f['observed'][:240]}" for f in fs] or ["- none"]
-    return L
+        L += [f"- [{f['severity']}] {f['observed'][:240]}" + _refuted(f) for f in fs] \
+            or ["- none"]
+    if not result["refuter_ran"]:
+        L += ["", "Refuter: not run on agent issues (no refuter configured)."]
+    elif result["refuter_pending"]:
+        L += ["", f"Refuter: {result['refuter_pending']} agent issues await an answer."]
+    labels = {d.paper: LABEL[d.status] for d in result["decisions"]}
+    return L + group_section(result["group"], labels)
+
+
+def _refuted(f: dict[str, Any]) -> str:
+    r = f.get("refuter") or {}
+    if not r.get("model"):
+        return ""
+    return (f" — refuter ({r['model']}): " + ("**contested**: " + r.get("notes", "")[:200]
+                                              if r.get("contested") else
+                                              "no benign explanation found"))

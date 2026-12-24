@@ -90,3 +90,85 @@ def test_api_mode_screens_all_and_deepens_only_escalated(pdfs: list[Path], tmp_p
     run_set(pdfs, tmp_path / "set", seed=pdfs[0], budget=2,
             screen_step=_screen(screened), deep_step=deep)
     assert (len(screened), len(deep_calls)) == (n_screen, n_deep)
+
+
+class _Refuter:
+    name, model = "otherfamily", "m"
+
+    def __init__(self, contested: bool) -> None:
+        self.contested, self.calls = contested, 0
+
+    def complete_json(self, system: str, user: str, schema: dict, images: Any = None) -> dict:
+        self.calls += 1
+        return {"contested": self.contested,
+                "reasons": [{"explanation": "could be a different definition", "quote": ""}]}
+
+
+def _noop(system: str, user: str, schema: dict) -> dict:
+    return {"action": "done"}
+
+
+def test_refuter_marks_but_cannot_delete_agent_issues(pdfs: list[Path], tmp_path: Path) -> None:
+    from paperaudit.llm.tasks import Resolver, TaskStore
+
+    prov = _Refuter(contested=True)
+    ref = Resolver(mode="api", store=TaskStore(tmp_path / "r"), provider=prov)
+    s = run_set(pdfs, tmp_path / "set", seed=pdfs[0], screen_step=_screen([]), deep_step=_noop,
+                refuter=ref, agent_family="otherfamily")
+    found = json.loads((tmp_path / "set" / "agent" / "agent_findings_screen.json").read_text())
+    assert len(found) == 1 and prov.calls == 1                     # still there, only marked
+    r = found[0]["refuter"]
+    assert r["contested"] and "same family" in r["model"] and "different definition" in r["notes"]
+    md = Path(s["report"]).read_text()
+    assert "**contested**" in md
+    # a second run does not ask again
+    run_set(pdfs, tmp_path / "set", seed=pdfs[0], screen_step=_screen([]), deep_step=_noop,
+            refuter=ref, agent_family="otherfamily")
+    assert prov.calls == 1
+
+
+def test_hosted_refuter_leaves_tasks_pending(pdfs: list[Path], tmp_path: Path) -> None:
+    from paperaudit.llm.tasks import Resolver, TaskStore
+
+    ref = Resolver(mode="agent-hosted", store=TaskStore(tmp_path / "r"))
+    s = run_set(pdfs, tmp_path / "set", seed=pdfs[0], screen_step=_screen([]), refuter=ref)
+    assert "1 agent issues await an answer" in Path(s["report"]).read_text()
+    assert list((tmp_path / "r" / "annotations" / "tasks").glob("*.json"))
+
+
+def test_group_synthesis_flags_recurrence_and_lists_negatives() -> None:
+    from paperaudit.agent.group import GroupPaper, PaperMeta, group_section, synthesize
+    from paperaudit.models import Anchor, Category, Finding
+
+    def f(doc: str, det: str, i: int) -> Finding:
+        return Finding(finding_id=f"F{doc}{i}", doc_id=doc, category=Category.numeric_inconsistency,
+                       detector=det, observed="synthetic",
+                       anchors=[Anchor(doc_id=doc, page=1, locator=f"Table {i}, row 'x', col 'y'")])
+
+    gps = [GroupPaper("p1", "deep", [f("1", "recompute.derived.v1", 1)], PaperMeta(year=2021, author="A")),
+           GroupPaper("p2", "deep", [f("2", "recompute.derived.v1", 1)], PaperMeta(year=2022, author="A")),
+           GroupPaper("p3", "screen_found_nothing", [f("3", "recompute.derived.v1", 2),
+                                                    f("3", "grim.v1", 1)], PaperMeta(year=2023, author="B")),
+           GroupPaper("ctrl", "deep", [], PaperMeta(year=2022, relation="pi_control")),
+           GroupPaper("solo", "not_screened", [f("5", "grim.v2", 1)])]
+    syn = synthesize(gps)
+    pats = {p.kind: p for p in syn["patterns"]}
+    assert pats["recompute.derived"].candidate and pats["recompute.derived"].papers == ["p1", "p2", "p3"]
+    assert not pats["grim"].candidate                              # two papers, one known person
+    assert [g.name for g in syn["negatives"]] == ["ctrl"]
+    md = "\n".join(group_section(syn, {"ctrl": "investigated in depth"}))
+    assert "**candidate pattern**" in md and "- ctrl — investigated in depth; pi_control" in md
+    assert "- 2022: p2 (1 open), ctrl (0 open)" in md
+
+
+def test_refuter_reason_without_quote_is_kept_but_bad_quote_dropped() -> None:
+    from paperaudit.llm.tasks import validate
+    from paperaudit.models import Anchor, Category, Finding
+    from paperaudit.review.triage import refute_task
+
+    f = Finding(finding_id="F1", doc_id="D", category=Category.other, detector="x", observed="o",
+                anchors=[Anchor(doc_id="D", page=1, locator="p.1")])
+    ans, dropped = validate(refute_task(f, "excerpt"), {"contested": True, "reasons": [
+        {"explanation": "no quote", "quote": ""},
+        {"explanation": "made up", "quote": "this sentence is not in the source"}]}, "source text")
+    assert [r.explanation for r in ans.reasons] == ["no quote"] and dropped == 1

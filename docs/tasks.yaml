@@ -1268,7 +1268,7 @@ tasks:
     labels: [agent, fingerprint, investigate]
     status: partial
     deps: [AGT-04, AGT-05, FP-06]
-    desc: "set run 对组里每篇论文跑确定性底线 + agent 初筛（取代“只深审种子与有匹配的论文”），并把跨论文命中作为上下文交给初筛与深挖，使内部问题与跨论文命中互相印证。 轮3：run_set 默认对每篇跑底线检测（--baseline-matched-only 恢复旧行为）；agent/orchestrate.investigate_set 对每篇做初筛（api 模式）或写 AGENT_TODO.md（agent-hosted），调用 escalate.plan 选深挖，增量记录 screened.json/deep_done.json；CORPUS.md 新增两层计划表（未初筛/初筛未发现≠干净/预算未深挖/待深挖）。测试 tests/test_agent_set.py。剩余：related（同作者）事实来源、真实模型运行。"
+    desc: "set run 对组里每篇论文跑确定性底线 + agent 初筛（取代“只深审种子与有匹配的论文”），并把跨论文命中作为上下文交给初筛与深挖，使内部问题与跨论文命中互相印证。 轮3：run_set 默认对每篇跑底线检测（--baseline-matched-only 恢复旧行为）；agent/orchestrate.investigate_set 对每篇做初筛（api 模式）或写 AGENT_TODO.md（agent-hosted），调用 escalate.plan 选深挖，增量记录 screened.json/deep_done.json；CORPUS.md 新增两层计划表（未初筛/初筛未发现≠干净/预算未深挖/待深挖）。测试 tests/test_agent_set.py。剩余：related（同作者）事实来源、真实模型运行。 轮4：related 事实接通——investigate/candidates.yaml 中与种子证据有引用关系（cited_by_seed / cites_seed）的论文触发 related 升级；年份、作者、关系一并用于组层面综合。"
     accept:
       - "论文集报告中每篇论文都有底线与初筛结果"
 
@@ -1277,9 +1277,9 @@ tasks:
     milestone: M-g
     size: M
     labels: [agent, synthesis]
-    status: todo
+    status: partial
     deps: [AGT-06, SYN-02, INV-06]
-    desc: "报告新增组层面一节：哪类问题在多篇、多个学生之间反复出现（R），有利/不利方向统计，问题集中在哪个人/设备/数据集，时间线，PI 对照（PI 本人且不含该学生的论文）。阴性结果同样列出。"
+    desc: "报告新增组层面一节：哪类问题在多篇、多个学生之间反复出现（R），有利/不利方向统计，问题集中在哪个人/设备/数据集，时间线，PI 对照（PI 本人且不含该学生的论文）。阴性结果同样列出。 轮4：agent/group.py 组层面综合：按问题类别（检测器族 / agent 类别）汇总在≥2篇论文中开放的问题，≥3篇或≥2篇且经≥2人发现 → “候选模式”（不涉及意图）；每类给有利/不利/混合/未知根因计数；有年份时给时间线；无开放问题的论文作为阴性结果列出并注明检查深度（仅底线 < 深挖）及 PI 对照关系。CORPUS.md 新增“Group level”一节。剩余：设备/数据集维度、跨论文匹配并入模式、学生维度（需作者位置）。"
     accept:
       - "合成的“同一问题在三篇论文中复现”被汇总为一条组层面结论候选，且列出干净的对照论文"
 
@@ -1288,9 +1288,9 @@ tasks:
     milestone: M-g
     size: S
     labels: [agent, review]
-    status: todo
+    status: partial
     deps: [AGT-03, REV-02]
-    desc: "另一模型家族对 agent 深挖产出的每条疑点找良性解释；只能标 CONTESTED 与理由，不能删除；同族时在报告注明。"
+    desc: "另一模型家族对 agent 深挖产出的每条疑点找良性解释；只能标 CONTESTED 与理由，不能删除；同族时在报告注明。 轮4：set run 对初筛与深挖产出的每条 agent 疑点调用 refuter（api 用 refuter 角色；agent-hosted 写待答任务，报告注明“N 条待回答”）；只写 refuter 字段（contested + 理由），不删除不降级；同族标注；已反驳的不重复问。同时修复 REV-02 旧 bug：refuter 理由的 quote 为空时被当作“引文不在原文”而整条丢弃——现在空引文保留、编造引文仍丢弃（仅 refute 任务）。测试 tests/test_agent_set.py。剩余：深挖疑点的多页摘录（目前按全文锚点开窗）。"
     accept:
       - "反驳无法删除 agent 疑点（测试）"
 
