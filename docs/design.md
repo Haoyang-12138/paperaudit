@@ -67,7 +67,9 @@ Orchestrator（确定性状态机，每一步写日志）  │   ▼
  └─ M11 Audit log     audit_run / finding / expansion_edge / review_decision
 ```
 
-**编排原则**：用确定性状态机编排，不用自由运行的 agent loop。LLM 只在固定节点被调用，输入输出有 schema，结果缓存。M7 的"调查员"可以建议下一步，但只能调用白名单工具，每次扩展须经人工 gate。
+> **2026-12-24 起方向调整**：调查改由 agent 主导（两层流程：每篇底线 + agent 初筛 → 有疑点再由 agent 深挖），代码负责核验证据与严重度上限，详见 `HANDOVER.md` 第 2.1 节；下面这条原则以该节为准。
+
+**编排原则（原）**：用确定性状态机编排，不用自由运行的 agent loop。LLM 只在固定节点被调用，输入输出有 schema，结果缓存。M7 的"调查员"可以建议下一步，但只能调用白名单工具，每次扩展须经人工 gate。
 
 ---
 
