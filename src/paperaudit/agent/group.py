@@ -18,7 +18,12 @@ from ..review.triage import direction_summary, root_causes
 # a problem at group level: a candidate or a confirmed inconsistency. "insufficient evidence"
 # means a check could not be completed, which is not a problem kind (counted separately).
 OPEN = (Status.candidate, Status.confirmed_inconsistency)
-RELATED = {"cited_by_seed", "cites_seed"}
+# relations to the seed that escalate, each with where it was established (investigate step,
+# from Crossref/OpenAlex metadata and the papers' reference lists)
+RELATED = {"cited_by_seed": "the seed cites it (reference list)",
+           "cites_seed": "it cites the seed (reference list)",
+           "same_lineage": "same first author as the seed within 3 years (bibliographic "
+                           "metadata)"}
 
 
 @dataclass
@@ -27,6 +32,8 @@ class PaperMeta:
     year: int | None = None
     author: str | None = None      # the group member through whom the paper was found
     relation: str | None = None    # relation to the seed's evidence (investigate step)
+    found_by: str | None = None    # orcid | openalex | name: how the paper was attributed
+    tier: str | None = None        # high | check | unlikely: confidence of the attribution
 
 
 @dataclass
@@ -57,7 +64,8 @@ def load_meta(case: Path, papers: list[Any]) -> dict[str, PaperMeta]:
             doi = str(c.get("doi") or "").lower()
             if doi and ((p.doi and p.doi.lower() == doi) or doi.split("/")[-1] in p.name.lower()):
                 out[p.name] = PaperMeta(doi=doi, year=c.get("year"), author=c.get("author"),
-                                        relation=c.get("relation"))
+                                        relation=c.get("relation"), found_by=c.get("found_by"),
+                                        tier=c.get("tier"))
                 break
     return out
 
@@ -203,6 +211,16 @@ def group_section(syn: dict[str, Any], labels: dict[str, str]) -> list[str]:
         if cs["across_people"]:
             L.append("- pairs found through different people: "
                      + "; ".join(f"{a} & {b}" for a, b in cs["across_people"]))
+    rel = [gp for gp in syn["papers"] if gp.meta.relation or gp.meta.found_by]
+    if rel:
+        L += ["", "### Relations to the seed (with provenance)", "",
+              ("Established in the investigate step from bibliographic metadata and reference "
+               "lists. 'found by name only' attributions are uncertain; a relation is a reason "
+               "to look, not evidence about who did what."), "",
+              "| paper | relation | attribution | confidence |", "|---|---|---|---|"]
+        L += [f"| {gp.name} | {RELATED.get(gp.meta.relation or '', gp.meta.relation or '—')} | "
+              f"{ {'orcid': 'same ORCID', 'openalex': 'OpenAlex author id', 'name': 'name only'}.get(gp.meta.found_by or '', gp.meta.found_by or '—')} | "
+              f"{gp.meta.tier or '—'} |" for gp in rel]
     people = {k: v for k, v in (syn.get("people") or {}).items() if k != "unknown"}
     if people:
         L += ["", "### By person (the group member each paper was found through)", "",

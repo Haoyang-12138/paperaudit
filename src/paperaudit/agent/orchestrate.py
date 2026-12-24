@@ -56,8 +56,13 @@ def duplicates(screen: list[dict[str, Any]], deep: list[dict[str, Any]]) -> dict
 
 
 def stated_facts(tb: Toolbox, name: str) -> set[str]:
-    """Identity facts a paper states anywhere (captions and citing sentences)."""
-    out: set[str] = set()
+    """Identity facts a paper states: regex facts from captions and citing sentences, plus
+    facts an agent recorded with a verified quote (``record_identity``: sample, instrument,
+    dataset …), marked as such."""
+    from .identity import load as load_identities
+
+    out: set[str] = {f"{r['kind']}: {r['value']} (agent, quoted)"
+                     for r in load_identities(tb.log_path.parent) if r["paper"] == name}
     items = tb.t_get_identity(name).get("items", {})
     for e in items.values():
         for k, vs in (e.get("caption") or {}).items():
@@ -187,7 +192,8 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
                         screen=[f for f in screen_found if by_doc.get(f["doc_id"]) == n],
                         seed=(n == seed), screened=n in screened,
                         related=[r for r in [(meta or {}).get(n, PaperMeta()).relation]
-                                 if r in RELATED])
+                                 if r in RELATED
+                                 and (meta or {}).get(n, PaperMeta()).tier != "unlikely"])
              for n in handles]
     decisions = plan(facts, budget)
     deep_done = _valid(inv / "deep_done.json", keys["deep"], stale, "deep", inv, tb)

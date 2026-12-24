@@ -441,3 +441,38 @@ def test_unanswered_understanding_tasks_are_reported(pdfs: list[Path], tmp_path:
     (answers / "table_reread-T1.json").write_text("{}")
     s = run_set(pdfs, tmp_path / "set", seed=pdfs[0])
     assert "Understanding tasks never answered" not in Path(s["report"]).read_text()
+
+
+def test_relations_escalate_with_provenance(pdfs: list[Path], tmp_path: Path) -> None:
+    import yaml
+
+    case = tmp_path / "case"
+    (case / "investigate").mkdir(parents=True)
+    (case / "investigate" / "candidates.yaml").write_text(yaml.safe_dump({"candidates": [
+        {"doi": "10.5555/s2", "year": 2022, "author": "Person B", "relation": "same_lineage",
+         "found_by": "orcid", "tier": "high"},
+        {"doi": "10.5555/s1", "year": 2021, "author": "Person C", "relation": "same_lineage",
+         "found_by": "name", "tier": "unlikely"}]}))
+    s = run_set(pdfs, case / "work" / "set", seed=pdfs[0], deep_all=True)
+    st = {d["paper"]: d for d in s["plan"]}
+    assert "related" in st["other"]["reasons"]              # same first author, ORCID
+    assert "related" not in st["reuse"]["reasons"]          # attribution 'unlikely': no
+    md = Path(s["report"]).read_text()
+    assert "### Relations to the seed (with provenance)" in md
+    assert "| other | same first author as the seed within 3 years (bibliographic metadata) | " \
+           "same ORCID | high |" in md
+    assert "| reuse |" in md and "name only | unlikely |" in md
+
+
+def test_agent_recorded_identities_enter_group_facts(pdfs: list[Path], tmp_path: Path) -> None:
+    from paperaudit.agent.identity import save
+    from paperaudit.agent.orchestrate import stated_facts
+    from paperaudit.agent.tools import Toolbox
+
+    run_set(pdfs, tmp_path / "set", seed=pdfs[0])
+    inv = tmp_path / "set" / "agent"
+    save(inv, {"paper": "reuse", "item": "Table 1", "kind": "instrument", "value": "rig-7",
+               "quote": "q", "label_source": "agent"})
+    facts = stated_facts(Toolbox.open(inv), "reuse")
+    assert "instrument: rig-7 (agent, quoted)" in facts
+    assert not any("rig-7" in f for f in stated_facts(Toolbox.open(inv), "other"))
