@@ -222,6 +222,8 @@ def set_add(case_dir: str, pdfs: tuple[str, ...]) -> None:
 
 def _agent_steps(agent_mode: str, inv: Any) -> tuple[Any, Any, Any, str | None]:
     """Screen step, deep step, refuter and model family for --agent api | hosted."""
+    from pathlib import Path
+
     screen = deep = None
     family: str | None = "agent"   # hosted: the same agent may answer as refuter
     if agent_mode == "api":
@@ -230,8 +232,9 @@ def _agent_steps(agent_mode: str, inv: Any) -> tuple[Any, Any, Any, str | None]:
 
         try:
             prov = get_provider("proposer")
-            screen, deep, family = provider_step(get_provider("annotator")), \
-                provider_step(prov), prov.name
+            log = Path(inv) / "llm_usage.jsonl"
+            screen, deep, family = provider_step(get_provider("annotator"), log), \
+                provider_step(prov, log), prov.name
         except ProviderError as e:
             raise click.ClickException(f"--agent api: {e}") from e
     refuter = _refuter("api" if agent_mode == "api" else "agent-hosted", inv)
@@ -527,8 +530,18 @@ def costs(run_dirs: tuple[str, ...]) -> None:
     from pathlib import Path
 
     from .eval.costs import collect, table
+    from .llm import usage_summary
 
     click.echo(table(collect([Path(d) for d in run_dirs])))
+    for d in run_dirs:   # LLM calls: tokens and cost (only where prices are configured)
+        for log in sorted(Path(d).rglob("llm_usage.jsonl")):
+            click.echo(f"\nLLM usage ({log}):")
+            for model, m in usage_summary(log).items():
+                cost = "unknown (set PAPERAUDIT_PRICES)" if m["cost"] is None \
+                    else f"{m['cost']:.4f}"
+                click.echo(f"  {model}: {m['calls']} calls ({m['cached']} cached), "
+                           f"{m['input_tokens']} in / {m['output_tokens']} out tokens, "
+                           f"cost {cost}")
 
 
 def _curve(run_dir: str, curve_id: str) -> list[tuple[float, float]]:
@@ -757,11 +770,13 @@ def agent_report(inv_dir: str, issues_json: str, pass_kind: str, paper: str | No
 
     d = Path(inv_dir)
     tb = Toolbox.open(d)
+    by_doc = {h.doc_id: n for n, h in tb.papers.items()}
     kept, rejected = [], []
     for raw in json.loads(Path(issues_json).read_text("utf-8")):
         f, notes = verify(AgentIssue.model_validate(raw), tb)
         if f is None:
-            rejected.append({"title": raw.get("title"), "reasons": notes})
+            rejected.append({"title": raw.get("title"), "paper": raw.get("paper"),
+                             "reasons": notes})
         else:
             f.extra["pass"] = pass_kind
             f.extra["prompt_version"] = PROMPT_VERSIONS[pass_kind]   # the prompt it was given
@@ -769,6 +784,13 @@ def agent_report(inv_dir: str, issues_json: str, pass_kind: str, paper: str | No
     out = d / f"agent_findings_{pass_kind}.json"
     prev = json.loads(out.read_text("utf-8")) if out.exists() else []
     out.write_text(json.dumps(prev + kept, indent=1), "utf-8")
+    from .agent.orchestrate import log_outcome_events
+
+    for r in rejected:   # ORC-02: rejections and caps go to the audit log
+        log_outcome_events(d, r["paper"], [{"issue": {"title": r["title"]},
+                                            "reasons": r["reasons"]}], [])
+    for k in kept:
+        log_outcome_events(d, by_doc.get(k["doc_id"], "?"), [], [k])
     complete_note = ""
     if paper:
         from .agent.coverage import pass_complete

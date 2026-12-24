@@ -196,11 +196,17 @@ def _history(transcript: list[str]) -> str:
     return "\n".join(out)
 
 
-def provider_step(provider: Any) -> Step:
+def provider_step(provider: Any, usage_log: Any = None) -> Step:
     """api mode: one ``complete_json`` call per step; page images reach providers that take
     them (``step.vision``), and are reported as not seen otherwise."""
     def step(system: str, user: str, schema: dict[str, Any],
              images: list[str] | None = None) -> dict[str, Any]:
-        return dict(provider.complete_json(system, user, schema, images or None))
+        answer = dict(provider.complete_json(system, user, schema, images or None))
+        if usage_log is not None:
+            from ..llm import record_usage
+
+            record_usage(usage_log, provider, getattr(provider, "last_usage", None),
+                         cached=False)
+        return answer
     step.vision = getattr(provider, "name", "") in VISION_PROVIDERS  # type: ignore[attr-defined]
     return step

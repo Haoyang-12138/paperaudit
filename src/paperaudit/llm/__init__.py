@@ -96,6 +96,7 @@ class AnthropicProvider:
     api_key: str
     name: str = "anthropic"
     max_tokens: int = 4096
+    last_usage: dict[str, Any] | None = None
 
     def complete_json(self, system: str, user: str, schema: dict[str, Any],
                       images: list[str] | None = None) -> dict[str, Any]:
@@ -106,6 +107,9 @@ class AnthropicProvider:
                    "messages": [{"role": "user", "content": _anthropic_content(user, images)}],
                    "tools": [tool],
                    "tool_choice": {"type": "tool", "name": "answer"}})
+        u = r.get("usage") or {}
+        self.last_usage = {"input_tokens": u.get("input_tokens"),
+                           "output_tokens": u.get("output_tokens")}
         for block in r.get("content", []):
             if block.get("type") == "tool_use":
                 return dict(block["input"])
@@ -118,6 +122,7 @@ class OpenAIProvider:
     api_key: str
     base_url: str = "https://api.openai.com/v1"
     name: str = "openai"
+    last_usage: dict[str, Any] | None = None
 
     def complete_json(self, system: str, user: str, schema: dict[str, Any],
                       images: list[str] | None = None) -> dict[str, Any]:
@@ -129,6 +134,9 @@ class OpenAIProvider:
                                     user + "\n\nAnswer with one JSON object matching this "
                                     "schema:\n" + json.dumps(schema), images)}],
                    "response_format": {"type": "json_object"}})
+        u = r.get("usage") or {}
+        self.last_usage = {"input_tokens": u.get("prompt_tokens"),
+                           "output_tokens": u.get("completion_tokens")}
         return _json_from_text(r["choices"][0]["message"]["content"])
 
 
@@ -178,6 +186,68 @@ class ScriptedProvider:
         return dict(self.default)
 
 
+def prices(env: dict[str, str] | None = None) -> dict[str, dict[str, float]]:
+    """Prices per million tokens, only as the user configures them: a YAML/JSON file named by
+    PAPERAUDIT_PRICES mapping model id → {input, output}. paperaudit ships no prices (they
+    change, and would be numbers written from memory); without a file, cost is 'unknown'."""
+    import os
+
+    path = (env if env is not None else os.environ).get("PAPERAUDIT_PRICES")
+    if not path or not Path(path).exists():
+        return {}
+    import yaml
+
+    data = yaml.safe_load(Path(path).read_text("utf-8")) or {}
+    return {str(k): {"input": float(v["input"]), "output": float(v["output"])}
+            for k, v in data.items()}
+
+
+def record_usage(path: Path, provider: Any, usage: dict[str, Any] | None, cached: bool,
+                 env: dict[str, str] | None = None) -> None:
+    """Append one call's model, tokens and (when prices are configured) estimated cost."""
+    from datetime import UTC, datetime
+
+    inp = (usage or {}).get("input_tokens")
+    out = (usage or {}).get("output_tokens")
+    price = prices(env).get(str(getattr(provider, "model", "")))
+    cost = (round((inp * price["input"] + out * price["output"]) / 1e6, 6)
+            if price and inp is not None and out is not None else None)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"at": datetime.now(UTC).isoformat(),
+                             "provider": getattr(provider, "name", "?"),
+                             "model": getattr(provider, "model", "?"), "cached": cached,
+                             "input_tokens": inp, "output_tokens": out,
+                             "cost": cost}) + "\n")
+
+
+def usage_summary(path: Path) -> dict[str, Any]:
+    """Calls, cache hits, tokens and cost per model; cost stays None unless every call of the
+    model was priced."""
+    out: dict[str, Any] = {}
+    if not path.exists():
+        return out
+    for line in path.read_text("utf-8").splitlines():
+        if not line.strip():
+            continue
+        r = json.loads(line)
+        m = out.setdefault(r["model"], {"calls": 0, "cached": 0, "input_tokens": 0,
+                                        "output_tokens": 0, "cost": 0.0, "unpriced": 0})
+        m["calls"] += 1
+        m["cached"] += bool(r["cached"])
+        if not r["cached"]:
+            m["input_tokens"] += r["input_tokens"] or 0
+            m["output_tokens"] += r["output_tokens"] or 0
+            if r["cost"] is None:
+                m["unpriced"] += 1
+            else:
+                m["cost"] += r["cost"]
+    for m in out.values():
+        if m["unpriced"]:
+            m["cost"] = None
+    return out
+
+
 @dataclass
 class CachedProvider:
     inner: Provider
@@ -198,8 +268,11 @@ class CachedProvider:
                                          img_h], sort_keys=True).encode()).hexdigest()[:24]
         path = self.cache_dir / f"{key}.json"
         if path.exists():
+            record_usage(self.cache_dir.parent / "llm_usage.jsonl", self.inner, None, cached=True)
             return dict(json.loads(path.read_text("utf-8"))["answer"])
         answer = self.inner.complete_json(system, user, schema, images)
+        record_usage(self.cache_dir.parent / "llm_usage.jsonl", self.inner,
+                     getattr(self.inner, "last_usage", None), cached=False)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"provider": self.inner.name, "model": self.inner.model,
                                     "answer": answer}, ensure_ascii=False), "utf-8")

@@ -367,7 +367,7 @@ tasks:
     labels: [ledger]
     status: partial
     deps: []
-    desc: "已有 schema 与初始化。待做：各表的插入/查询接口、Decimal 存取、批量写入、迁移版本号。"
+    desc: "已有 schema 与初始化。待做：各表的插入/查询接口、Decimal 存取、批量写入、迁移版本号。 8h 轮7：账本 schema 版本号存于 SQLite user_version（当前 1）：旧版本按迁移表逐级升级，新版本（更新的 paperaudit 写的）拒绝打开而不是误读。"
     accept:
       - "往返测试：写入再读出值与精度不变"
 
@@ -410,9 +410,9 @@ tasks:
     milestone: M-b
     size: S
     labels: [llm]
-    status: partial
+    status: done
     deps: [LLM-01]
-    desc: "按 prompt 哈希缓存到 logs/llm_cache/；记录模型 id、token、费用估计。 已完成：按 (provider, model, prompt, schema) 哈希缓存到 logs/llm_cache/。待做：token 与费用记录。"
+    desc: "按 prompt 哈希缓存到 logs/llm_cache/；记录模型 id、token、费用估计。 已完成：按 (provider, model, prompt, schema) 哈希缓存到 logs/llm_cache/。待做：token 与费用记录。 8h 轮7：记录每次 LLM 调用的模型、token（Anthropic usage / OpenAI usage）、是否命中缓存，写入 llm_usage.jsonl（CachedProvider 与 agent api 循环都写）；费用只按用户通过 PAPERAUDIT_PRICES 提供的价格表（模型 → 每百万 token 输入/输出价格）估算，工具本身不附带任何价格（会变，且属于凭记忆写的数字），未配置时费用为 unknown；paperaudit costs 同时汇总 LLM 用量。"
     accept:
       - "重跑同一案例不产生新调用"
 
@@ -753,9 +753,9 @@ tasks:
     milestone: M-b
     size: S
     labels: [orchestrator]
-    status: partial
+    status: done
     deps: [ORC-01]
-    desc: "已有 auditlog.append。待做：每个 detector 记录 n_tested、n_candidates、耗时；降级与撤回事件。 已完成：每个 detector 记录 result、n_tested、n_candidates（只计 open）、耗时、coverage_limit。待做：降级与撤回事件。"
+    desc: "已有 auditlog.append。待做：每个 detector 记录 n_tested、n_candidates、耗时；降级与撤回事件。 已完成：每个 detector 记录 result、n_tested、n_candidates（只计 open）、耗时、coverage_limit。待做：降级与撤回事件。 8h 轮7：降级与撤回事件写入 logs/audit_event.jsonl：issue_rejected（agent 疑点未通过证据核验及原因）、severity_capped（提议的严重度被证据封顶）、contested（反驳者给出良性解释）；api 循环与 hosted agent report 都记录。人工标为误报的撤回已由 review_decision.jsonl 记录。"
     accept:
       - "每次运行的日志可完整回放 finding 来源"
 
