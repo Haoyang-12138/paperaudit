@@ -73,6 +73,25 @@ def stated_facts(tb: Toolbox, name: str) -> set[str]:
     return out
 
 
+def log_outcome_events(log_dir: Path, paper: str, rejected: list[dict[str, Any]],
+                       kept: list[Any]) -> None:
+    """ORC-02: write rejections and severity caps of agent issues to the audit log."""
+    from ..auditlog import event
+
+    for r in rejected:
+        issue = r.get("issue") or {}
+        event(log_dir, "issue_rejected", "; ".join(map(str, r.get("reasons", [])))
+              + f" — {str(issue.get('title', ''))[:120]}", paper=paper)
+    for f in kept:
+        ex = f.extra if hasattr(f, "extra") else f.get("extra", {})
+        sev = f.severity.value if hasattr(f, "severity") else f.get("severity")
+        if ex.get("agent_proposed_severity") and ex["agent_proposed_severity"] != sev:
+            event(log_dir, "severity_capped",
+                  f"proposed {ex['agent_proposed_severity']}, capped to {sev} by the evidence",
+                  paper=paper, finding_id=f.finding_id if hasattr(f, "finding_id")
+                  else f.get("finding_id"))
+
+
 def _source_hash(*mods: Any) -> str:
     import hashlib
     import inspect
@@ -202,6 +221,7 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
             # with the generation that produced them
             for f in res.findings:
                 f.extra["generation"] = keys["screen"][n]
+            log_outcome_events(inv, n, res.rejected, res.findings)
             screen_found += [f.model_dump(mode="json") for f in res.findings]
             short = not pass_complete(inv, tb, "screen", n)[0]
             if res.stopped in ("budget", "error") or short:   # resumed on the next run
@@ -238,6 +258,7 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
                                context=contexts[d.paper])
                 for f in res.findings:
                     f.extra["generation"] = keys["deep"][d.paper]
+                log_outcome_events(inv, d.paper, res.rejected, res.findings)
                 deep_found += [f.model_dump(mode="json") for f in res.findings]
                 short = not pass_complete(inv, tb, "deep", d.paper)[0]
                 if res.stopped in ("budget", "error") or short:   # resumed on the next run
@@ -262,6 +283,12 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
                 mine = [f for f in todo if by_doc.get(f.doc_id) == n and not f.refuter.model]
                 if mine:
                     pending += refute(mine, refuter, tb.full_text(n), agent_family)
+                    from ..auditlog import event
+
+                    for f in mine:
+                        if f.refuter.contested:
+                            event(inv, "contested", f.refuter.notes, paper=n,
+                                  finding_id=f.finding_id)
             if todo:
                 found[:] = [f.model_dump(mode="json") for f in todo]
                 path.write_text(json.dumps(found, indent=1), "utf-8")

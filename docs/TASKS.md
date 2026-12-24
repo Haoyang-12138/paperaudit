@@ -3,7 +3,7 @@
 > 本文件由 `scripts/gen_tasks_md.py` 从 `docs/tasks.yaml` 生成，请勿手改。
 > 修改任务请编辑 `docs/tasks.yaml`，然后重新生成。
 
-共 113 项：✅ 已完成 29 · 🟡 部分完成 84 · ⬜ 未开始 0
+共 113 项：✅ 已完成 31 · 🟡 部分完成 82 · ⬜ 未开始 0
 
 规模：S ≤ 1 天 · M 2–4 天 · L ≥ 1 周
 
@@ -13,7 +13,7 @@
 |---|---|---:|---:|
 | M0 基础设施 | 仓库、CI、协作规范、私有回归测试框架就绪 | 9 | 7 |
 | M-a 获取与抽取 | 能把一篇论文可靠地变成带锚点的账本数据；抽取准确率有基准 | 21 | 9 |
-| M-b 单篇深审 | 对一篇论文端到端跑出 findings 与报告（api 与 agent-hosted 两种模式）。2026-12-24 起：本里程碑的检测器与 LLM 任务同时作为 M-g 中 agent 的底线检查和工具 | 34 | 10 |
+| M-b 单篇深审 | 对一篇论文端到端跑出 findings 与报告（api 与 agent-hosted 两种模式）。2026-12-24 起：本里程碑的检测器与 LLM 任务同时作为 M-g 中 agent 的底线检查和工具 | 34 | 12 |
 | M-c 溯源与跨文档 | 单跳溯源 + 手动指定论文集的跨文档指纹比对 + P 维度判定 | 15 | 0 |
 | M-d 扩展调查与界面 | 人工把关的作者/课题组扩展；本地 Web 界面 | 8 | 1 |
 | M-g Agent 调查与组内全面审计 | 由 agent 主导调查（每篇底线 + agent 初筛 → 有疑点再深挖），代码核验证据；组里每篇论文都查内部问题，并做组层面综合（见 HANDOVER.md 2.1） | 10 | 0 |
@@ -384,7 +384,7 @@ pdfplumber 的 curves/lines/rects 读矢量路径；坐标轴与刻度文字定�
 
 **账本读写层** （🟡 partial · 规模 M）
 
-已有 schema 与初始化。待做：各表的插入/查询接口、Decimal 存取、批量写入、迁移版本号。
+已有 schema 与初始化。待做：各表的插入/查询接口、Decimal 存取、批量写入、迁移版本号。 8h 轮7：账本 schema 版本号存于 SQLite user_version（当前 1）：旧版本按迁移表逐级升级，新版本（更新的 paperaudit 写的）拒绝打开而不是误读。
 
 验收标准：
 
@@ -421,7 +421,7 @@ pdfplumber 的 curves/lines/rects 读矢量路径；坐标轴与刻度文字定�
 | | ID | 任务 | 规模 | 依赖 | 标签 |
 |---|---|---|---|---|---|
 | ✅ | [LLM-01](#llm-01) | Provider 接口与适配器 | M | — | llm |
-| 🟡 | [LLM-02](#llm-02) | LLM 调用缓存与成本记录 | S | LLM-01 | llm |
+| ✅ | [LLM-02](#llm-02) | LLM 调用缓存与成本记录 | S | LLM-01 | llm |
 | ✅ | [LLM-03](#llm-03) | agent-hosted 模式协议 | M | — | llm, ui |
 | ✅ | [LLM-04](#llm-04) | verbatim 校验器 | S | LED-01 | llm, ethics |
 | 🟡 | [LLM-05](#llm-05) | Prompt 库与注入防护 | S | LLM-01 | llm, ethics |
@@ -452,7 +452,7 @@ pdfplumber 的 curves/lines/rects 读矢量路径；坐标轴与刻度文字定�
 | ✅ | [SYN-04](#syn-04) | 证据包 | M | SYN-03, LED-03 | synthesis |
 | ✅ | [SYN-05](#syn-05) | 索取原始数据信件草稿 | S | SYN-03 | synthesis, ethics, good-first-issue |
 | 🟡 | [ORC-01](#orc-01) | 编排状态机 | L | LED-02, REV-03 | orchestrator |
-| 🟡 | [ORC-02](#orc-02) | 审计日志接入 | S | ORC-01 | orchestrator |
+| ✅ | [ORC-02](#orc-02) | 审计日志接入 | S | ORC-01 | orchestrator |
 | ✅ | [ORC-03](#orc-03) | paperaudit run：单篇端到端 | M | ORC-01, SYN-03 | orchestrator, ui |
 
 ### LLM-01
@@ -467,9 +467,9 @@ Anthropic、OpenAI、OpenAI 兼容、Ollama；JSON schema 结构化输出；重�
 
 ### LLM-02
 
-**LLM 调用缓存与成本记录** （🟡 partial · 规模 S）
+**LLM 调用缓存与成本记录** （✅ done · 规模 S）
 
-按 prompt 哈希缓存到 logs/llm_cache/；记录模型 id、token、费用估计。 已完成：按 (provider, model, prompt, schema) 哈希缓存到 logs/llm_cache/。待做：token 与费用记录。
+按 prompt 哈希缓存到 logs/llm_cache/；记录模型 id、token、费用估计。 已完成：按 (provider, model, prompt, schema) 哈希缓存到 logs/llm_cache/。待做：token 与费用记录。 8h 轮7：记录每次 LLM 调用的模型、token（Anthropic usage / OpenAI usage）、是否命中缓存，写入 llm_usage.jsonl（CachedProvider 与 agent api 循环都写）；费用只按用户通过 PAPERAUDIT_PRICES 提供的价格表（模型 → 每百万 token 输入/输出价格）估算，工具本身不附带任何价格（会变，且属于凭记忆写的数字），未配置时费用为 unknown；paperaudit costs 同时汇总 LLM 用量。
 
 验收标准：
 
@@ -835,9 +835,9 @@ D / D- / P / G / R / E 标签；按 root cause 统计有利与不利于作者的
 
 ### ORC-02
 
-**审计日志接入** （🟡 partial · 规模 S）
+**审计日志接入** （✅ done · 规模 S）
 
-已有 auditlog.append。待做：每个 detector 记录 n_tested、n_candidates、耗时；降级与撤回事件。 已完成：每个 detector 记录 result、n_tested、n_candidates（只计 open）、耗时、coverage_limit。待做：降级与撤回事件。
+已有 auditlog.append。待做：每个 detector 记录 n_tested、n_candidates、耗时；降级与撤回事件。 已完成：每个 detector 记录 result、n_tested、n_candidates（只计 open）、耗时、coverage_limit。待做：降级与撤回事件。 8h 轮7：降级与撤回事件写入 logs/audit_event.jsonl：issue_rejected（agent 疑点未通过证据核验及原因）、severity_capped（提议的严重度被证据封顶）、contested（反驳者给出良性解释）；api 循环与 hosted agent report 都记录。人工标为误报的撤回已由 review_decision.jsonl 记录。
 
 验收标准：
 

@@ -6,13 +6,32 @@ import sqlite3
 from importlib import resources
 from pathlib import Path
 
+SCHEMA_VERSION = 1
+# version → SQL that upgrades a ledger from the previous version (none yet)
+MIGRATIONS: dict[int, str] = {}
+
+
+class LedgerVersionError(RuntimeError):
+    pass
+
 
 def open_ledger(path: str | Path) -> sqlite3.Connection:
-    """Open (and create if needed) a case ledger."""
+    """Open (and create if needed) a case ledger. The schema version is kept in SQLite's
+    ``user_version``: an older ledger is migrated step by step, a newer one (written by a
+    later paperaudit) is refused rather than silently misread."""
     conn = sqlite3.connect(str(path))
     conn.row_factory = sqlite3.Row
+    have = int(conn.execute("PRAGMA user_version").fetchone()[0])
+    if have > SCHEMA_VERSION:
+        conn.close()
+        raise LedgerVersionError(f"{path}: ledger schema version {have} is newer than this "
+                                 f"paperaudit supports ({SCHEMA_VERSION}); upgrade paperaudit")
     schema = resources.files("paperaudit.ledger").joinpath("schema.sql").read_text("utf-8")
     conn.executescript(schema)
+    for v in range(max(have, 1) + 1, SCHEMA_VERSION + 1):
+        conn.executescript(MIGRATIONS[v])
+    conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+    conn.commit()
     return conn
 
 
