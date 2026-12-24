@@ -78,6 +78,11 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
     screen_found: list[dict[str, Any]] = _load(screen_path) or []
     deep_found: list[dict[str, Any]] = _load(deep_path) or []
     baseline = {n: (_load(h.run_dir / "findings.json") or []) for n, h in handles.items()}
+    from .identity import load as load_identities
+    from .identity import reclassify
+
+    cross = reclassify(cross, load_identities(inv), by_doc)
+    changed = [f for f in cross if "identity_from_agent" in (f.get("extra") or {})]
     contexts = {n: context_for(n, baseline[n], on(n, cross)) for n in handles}
 
     if screen_step is not None:
@@ -131,6 +136,7 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
     (inv / "outcomes.json").write_text(json.dumps(outcomes(group, status, deep_done),
                                                   indent=1), "utf-8")
     return {"decisions": decisions, "screen_findings": screen_found, "group": group,
+            "reclassified": changed,
             "refuter_pending": pending, "refuter_ran": refuter is not None,
             "deep_findings": deep_found, "deep_done": sorted(deep_done)}
 
@@ -180,6 +186,15 @@ def plan_section(result: dict[str, Any]) -> list[str]:
         L += ["", f"### Agent {kind} findings ({len(fs)}, verified by code)", ""]
         L += [f"- [{f['severity']}] {f['observed'][:240]}" + _refuted(f) for f in fs] \
             or ["- none"]
+    if result.get("reclassified"):
+        L += ["", "### Cross-paper matches re-classified with agent-verified identities", ""]
+        for f in result["reclassified"]:
+            ex = f["extra"]
+            facts = "; ".join(f"{k}: {' / '.join(v['a'])} vs {' / '.join(v['b'])}"
+                              for k, v in ex["identity_from_agent"].items())
+            L.append(f"- {ex.get('reuse_class_before') or 'undetermined'} → "
+                     f"{ex.get('reuse_class') or 'undetermined'}: {f['observed'][:160]} "
+                     f"({facts}; quotes in `agent/identities.json`)")
     if not result["refuter_ran"]:
         L += ["", "Refuter: not run on agent issues (no refuter configured)."]
     elif result["refuter_pending"]:

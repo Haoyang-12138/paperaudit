@@ -115,6 +115,18 @@ SPEC: list[dict[str, Any]] = [
      "parameters": {"type": "object", "properties": {"paper": {"type": "string"},
                                                      "item": {"type": "string"}},
                     "required": ["paper"]}},
+    {"name": "record_identity", "description": "Record an identity fact the paper states for "
+                                               "a figure/table (e.g. material, distance, sample, "
+                                               "dataset) with a verbatim quote that names the "
+                                               "item and contains the value. Code verifies it; "
+                                               "verified facts are used to classify cross-paper "
+                                               "matches.",
+     "parameters": {"type": "object", "properties": {
+         "paper": {"type": "string"}, "item": {"type": "string"},
+         "kind": {"type": "string", "enum": ["material", "distance", "temperature", "sample",
+                                             "instrument", "dataset", "date"]},
+         "value": {"type": "string"}, "quote": {"type": "string"}},
+      "required": ["paper", "item", "kind", "value", "quote"]}},
     {"name": "search_curve", "description": "Compare one curve of a paper with every curve "
                                             "in the other papers (same matcher as the set "
                                             "comparison: pointwise, common offset, shifted copy).",
@@ -253,6 +265,17 @@ class Toolbox:
         if self._saved is not None:
             self.save(self._saved)
         return {"paper": name, "pages": self.n_pages(name)}
+
+    def t_record_identity(self, paper: str, item: str, kind: str, value: str,
+                          quote: str) -> dict[str, Any]:
+        from .identity import save, verify_identity
+
+        self._p(paper)
+        rec, note = verify_identity(self, paper, item, kind, value, quote)
+        if rec is None:
+            return {"recorded": False, "reason": note}
+        save(self.log_path.parent, rec)
+        return {"recorded": True, "item": rec["item"], "kind": kind, "value": rec["value"]}
 
     def t_get_identity(self, paper: str, item: str | None = None) -> dict[str, Any]:
         from ..detectors.identity import _citing, facts

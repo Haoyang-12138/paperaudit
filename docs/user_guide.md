@@ -213,6 +213,14 @@ agent not to follow it (and to report it). For a single paper outside a set,
 `paperaudit agent init INV RUN_DIR --library FOLDER` opens an investigation whose agent may add
 the PDFs in `FOLDER`.
 
+**Identities the rules cannot read.** A match is *undetermined* when neither paper states the
+item's identity in a form the regexes recognise (a sample code, a data set, a set-up named in
+the methods). The deep agent can record such a fact with `record_identity` — only with a quote
+that names the figure or table and contains the value; code checks both. On the next run the
+match is re-classified by the same P rules (different identities → P-candidate, the same →
+reporting issue), and `CORPUS.md` lists each re-classification with the facts on both sides.
+The original set-level finding is kept unchanged.
+
 **Reading the plan in `CORPUS.md`.** Each paper's status is one of: investigated in depth;
 selected for deep investigation (pending); not investigated (budget); screen found nothing;
 not screened. *Screen found nothing is not the same as clean*, and the report never says clean.
