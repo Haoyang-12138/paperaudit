@@ -227,7 +227,7 @@ def set_run(case_dir: str, baseline_matched_only: bool, budget: int, agent_mode:
     pdfs = sorted((d / "corpus").glob("*.pdf"))
     main_pdfs = case_pdfs(d)[:1]
     screen = deep = None
-    family = None
+    family: str | None = "agent"   # hosted: the same agent may answer as refuter
     if agent_mode == "api":
         from .agent.loop import provider_step
         from .llm import get_provider

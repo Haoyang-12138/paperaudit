@@ -15,7 +15,9 @@ from typing import Any
 from ..models import Finding, Status
 from ..review.triage import direction_summary, root_causes
 
-OPEN = (Status.candidate, Status.insufficient_evidence, Status.confirmed_inconsistency)
+# a problem at group level: a candidate or a confirmed inconsistency. "insufficient evidence"
+# means a check could not be completed, which is not a problem kind (counted separately).
+OPEN = (Status.candidate, Status.confirmed_inconsistency)
 RELATED = {"cited_by_seed", "cites_seed"}
 
 
@@ -128,9 +130,14 @@ def synthesize(papers: list[GroupPaper], cross: list[dict[str, Any]] | None = No
             years=sorted({gp.meta.year for gp, _ in hits if gp.meta.year}),
             directions=direction_summary(root_causes(fs))))
     patterns.sort(key=lambda p: (not p.candidate, -len(p.papers), p.kind))
-    negatives = [gp for gp in papers if not any(f.status in OPEN for f in gp.findings)]
+    cs = cross_summary(papers, cross or [])
+    in_pairs = {n for ps in cs["pairs"].values() for pair in ps for n in pair}
+    negatives = [gp for gp in papers if gp.name not in in_pairs
+                 and not any(f.status in OPEN for f in gp.findings)]
+    incomplete = {gp.name: sum(f.status == Status.insufficient_evidence for f in gp.findings)
+                  for gp in papers}
     return {"patterns": patterns, "negatives": negatives, "papers": papers,
-            "cross": cross_summary(papers, cross or [])}
+            "cross": cs, "incomplete": incomplete}
 
 
 def group_section(syn: dict[str, Any], labels: dict[str, str]) -> list[str]:
@@ -168,9 +175,12 @@ def group_section(syn: dict[str, Any], labels: dict[str, str]) -> list[str]:
             row = [f"{gp.name} ({sum(f.status in OPEN for f in gp.findings)} open)"
                    for gp in syn["papers"] if gp.meta.year == y]
             L.append(f"- {y}: {', '.join(row)}")
-    L += ["", "### Papers with no open findings (negative results)", ""]
+    L += ["", "### Papers with no open findings and no shared data (negative results)", ""]
+    inc = syn.get("incomplete") or {}
     L += [f"- {gp.name} — {labels.get(gp.name, gp.status)}"
-          + (f"; {gp.meta.relation}" if gp.meta.relation else "") for gp in syn["negatives"]]
+          + (f"; {gp.meta.relation}" if gp.meta.relation else "")
+          + (f"; {inc[gp.name]} check(s) could not be completed (insufficient evidence)"
+             if inc.get(gp.name) else "") for gp in syn["negatives"]]
     if not syn["negatives"]:
         L.append("- none")
     L.append("")

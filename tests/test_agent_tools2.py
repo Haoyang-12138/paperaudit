@@ -44,6 +44,8 @@ def test_search_curve_finds_copy_not_unrelated(curves: Path, tmp_path: Path) -> 
     assert r["searched"] >= 2
     assert [h["paper"] for h in r["hits"]] == ["b"]              # c's curve is a different walk
     assert r["hits"][0]["matched"] >= 70
+    err = tb.call("search_curve", paper="a", curve="nope")["error"]
+    assert cid in err                                             # lists the real ids
 
 
 def test_open_paper_from_library_and_cli(curves: Path, tmp_path: Path) -> None:
