@@ -68,6 +68,42 @@ def stated_facts(tb: Toolbox, name: str) -> set[str]:
     return out
 
 
+def _source_hash(*mods: Any) -> str:
+    import hashlib
+    import inspect
+
+    h = hashlib.sha256()
+    for m in mods:
+        h.update(inspect.getsource(m).encode("utf-8"))
+    return h.hexdigest()[:12]
+
+
+def pass_key(kind: str, context: str) -> str:
+    """What a finished pass depends on: its prompt, the tool set, the evidence gate and
+    escalation rules, and the paper's context (baseline findings, cross-paper matches). A
+    change to any of them makes the pass stale, so it is run again (AGT-06)."""
+    import hashlib
+
+    from . import escalate, evidence
+    from .loop import PROMPT_VERSIONS
+    from .tools import SPEC
+
+    parts = [PROMPT_VERSIONS[kind], json.dumps(SPEC, sort_keys=True),
+             _source_hash(evidence, escalate), context]
+    return hashlib.sha256("\x00".join(parts).encode("utf-8")).hexdigest()[:16]
+
+
+def _valid(path: Path, keys: dict[str, str], stale: list[str], kind: str) -> set[str]:
+    """Papers whose finished pass is still valid. A list (older format) or a different key
+    means the pass is stale."""
+    data = _load(path) or {}
+    if isinstance(data, list):
+        data = {n: "" for n in data}
+    ok = {n for n, k in data.items() if n in keys and k == keys[n]}
+    stale += [f"{kind}:{n}" for n in sorted(set(data) - ok) if n in keys]
+    return ok
+
+
 def context_for(name: str, baseline: list[dict[str, Any]], cross: list[dict[str, Any]]) -> str:
     lines = ["Baseline detector results (open candidates):"]
     lines += [f"- [{f['severity']}] {f['detector']}: {f['observed'][:160]}"
@@ -98,7 +134,7 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
                 or any(a.get("doc_id") == doc for a in f.get("anchors", []))]
 
     screen_path, deep_path = inv / "agent_findings_screen.json", inv / "agent_findings_deep.json"
-    screened: set[str] = set(_load(inv / "screened.json") or [])
+
     incomplete: dict[str, Any] = _load(inv / "incomplete.json") or {"screen": [], "deep": []}
     screen_found: list[dict[str, Any]] = _load(screen_path) or []
     deep_found: list[dict[str, Any]] = _load(deep_path) or []
@@ -109,6 +145,11 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
     cross = reclassify(cross, load_identities(inv), by_doc)
     changed = [f for f in cross if "identity_from_agent" in (f.get("extra") or {})]
     contexts = {n: context_for(n, baseline[n], on(n, cross)) for n in handles}
+    keys = {kind: {n: pass_key(kind, contexts[n]) for n in handles}
+            for kind in ("screen", "deep")}
+    (inv / "keys.json").write_text(json.dumps(keys, indent=1), "utf-8")
+    stale: list[str] = []
+    screened = _valid(inv / "screened.json", keys["screen"], stale, "screen")
 
     if screen_step is not None:
         for n in handles:
@@ -132,7 +173,8 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
                 incomplete.setdefault("errors", []).extend(f"{n} (screen): {e}"
                                                            for e in res.errors)
         screen_path.write_text(json.dumps(screen_found, indent=1), "utf-8")
-        (inv / "screened.json").write_text(json.dumps(sorted(screened)), "utf-8")
+        (inv / "screened.json").write_text(
+            json.dumps({n: keys["screen"][n] for n in sorted(screened)}, indent=1), "utf-8")
 
     facts = [PaperFacts(n, baseline=baseline[n], cross=on(n, cross),
                         screen=[f for f in screen_found if by_doc.get(f["doc_id"]) == n],
@@ -141,7 +183,7 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
                                  if r in RELATED])
              for n in handles]
     decisions = plan(facts, budget)
-    deep_done: set[str] = set(_load(inv / "deep_done.json") or [])
+    deep_done = _valid(inv / "deep_done.json", keys["deep"], stale, "deep")
     if deep_step is not None:
         for d in decisions:
             if d.status == "deep" and d.paper not in deep_done:
@@ -162,7 +204,8 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
                     incomplete.setdefault("errors", []).extend(f"{d.paper} (deep): {e}"
                                                                for e in res.errors)
         deep_path.write_text(json.dumps(deep_found, indent=1), "utf-8")
-        (inv / "deep_done.json").write_text(json.dumps(sorted(deep_done)), "utf-8")
+        (inv / "deep_done.json").write_text(
+            json.dumps({n: keys["deep"][n] for n in sorted(deep_done)}, indent=1), "utf-8")
     pending = 0
     if refuter is not None:   # AGT-08: a benign explanation for every agent issue
         for path, found in ((screen_path, screen_found), (deep_path, deep_found)):
@@ -187,6 +230,9 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
     (inv / "plan.json").write_text(json.dumps([d.__dict__ for d in decisions], indent=1), "utf-8")
     _todo(inv, decisions, screened, deep_done, contexts, cross, by_doc)
     status = {d.paper: d.status for d in decisions}
+    unanswered = {n: sorted(t.stem for t in (h.run_dir / "annotations" / "tasks").glob("*.json")
+                            if not (h.run_dir / "annotations" / "answers" / t.name).exists())
+                  for n, h in handles.items()}
     dups = duplicates(screen_found, deep_found)
     group = synthesize([GroupPaper(
         n, status[n],
@@ -201,9 +247,10 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
                                                   indent=1), "utf-8")
     return {"decisions": decisions, "screen_findings": screen_found, "group": group,
             "reclassified": changed, "duplicates": dups, "incomplete": incomplete,
+            "unanswered": {n: v for n, v in unanswered.items() if v},
             "coverage": cov,
             "refuter_pending": pending, "refuter_ran": refuter is not None,
-            "deep_findings": deep_found, "deep_done": sorted(deep_done)}
+            "deep_findings": deep_found, "deep_done": sorted(deep_done), "stale": stale}
 
 
 def _todo(inv: Path, decisions: list[Decision], screened: set[str], deep_done: set[str],
@@ -319,6 +366,14 @@ def plan_section(result: dict[str, Any]) -> list[str]:
                      f"{ex.get('reuse_class') or 'undetermined'}: {f['observed'][:160]} "
                      f"({facts}; quotes in `agent/identities.json`)")
     inc = result.get("incomplete") or {}
+    if result.get("unanswered"):
+        L += ["", ("Understanding tasks never answered (the checks that need them did not run "
+                   "for these papers; answer with `paperaudit tasks submit` and run again):")]
+        L += [f"- {n}: {len(v)} ({', '.join(v[:5])}{' …' if len(v) > 5 else ''})"
+              for n, v in sorted(result["unanswered"].items())]
+    if result.get("stale"):
+        L += ["", "Re-run because a prompt, tool, rule or the paper's context changed since "
+              "the last pass: " + ", ".join(result["stale"]) + "."]
     if inc.get("errors"):
         L += ["", (f"Model errors during agent passes ({len(inc['errors'])}; a pass with "
                    f"{MAX_ERRORS} errors was abandoned and counts as incomplete):")]

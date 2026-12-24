@@ -43,8 +43,11 @@ _BIN = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
         ast.Div: operator.truediv, ast.Pow: operator.pow}
 _CMP = {ast.Lt: operator.lt, ast.LtE: operator.le, ast.Gt: operator.gt, ast.GtE: operator.ge,
         ast.Eq: operator.eq, ast.NotEq: operator.ne}
-_FN: dict[str, Any] = {"sqrt": math.sqrt, "abs": abs, "log10": math.log10, "log": math.log, "min": min,
-       "max": max, "exp": math.exp}
+_FN: dict[str, Any] = {"sqrt": math.sqrt, "abs": abs, "log10": math.log10, "log": math.log,
+                       "min": min, "max": max, "exp": math.exp, "sin": math.sin,
+                       "cos": math.cos, "tan": math.tan, "asin": math.asin, "acos": math.acos,
+                       "atan": math.atan, "atan2": math.atan2, "radians": math.radians,
+                       "degrees": math.degrees, "hypot": math.hypot}
 
 
 def evaluate(expr: str, env: dict[str, float]) -> Any:
