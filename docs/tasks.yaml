@@ -766,7 +766,7 @@ tasks:
     labels: [orchestrator, ui]
     status: partial
     deps: [ORC-01, SYN-03]
-    desc: "从 DOI 或 PDF 到报告。 已完成 v1：paperaudit run PDF（版面 → 表格 → ledger → T0 检测器 → 证据 → REPORT.md）。待做：从 DOI 开始、接入编排状态机与 LLM 层。"
+    desc: "从 DOI 或 PDF 到报告。 已完成 v1：paperaudit run PDF（版面 → 表格 → ledger → T0 检测器 → 证据 → REPORT.md）。待做：从 DOI 开始、接入编排状态机与 LLM 层。 2026-12-24 收尾（Issue #36 P0，未做）：paperaudit run 仍走旧的固定任务流程，单篇论文还没有接入 agent 两层调查。待做：与论文集共用同一 agent 流程（初筛→升级→深挖→反驳），保留“只跑底线”的廉价选项，api 与 hosted 两种模式，并加单 PDF 入口的集成测试。"
     accept:
       - "私有回归集中的单篇阳性被复现，已知阴性不误报"
 
@@ -1211,7 +1211,7 @@ tasks:
     labels: [agent, llm]
     status: partial
     deps: [LED-02, LLM-03]
-    desc: "给 agent 的工具：读任意页原文与页面图像、查账本数值/曲线/身份、调用确定性检测器与重算、在论文集指纹库中搜索数字与曲线、打开组里其他论文、把缺的文件写进 needs.md。每个工具的输出带可回溯的 id 与锚点；工具输出和论文文本都是不可信输入。 2026-12-24 6h 第 1 轮：agent/tools.py 的 Toolbox 提供 10 个工具（list_papers、paper_info、read_page、render_page、find_text、get_table、get_curve、compute、search_value、request_file），附 JSON schema（SPEC）供 api 工具调用与 agent-hosted 协议使用；数据全部来自论文自己的运行目录与 PDF；每次调用分配 result_id 并写 agent_log.jsonl；compute 用 physics 里的安全求值器，只接受账本里的值 id。测试在两篇合成论文的真实运行上覆盖全部工具。待做：打开组内其他论文（当前通过 papers 字典预先给定）、身份/指纹搜索、注入防护提示。 轮5：新增 search_curve（用论文集同一套曲线比对器——逐点、共同偏移——在其他论文的全部已校准曲线中搜某条曲线，返回命中与实际搜索条数）、open_paper（只能打开 library 中登记的 PDF，跑底线后加入调查，跨进程保留；agent init --library 登记文件夹）；所有工具结果扫描面向审稿人/AI 的指令，命中时附 notice（是数据不是指令，可作为疑点上报）。list_papers 同时列出可打开的 library 文件。测试 tests/test_agent_tools2.py（复制曲线命中、无关曲线不命中、非 library 文件被拒、注入提示）。剩余：身份事实查询工具。 轮6：新增 get_identity：某图/表的身份事实（材料、距离、温度），分别来自图注（账本 identities）与只引用该项的句子；项名规范化（Figure 1 / fig 1 → Fig. 1），无事实时明说。测试：同一曲线在两篇论文中被说成 40 km 与 250 km。工具清单中设计列出的项至此全部有了对应工具。 轮10：新增 record_identity（深挖专用；初筛的工具白名单不含它）。用户指南补充“规则读不出的身份”一段。 轮18（Issue #36 P0）：read_page / get_table / get_curve 分块返回（offset、next_offset、总量），不再一次截断后假装读完；render_page 根据模型能否看图返回明确说明（图已随下一条消息附上 / 该 provider 看不到图，请用 read_page / hosted 模式请自行打开图片文件）。"
+    desc: "给 agent 的工具：读任意页原文与页面图像、查账本数值/曲线/身份、调用确定性检测器与重算、在论文集指纹库中搜索数字与曲线、打开组里其他论文、把缺的文件写进 needs.md。每个工具的输出带可回溯的 id 与锚点；工具输出和论文文本都是不可信输入。 2026-12-24 6h 第 1 轮：agent/tools.py 的 Toolbox 提供 10 个工具（list_papers、paper_info、read_page、render_page、find_text、get_table、get_curve、compute、search_value、request_file），附 JSON schema（SPEC）供 api 工具调用与 agent-hosted 协议使用；数据全部来自论文自己的运行目录与 PDF；每次调用分配 result_id 并写 agent_log.jsonl；compute 用 physics 里的安全求值器，只接受账本里的值 id。测试在两篇合成论文的真实运行上覆盖全部工具。待做：打开组内其他论文（当前通过 papers 字典预先给定）、身份/指纹搜索、注入防护提示。 轮5：新增 search_curve（用论文集同一套曲线比对器——逐点、共同偏移——在其他论文的全部已校准曲线中搜某条曲线，返回命中与实际搜索条数）、open_paper（只能打开 library 中登记的 PDF，跑底线后加入调查，跨进程保留；agent init --library 登记文件夹）；所有工具结果扫描面向审稿人/AI 的指令，命中时附 notice（是数据不是指令，可作为疑点上报）。list_papers 同时列出可打开的 library 文件。测试 tests/test_agent_tools2.py（复制曲线命中、无关曲线不命中、非 library 文件被拒、注入提示）。剩余：身份事实查询工具。 轮6：新增 get_identity：某图/表的身份事实（材料、距离、温度），分别来自图注（账本 identities）与只引用该项的句子；项名规范化（Figure 1 / fig 1 → Fig. 1），无事实时明说。测试：同一曲线在两篇论文中被说成 40 km 与 250 km。工具清单中设计列出的项至此全部有了对应工具。 轮10：新增 record_identity（深挖专用；初筛的工具白名单不含它）。用户指南补充“规则读不出的身份”一段。 轮18（Issue #36 P0）：read_page / get_table / get_curve 分块返回（offset、next_offset、总量），不再一次截断后假装读完；render_page 根据模型能否看图返回明确说明（图已随下一条消息附上 / 该 provider 看不到图，请用 read_page / hosted 模式请自行打开图片文件）。 2026-12-24 收尾（Issue #36 P1，未做）：让 agent 自主设计数值检验——对用户提供的 CSV/XLSX/源数据与曲线做残差、精度/量化、自相关、变换、拟合等分析。须在受限沙箱中运行（无网络、只能读本案例批准的文件、资源上限、不执行论文中的任何内容），记录输入哈希、代码与参数、结果、不确定度与局限。刻意没有仓促实现。"
     accept:
       - "agent 能在不读截断摘录的情况下访问整篇论文与 SI"
       - "每次工具调用都写入日志，含输入、输出摘要与 id"
@@ -1268,7 +1268,7 @@ tasks:
     labels: [agent, fingerprint, investigate]
     status: partial
     deps: [AGT-04, AGT-05, FP-06]
-    desc: "set run 对组里每篇论文跑确定性底线 + agent 初筛（取代“只深审种子与有匹配的论文”），并把跨论文命中作为上下文交给初筛与深挖，使内部问题与跨论文命中互相印证。 轮3：run_set 默认对每篇跑底线检测（--baseline-matched-only 恢复旧行为）；agent/orchestrate.investigate_set 对每篇做初筛（api 模式）或写 AGENT_TODO.md（agent-hosted），调用 escalate.plan 选深挖，增量记录 screened.json/deep_done.json；CORPUS.md 新增两层计划表（未初筛/初筛未发现≠干净/预算未深挖/待深挖）。测试 tests/test_agent_set.py。剩余：related（同作者）事实来源、真实模型运行。 轮4：related 事实接通——investigate/candidates.yaml 中与种子证据有引用关系（cited_by_seed / cites_seed）的论文触发 related 升级；年份、作者、关系一并用于组层面综合。 轮7：首次端到端 agent-hosted 实跑（合成 3 篇：a/b 为复制曲线并改写距离，c 有算错的平均行；由我充当 agent 全程只用 CLI）：初筛→c 因初筛疑点升级→深挖 a/b/c→反驳→回放，全部跑通，两条真问题都被保留且可追溯。实跑暴露并修复 4 个问题：①组层面把 insufficient_evidence 算作问题类别；②有共享数据嫌疑的论文被列为“阴性结果”；③AGENT_TODO.md 不告诉 agent 有待答的反驳问题及如何回答；④数值证据的锚点没有页码。另：曲线 id 写错时错误信息列出真实 id；hosted 模式下反驳标注“与调查者同一 agent”。 轮17（Issue #36 P1）：提前停止的深挖不再记入 deep_done，不会被当成 nothing_found_deep 或计入停止规则的干净序列；结果记为 incomplete，计划表显示“深挖提前停止（不完整，下次续跑）”，下次运行自动续跑。"
+    desc: "set run 对组里每篇论文跑确定性底线 + agent 初筛（取代“只深审种子与有匹配的论文”），并把跨论文命中作为上下文交给初筛与深挖，使内部问题与跨论文命中互相印证。 轮3：run_set 默认对每篇跑底线检测（--baseline-matched-only 恢复旧行为）；agent/orchestrate.investigate_set 对每篇做初筛（api 模式）或写 AGENT_TODO.md（agent-hosted），调用 escalate.plan 选深挖，增量记录 screened.json/deep_done.json；CORPUS.md 新增两层计划表（未初筛/初筛未发现≠干净/预算未深挖/待深挖）。测试 tests/test_agent_set.py。剩余：related（同作者）事实来源、真实模型运行。 轮4：related 事实接通——investigate/candidates.yaml 中与种子证据有引用关系（cited_by_seed / cites_seed）的论文触发 related 升级；年份、作者、关系一并用于组层面综合。 轮7：首次端到端 agent-hosted 实跑（合成 3 篇：a/b 为复制曲线并改写距离，c 有算错的平均行；由我充当 agent 全程只用 CLI）：初筛→c 因初筛疑点升级→深挖 a/b/c→反驳→回放，全部跑通，两条真问题都被保留且可追溯。实跑暴露并修复 4 个问题：①组层面把 insufficient_evidence 算作问题类别；②有共享数据嫌疑的论文被列为“阴性结果”；③AGENT_TODO.md 不告诉 agent 有待答的反驳问题及如何回答；④数值证据的锚点没有页码。另：曲线 id 写错时错误信息列出真实 id；hosted 模式下反驳标注“与调查者同一 agent”。 轮17（Issue #36 P1）：提前停止的深挖不再记入 deep_done，不会被当成 nothing_found_deep 或计入停止规则的干净序列；结果记为 incomplete，计划表显示“深挖提前停止（不完整，下次续跑）”，下次运行自动续跑。 2026-12-24 收尾（Issue #36 P1，部分未做）：不完整的初筛/深挖已可续跑且不算干净（轮17）；尚未做：提示词、工具或规则版本变化时让已完成的初筛/深挖失效并重跑，以及新论文/SI/证据到来时重新评估既有决定。"
     accept:
       - "论文集报告中每篇论文都有底线与初筛结果"
 
@@ -1279,7 +1279,7 @@ tasks:
     labels: [agent, synthesis]
     status: partial
     deps: [AGT-06, SYN-02, INV-06]
-    desc: "报告新增组层面一节：哪类问题在多篇、多个学生之间反复出现（R），有利/不利方向统计，问题集中在哪个人/设备/数据集，时间线，PI 对照（PI 本人且不含该学生的论文）。阴性结果同样列出。 轮4：agent/group.py 组层面综合：按问题类别（检测器族 / agent 类别）汇总在≥2篇论文中开放的问题，≥3篇或≥2篇且经≥2人发现 → “候选模式”（不涉及意图）；每类给有利/不利/混合/未知根因计数；有年份时给时间线；无开放问题的论文作为阴性结果列出并注明检查深度（仅底线 < 深挖）及 PI 对照关系。CORPUS.md 新增“Group level”一节。剩余：设备/数据集维度、跨论文匹配并入模式、学生维度（需作者位置）。 轮6：组层面一节新增“Shared data across papers”：按类别（P-strong / P-candidate / reporting_issue / undetermined）列出共享数据的论文对，标出与≥2篇其他论文相连的论文（枢纽），以及经不同人发现的论文对；legit_reuse 不列。 轮7：问题类别只统计 candidate / confirmed（insufficient_evidence 单列为“未能完成的检查”）；阴性结果排除处于可疑共享数据对中的论文，标题改为“无开放问题且无共享数据”。 轮9：组层面新增两个维度：①按人（每篇论文经由哪位组员找到）：论文数与有问题的论文数；②论文自己陈述的身份事实（材料、距离、温度）在有问题论文间的集中：被≥2篇有问题论文共享的事实，并列出不含问题的同事实论文——可能指向同一样品/装置/数据集，只是线索。设备名与数据集名尚未抽取。 轮13：bench agent 新增组层面部分：三组合成论文集——同一错误（平均行算错）在 3 篇中复现 + 2 篇干净；只有 1 篇有错；全部干净。检查候选模式、阴性结果名单、深挖名单：9/9。这个基准一上来就暴露了 baseline_open 缺失（无模型时有错的论文不会深挖）和上面的检测器注册缺陷。"
+    desc: "报告新增组层面一节：哪类问题在多篇、多个学生之间反复出现（R），有利/不利方向统计，问题集中在哪个人/设备/数据集，时间线，PI 对照（PI 本人且不含该学生的论文）。阴性结果同样列出。 轮4：agent/group.py 组层面综合：按问题类别（检测器族 / agent 类别）汇总在≥2篇论文中开放的问题，≥3篇或≥2篇且经≥2人发现 → “候选模式”（不涉及意图）；每类给有利/不利/混合/未知根因计数；有年份时给时间线；无开放问题的论文作为阴性结果列出并注明检查深度（仅底线 < 深挖）及 PI 对照关系。CORPUS.md 新增“Group level”一节。剩余：设备/数据集维度、跨论文匹配并入模式、学生维度（需作者位置）。 轮6：组层面一节新增“Shared data across papers”：按类别（P-strong / P-candidate / reporting_issue / undetermined）列出共享数据的论文对，标出与≥2篇其他论文相连的论文（枢纽），以及经不同人发现的论文对；legit_reuse 不列。 轮7：问题类别只统计 candidate / confirmed（insufficient_evidence 单列为“未能完成的检查”）；阴性结果排除处于可疑共享数据对中的论文，标题改为“无开放问题且无共享数据”。 轮9：组层面新增两个维度：①按人（每篇论文经由哪位组员找到）：论文数与有问题的论文数；②论文自己陈述的身份事实（材料、距离、温度）在有问题论文间的集中：被≥2篇有问题论文共享的事实，并列出不含问题的同事实论文——可能指向同一样品/装置/数据集，只是线索。设备名与数据集名尚未抽取。 轮13：bench agent 新增组层面部分：三组合成论文集——同一错误（平均行算错）在 3 篇中复现 + 2 篇干净；只有 1 篇有错；全部干净。检查候选模式、阴性结果名单、深挖名单：9/9。这个基准一上来就暴露了 baseline_open 缺失（无模型时有错的论文不会深挖）和上面的检测器注册缺陷。 2026-12-24 收尾（Issue #36 P1，部分未做）：组内关系目前只有“与种子证据有引用关系”接入升级；第一作者、共享装置/样品/数据集等关系需带出处核实后再接入。报告中“按人”表只表示“经由哪位组员检索到”，不代表作者身份、实验责任或数据来源，绝不能据此推断责任。"
     accept:
       - "合成的“同一问题在三篇论文中复现”被汇总为一条组层面结论候选，且列出干净的对照论文"
 
@@ -1301,7 +1301,7 @@ tasks:
     labels: [agent, eval, ethics]
     status: partial
     deps: [AGT-03, AGT-06]
-    desc: "把以往手工核查案例的兄弟论文 PDF 放进私有回归集，让尚未计分的跨论文期望变为可计分；测量 agent 流程能否复现已知问题、在已知阴性上误报多少。所有材料留在仓库外。 轮8 打底：paperaudit bench agent（确定性、不需要模型）。①核验关卡：针对一篇有已知错误的合成论文的 14 条 agent 疑点，含阳性（引语、工具结果、代码重算出的真错误、统计措辞）与阴性（编造引语、不存在/失败的工具结果、其实一致的算术、无法解析的数值 id、指控措辞、概率/百分比结论、无证据）；②升级路由：14 类合成论文对，可疑复用必须深挖、披露复用/同一作品/干净对不得深挖。实测：核验 14/14，路由 可疑 14/14、良性 0/14。只证明关卡与规则按设计工作，不说明真实模型调查得好不好——那仍需真实案例。"
+    desc: "把以往手工核查案例的兄弟论文 PDF 放进私有回归集，让尚未计分的跨论文期望变为可计分；测量 agent 流程能否复现已知问题、在已知阴性上误报多少。所有材料留在仓库外。 轮8 打底：paperaudit bench agent（确定性、不需要模型）。①核验关卡：针对一篇有已知错误的合成论文的 14 条 agent 疑点，含阳性（引语、工具结果、代码重算出的真错误、统计措辞）与阴性（编造引语、不存在/失败的工具结果、其实一致的算术、无法解析的数值 id、指控措辞、概率/百分比结论、无证据）；②升级路由：14 类合成论文对，可疑复用必须深挖、披露复用/同一作品/干净对不得深挖。实测：核验 14/14，路由 可疑 14/14、良性 0/14。只证明关卡与规则按设计工作，不说明真实模型调查得好不好——那仍需真实案例。 2026-12-24 收尾（Issue #36 P1，未做）：合成与脚本化测试只验证路由与核验逻辑，不能说明自主调查质量。待做：用不同家族的真实模型、在经授权的私有阳性/阴性论文集上盲测（参考答案对调查者隐藏），按问题计召回、误报、抽取失败与费用，包括以前没见过的问题类型；材料留在仓库外。需要用户提供 API key 与私有材料。"
     accept:
       - "私有回归集中的跨论文期望全部可计分并有结果"
 
