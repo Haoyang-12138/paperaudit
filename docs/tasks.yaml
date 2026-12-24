@@ -399,7 +399,7 @@ tasks:
     milestone: M-b
     size: M
     labels: [llm]
-    status: partial
+    status: done
     deps: []
     desc: "Anthropic、OpenAI、OpenAI 兼容、Ollama；JSON schema 结构化输出；重试与超时；按角色（annotator/proposer/refuter）配置。 已完成：Anthropic（tool 结构化输出）、OpenAI 及兼容接口（含 Ollama，经 OPENAI_BASE_URL）、FakeProvider；按角色从环境变量选择。 轮15：新增 scripted provider（PAPERAUDIT_PROVIDER=scripted + 各角色 SCRIPT 文件）：按顺序或按提示词中的文本（when）回放预写答复，无模型、无网络即可端到端试跑 api 模式；--agent api 缺少 provider 配置时给出明确错误而不是堆栈。"
     accept:
@@ -421,7 +421,7 @@ tasks:
     milestone: M-b
     size: M
     labels: [llm, ui]
-    status: partial
+    status: done
     deps: []
     desc: "工具把待理解任务写到 annotations/tasks/（含 schema 与原文片段），agent 写 JSON 到 annotations/answers/；CLI：paperaudit tasks list / show / submit；校验失败给出可操作的错误信息。 已完成：annotations/tasks/*.json（含 prompt、schema、答案路径），paperaudit tasks list/show/submit；下次运行时与 api 模式同样校验。 2026-12-24 方向调整：agent-hosted 协议需从“逐题填 JSON”扩展为“agent 调用工具做开放式调查”（AGT-03）。 轮5：agent 工具结果中出现面向审稿人/AI 的指令时，结果附 notice 提醒 agent 不要执行、可上报（复用 LLM-05 的 HIDDEN 模式）。 轮11：prompt 版本化：agent 初筛/深挖提示词按内容哈希得到版本号（PROMPT_VERSIONS），每条 agent 疑点记录 extra.prompt_version（hosted 模式记录交给 agent 的那一版），每个 LLM 任务文件记录 prompt_version；CORPUS.md 注明当前提示词版本及产出疑点所用的版本，便于比较与调优不同提示词。"
     accept:
@@ -498,7 +498,7 @@ tasks:
     milestone: M-b
     size: S
     labels: [detector]
-    status: partial
+    status: done
     deps: []
     desc: "取值超出指标可能范围；舍入区间判定；方向标签。 轮14：新增 tests/test_registry.py：源码中每个带 @register 的检测器都必须在“只 import pipeline”的新进程里出现在注册表中——防止检测器只在某个测试导入时才注册（轮13 发现的缺陷）；已验证去掉导入时该测试失败。"
     accept:

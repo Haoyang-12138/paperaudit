@@ -3,7 +3,7 @@
 > 本文件由 `scripts/gen_tasks_md.py` 从 `docs/tasks.yaml` 生成，请勿手改。
 > 修改任务请编辑 `docs/tasks.yaml`，然后重新生成。
 
-共 113 项：✅ 已完成 25 · 🟡 部分完成 88 · ⬜ 未开始 0
+共 113 项：✅ 已完成 28 · 🟡 部分完成 85 · ⬜ 未开始 0
 
 规模：S ≤ 1 天 · M 2–4 天 · L ≥ 1 周
 
@@ -13,7 +13,7 @@
 |---|---|---:|---:|
 | M0 基础设施 | 仓库、CI、协作规范、私有回归测试框架就绪 | 9 | 7 |
 | M-a 获取与抽取 | 能把一篇论文可靠地变成带锚点的账本数据；抽取准确率有基准 | 21 | 9 |
-| M-b 单篇深审 | 对一篇论文端到端跑出 findings 与报告（api 与 agent-hosted 两种模式）。2026-12-24 起：本里程碑的检测器与 LLM 任务同时作为 M-g 中 agent 的底线检查和工具 | 34 | 6 |
+| M-b 单篇深审 | 对一篇论文端到端跑出 findings 与报告（api 与 agent-hosted 两种模式）。2026-12-24 起：本里程碑的检测器与 LLM 任务同时作为 M-g 中 agent 的底线检查和工具 | 34 | 9 |
 | M-c 溯源与跨文档 | 单跳溯源 + 手动指定论文集的跨文档指纹比对 + P 维度判定 | 15 | 0 |
 | M-d 扩展调查与界面 | 人工把关的作者/课题组扩展；本地 Web 界面 | 8 | 1 |
 | M-g Agent 调查与组内全面审计 | 由 agent 主导调查（每篇底线 + agent 初筛 → 有疑点再深挖），代码核验证据；组里每篇论文都查内部问题，并做组层面综合（见 HANDOVER.md 2.1） | 10 | 0 |
@@ -420,16 +420,16 @@ pdfplumber 的 curves/lines/rects 读矢量路径；坐标轴与刻度文字定�
 
 | | ID | 任务 | 规模 | 依赖 | 标签 |
 |---|---|---|---|---|---|
-| 🟡 | [LLM-01](#llm-01) | Provider 接口与适配器 | M | — | llm |
+| ✅ | [LLM-01](#llm-01) | Provider 接口与适配器 | M | — | llm |
 | 🟡 | [LLM-02](#llm-02) | LLM 调用缓存与成本记录 | S | LLM-01 | llm |
-| 🟡 | [LLM-03](#llm-03) | agent-hosted 模式协议 | M | — | llm, ui |
+| ✅ | [LLM-03](#llm-03) | agent-hosted 模式协议 | M | — | llm, ui |
 | ✅ | [LLM-04](#llm-04) | verbatim 校验器 | S | LED-01 | llm, ethics |
 | 🟡 | [LLM-05](#llm-05) | Prompt 库与注入防护 | S | LLM-01 | llm, ethics |
 | 🟡 | [UND-01](#und-01) | Claim card | M | LLM-01, LLM-03, LLM-04 | understand |
 | 🟡 | [UND-02](#und-02) | 表格与曲线语义标注 | M | UND-01, LED-02 | understand |
 | 🟡 | [UND-03](#und-03) | 实验身份抽取 | M | UND-02 | understand |
 | 🟡 | [UND-04](#und-04) | 指标本体检查 | S | UND-02 | understand, domain |
-| 🟡 | [DET-00](#det-00) | range.metric_domain | S | — | detector |
+| ✅ | [DET-00](#det-00) | range.metric_domain | S | — | detector |
 | 🟡 | [DET-01](#det-01) | recompute.derived：派生量重算 | M | UND-02 | detector |
 | 🟡 | [DET-02](#det-02) | physics.bounds：物理与资源约束引擎 | M | UND-02 | detector, domain |
 | 🟡 | [DET-03](#det-03) | stats.constraints：统计约束 | M | UND-02 | detector |
@@ -457,7 +457,7 @@ pdfplumber 的 curves/lines/rects 读矢量路径；坐标轴与刻度文字定�
 
 ### LLM-01
 
-**Provider 接口与适配器** （🟡 partial · 规模 M）
+**Provider 接口与适配器** （✅ done · 规模 M）
 
 Anthropic、OpenAI、OpenAI 兼容、Ollama；JSON schema 结构化输出；重试与超时；按角色（annotator/proposer/refuter）配置。 已完成：Anthropic（tool 结构化输出）、OpenAI 及兼容接口（含 Ollama，经 OPENAI_BASE_URL）、FakeProvider；按角色从环境变量选择。 轮15：新增 scripted provider（PAPERAUDIT_PROVIDER=scripted + 各角色 SCRIPT 文件）：按顺序或按提示词中的文本（when）回放预写答复，无模型、无网络即可端到端试跑 api 模式；--agent api 缺少 provider 配置时给出明确错误而不是堆栈。
 
@@ -479,7 +479,7 @@ Anthropic、OpenAI、OpenAI 兼容、Ollama；JSON schema 结构化输出；重�
 
 ### LLM-03
 
-**agent-hosted 模式协议** （🟡 partial · 规模 M）
+**agent-hosted 模式协议** （✅ done · 规模 M）
 
 工具把待理解任务写到 annotations/tasks/（含 schema 与原文片段），agent 写 JSON 到 annotations/answers/；CLI：paperaudit tasks list / show / submit；校验失败给出可操作的错误信息。 已完成：annotations/tasks/*.json（含 prompt、schema、答案路径），paperaudit tasks list/show/submit；下次运行时与 api 模式同样校验。 2026-12-24 方向调整：agent-hosted 协议需从“逐题填 JSON”扩展为“agent 调用工具做开放式调查”（AGT-03）。 轮5：agent 工具结果中出现面向审稿人/AI 的指令时，结果附 notice 提醒 agent 不要执行、可上报（复用 LLM-05 的 HIDDEN 模式）。 轮11：prompt 版本化：agent 初筛/深挖提示词按内容哈希得到版本号（PROMPT_VERSIONS），每条 agent 疑点记录 extra.prompt_version（hosted 模式记录交给 agent 的那一版），每个 LLM 任务文件记录 prompt_version；CORPUS.md 注明当前提示词版本及产出疑点所用的版本，便于比较与调优不同提示词。
 
@@ -561,7 +561,7 @@ sample / material / instrument / distance / temperature / date / run，写入 id
 
 ### DET-00
 
-**range.metric_domain** （🟡 partial · 规模 S）
+**range.metric_domain** （✅ done · 规模 S）
 
 取值超出指标可能范围；舍入区间判定；方向标签。 轮14：新增 tests/test_registry.py：源码中每个带 @register 的检测器都必须在“只 import pipeline”的新进程里出现在注册表中——防止检测器只在某个测试导入时才注册（轮13 发现的缺陷）；已验证去掉导入时该测试失败。
 
