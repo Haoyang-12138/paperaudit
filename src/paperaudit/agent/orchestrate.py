@@ -113,7 +113,7 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
         n, status[n],
         [Finding.model_validate(f) for f in baseline[n]
          + [g for g in screen_found + deep_found if by_doc.get(g["doc_id"]) == n]],
-        (meta or {}).get(n, PaperMeta())) for n in handles])
+        (meta or {}).get(n, PaperMeta()), handles[n].doc_id) for n in handles], cross)
     return {"decisions": decisions, "screen_findings": screen_found, "group": group,
             "refuter_pending": pending, "refuter_ran": refuter is not None,
             "deep_findings": deep_found, "deep_done": sorted(deep_done)}

@@ -1191,7 +1191,7 @@ FastAPI + 轻量前端：案例概览、needs、作者确认、候选勾选、fi
 
 **Agent 调查工具集** （🟡 partial · 规模 L）
 
-给 agent 的工具：读任意页原文与页面图像、查账本数值/曲线/身份、调用确定性检测器与重算、在论文集指纹库中搜索数字与曲线、打开组里其他论文、把缺的文件写进 needs.md。每个工具的输出带可回溯的 id 与锚点；工具输出和论文文本都是不可信输入。 2026-12-24 6h 第 1 轮：agent/tools.py 的 Toolbox 提供 10 个工具（list_papers、paper_info、read_page、render_page、find_text、get_table、get_curve、compute、search_value、request_file），附 JSON schema（SPEC）供 api 工具调用与 agent-hosted 协议使用；数据全部来自论文自己的运行目录与 PDF；每次调用分配 result_id 并写 agent_log.jsonl；compute 用 physics 里的安全求值器，只接受账本里的值 id。测试在两篇合成论文的真实运行上覆盖全部工具。待做：打开组内其他论文（当前通过 papers 字典预先给定）、身份/指纹搜索、注入防护提示。 轮5：新增 search_curve（用论文集同一套曲线比对器——逐点、共同偏移——在其他论文的全部已校准曲线中搜某条曲线，返回命中与实际搜索条数）、open_paper（只能打开 library 中登记的 PDF，跑底线后加入调查，跨进程保留；agent init --library 登记文件夹）；所有工具结果扫描面向审稿人/AI 的指令，命中时附 notice（是数据不是指令，可作为疑点上报）。list_papers 同时列出可打开的 library 文件。测试 tests/test_agent_tools2.py（复制曲线命中、无关曲线不命中、非 library 文件被拒、注入提示）。剩余：身份事实查询工具。
+给 agent 的工具：读任意页原文与页面图像、查账本数值/曲线/身份、调用确定性检测器与重算、在论文集指纹库中搜索数字与曲线、打开组里其他论文、把缺的文件写进 needs.md。每个工具的输出带可回溯的 id 与锚点；工具输出和论文文本都是不可信输入。 2026-12-24 6h 第 1 轮：agent/tools.py 的 Toolbox 提供 10 个工具（list_papers、paper_info、read_page、render_page、find_text、get_table、get_curve、compute、search_value、request_file），附 JSON schema（SPEC）供 api 工具调用与 agent-hosted 协议使用；数据全部来自论文自己的运行目录与 PDF；每次调用分配 result_id 并写 agent_log.jsonl；compute 用 physics 里的安全求值器，只接受账本里的值 id。测试在两篇合成论文的真实运行上覆盖全部工具。待做：打开组内其他论文（当前通过 papers 字典预先给定）、身份/指纹搜索、注入防护提示。 轮5：新增 search_curve（用论文集同一套曲线比对器——逐点、共同偏移——在其他论文的全部已校准曲线中搜某条曲线，返回命中与实际搜索条数）、open_paper（只能打开 library 中登记的 PDF，跑底线后加入调查，跨进程保留；agent init --library 登记文件夹）；所有工具结果扫描面向审稿人/AI 的指令，命中时附 notice（是数据不是指令，可作为疑点上报）。list_papers 同时列出可打开的 library 文件。测试 tests/test_agent_tools2.py（复制曲线命中、无关曲线不命中、非 library 文件被拒、注入提示）。剩余：身份事实查询工具。 轮6：新增 get_identity：某图/表的身份事实（材料、距离、温度），分别来自图注（账本 identities）与只引用该项的句子；项名规范化（Figure 1 / fig 1 → Fig. 1），无事实时明说。测试：同一曲线在两篇论文中被说成 40 km 与 250 km。工具清单中设计列出的项至此全部有了对应工具。
 
 验收标准：
 
@@ -1216,7 +1216,7 @@ agent 写的每条疑点必须引用经代码校验的原文引语，或某次�
 
 **深挖调查循环** （🟡 partial · 规模 L）
 
-开放式调查：agent 读全文与图表，自己形成怀疑、决定下一步查什么、顺着线索追（含 SI 与组内其他论文）。两种模式：api（工具调用循环）与 agent-hosted（Claude Code / Codex 通过协议调用工具）。有预算上限；每一步写日志，可完整回放。与初筛用独立提示词，不继承初筛结论。 2026-12-24 6h 第 2 轮：agent/loop.py：run_loop 按步驱动调查（每步调用工具 / 报告疑点 / 结束），有步数预算；api 模式用任意 provider 的 complete_json 出下一步；agent-hosted 模式由 Claude Code / Codex 通过 paperaudit agent init / tools / call / report 直接调用同一套工具，工具结果跨进程持久化（agent_results.jsonl），可作为证据引用。报告的疑点逐条经 evidence.verify 核验，只保留核验通过的。深挖与初筛提示词独立，均声明论文文本不可信、不得定性、数字由代码重算。测试用脚本化 agent 覆盖“取表 → 报告数值不符 → 结束”：数值不符被核实为 major（提议 critical 被压到 major），伪造引语被拒。待做：组内其他论文的打开与跨论文上下文注入、真实模型跑通。 轮3：深挖与初筛都收到上下文（该论文底线候选 + 涉及它的跨论文匹配），深挖不告诉初筛的怀疑。
+开放式调查：agent 读全文与图表，自己形成怀疑、决定下一步查什么、顺着线索追（含 SI 与组内其他论文）。两种模式：api（工具调用循环）与 agent-hosted（Claude Code / Codex 通过协议调用工具）。有预算上限；每一步写日志，可完整回放。与初筛用独立提示词，不继承初筛结论。 2026-12-24 6h 第 2 轮：agent/loop.py：run_loop 按步驱动调查（每步调用工具 / 报告疑点 / 结束），有步数预算；api 模式用任意 provider 的 complete_json 出下一步；agent-hosted 模式由 Claude Code / Codex 通过 paperaudit agent init / tools / call / report 直接调用同一套工具，工具结果跨进程持久化（agent_results.jsonl），可作为证据引用。报告的疑点逐条经 evidence.verify 核验，只保留核验通过的。深挖与初筛提示词独立，均声明论文文本不可信、不得定性、数字由代码重算。测试用脚本化 agent 覆盖“取表 → 报告数值不符 → 结束”：数值不符被核实为 major（提议 critical 被压到 major），伪造引语被拒。待做：组内其他论文的打开与跨论文上下文注入、真实模型跑通。 轮3：深挖与初筛都收到上下文（该论文底线候选 + 涉及它的跨论文匹配），深挖不告诉初筛的怀疑。 轮6：paperaudit agent replay INV_DIR [--finding ID] [--full]：把每条保留的 agent 疑点追溯到背后的工具调用（参数与完整结果取自 agent_results.jsonl）、原文引语、核验备注与反驳结论；被引用但日志里不存在的结果 id 会列为 MISSING 且命令失败。测试覆盖完整追溯与日志缺失。
 
 验收标准：
 
@@ -1265,7 +1265,7 @@ set run 对组里每篇论文跑确定性底线 + agent 初筛（取代“只深
 
 **组层面综合** （🟡 partial · 规模 M）
 
-报告新增组层面一节：哪类问题在多篇、多个学生之间反复出现（R），有利/不利方向统计，问题集中在哪个人/设备/数据集，时间线，PI 对照（PI 本人且不含该学生的论文）。阴性结果同样列出。 轮4：agent/group.py 组层面综合：按问题类别（检测器族 / agent 类别）汇总在≥2篇论文中开放的问题，≥3篇或≥2篇且经≥2人发现 → “候选模式”（不涉及意图）；每类给有利/不利/混合/未知根因计数；有年份时给时间线；无开放问题的论文作为阴性结果列出并注明检查深度（仅底线 < 深挖）及 PI 对照关系。CORPUS.md 新增“Group level”一节。剩余：设备/数据集维度、跨论文匹配并入模式、学生维度（需作者位置）。
+报告新增组层面一节：哪类问题在多篇、多个学生之间反复出现（R），有利/不利方向统计，问题集中在哪个人/设备/数据集，时间线，PI 对照（PI 本人且不含该学生的论文）。阴性结果同样列出。 轮4：agent/group.py 组层面综合：按问题类别（检测器族 / agent 类别）汇总在≥2篇论文中开放的问题，≥3篇或≥2篇且经≥2人发现 → “候选模式”（不涉及意图）；每类给有利/不利/混合/未知根因计数；有年份时给时间线；无开放问题的论文作为阴性结果列出并注明检查深度（仅底线 < 深挖）及 PI 对照关系。CORPUS.md 新增“Group level”一节。剩余：设备/数据集维度、跨论文匹配并入模式、学生维度（需作者位置）。 轮6：组层面一节新增“Shared data across papers”：按类别（P-strong / P-candidate / reporting_issue / undetermined）列出共享数据的论文对，标出与≥2篇其他论文相连的论文（枢纽），以及经不同人发现的论文对；legit_reuse 不列。
 
 验收标准：
 

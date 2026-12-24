@@ -108,6 +108,13 @@ SPEC: list[dict[str, Any]] = [
                                             "paper of the investigation.",
      "parameters": {"type": "object", "properties": {"raw": {"type": "string"}},
                     "required": ["raw"]}},
+    {"name": "get_identity", "description": "Identity facts (material, distance, temperature) "
+                                            "a paper states for a figure/table: from its caption "
+                                            "and from the sentences citing only that item. Omit "
+                                            "item for all items.",
+     "parameters": {"type": "object", "properties": {"paper": {"type": "string"},
+                                                     "item": {"type": "string"}},
+                    "required": ["paper"]}},
     {"name": "search_curve", "description": "Compare one curve of a paper with every curve "
                                             "in the other papers (same matcher as the set "
                                             "comparison: pointwise, common offset, shifted copy).",
@@ -246,6 +253,37 @@ class Toolbox:
         if self._saved is not None:
             self.save(self._saved)
         return {"paper": name, "pages": self.n_pages(name)}
+
+    def t_get_identity(self, paper: str, item: str | None = None) -> dict[str, Any]:
+        from ..detectors.identity import _citing, facts
+
+        def norm(k: str) -> str:
+            k = re.sub(r"^\s*(?:Figure|Fig\.?)\s*", "Fig. ", k, flags=re.IGNORECASE)
+            k = re.sub(r"^\s*Table\s*", "Table ", k, flags=re.IGNORECASE)
+            return k.strip().upper().replace("FIG. ", "Fig. ").replace("TABLE ", "Table ")
+
+        items: dict[str, dict[str, Any]] = {}
+        with self._db(paper) as c:
+            for sample, material, cond, verbatim in c.execute(
+                    "SELECT sample, material, condition_json, verbatim FROM identities"):
+                e = items.setdefault(norm(sample or ""), {"caption": {}, "citing": []})
+                f = {k: v for k, v in json.loads(cond or "{}").items() if v}
+                if material:
+                    f["material"] = material.split(";")
+                e["caption"] = f
+                e["caption_text"] = verbatim
+        for key, sent in _citing(self.full_text(paper)):
+            f = {k: sorted(v) for k, v in facts(sent).items() if v}
+            if f:
+                items.setdefault(norm(key), {"caption": {}, "citing": []})["citing"].append(
+                    {"facts": f, "sentence": sent[:300]})
+        if item is not None:
+            k = norm(item)
+            if k not in items:
+                return {"paper": paper, "item": item, "facts": None,
+                        "note": "no identity facts stated for this item"}
+            return {"paper": paper, "item": k, **items[k]}
+        return {"paper": paper, "items": items}
 
     def _curve(self, paper: str, cid: str) -> Any:
         from types import SimpleNamespace

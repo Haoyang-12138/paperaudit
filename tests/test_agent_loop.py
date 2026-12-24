@@ -109,3 +109,26 @@ def test_escalation() -> None:
     # the screen can only add: a baseline-flagged paper with an empty screen is still deep
     assert plan([PaperFacts("core", baseline=papers[1].baseline, screened=True)], 5)[0].status \
         == "deep"
+
+
+def test_replay_traces_issue_to_tool_calls(run_dir: Path, tmp_path: Path) -> None:
+    from paperaudit.agent.replay import replay
+
+    inv = tmp_path / "inv"
+    r = CliRunner()
+    assert r.invoke(main, ["agent", "init", str(inv), str(run_dir)]).exit_code == 0
+    out = r.invoke(main, ["agent", "call", str(inv), "get_table", "--args",
+                          json.dumps({"paper": run_dir.name, "table": "Table 1"})])
+    rid = json.loads(out.output)["result_id"]
+    issue = tmp_path / "i.json"
+    issue.write_text(json.dumps([{"paper": run_dir.name, "title": "T", "claim": "see table",
+                                  "tool_results": [rid]}]))
+    assert r.invoke(main, ["agent", "report", str(inv), str(issue)]).exit_code == 0
+    text, missing = replay(inv, width=10**9)
+    assert missing == 0 and f"{rid} get_table(" in text and "-37.000" in text
+    assert "-37.000" not in replay(inv)[0]                          # default view is short
+    # a cited result that disappeared from the log is reported, and the CLI fails
+    (inv / "agent_results.jsonl").write_text("")
+    text, missing = replay(inv)
+    assert missing == 1 and "MISSING" in text
+    assert r.invoke(main, ["agent", "replay", str(inv)]).exit_code != 0

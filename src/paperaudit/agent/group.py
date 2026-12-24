@@ -33,6 +33,10 @@ class GroupPaper:
     status: str
     findings: list[Finding] = field(default_factory=list)
     meta: PaperMeta = field(default_factory=PaperMeta)
+    doc_id: str = ""
+
+
+SUSPECT = ("P-strong", "P-candidate", "reporting_issue", "undetermined")
 
 
 def load_meta(case: Path, papers: list[Any]) -> dict[str, PaperMeta]:
@@ -75,7 +79,36 @@ class Pattern:
         return len(self.papers) >= 3 or (len(self.papers) >= 2 and len(self.authors) >= 2)
 
 
-def synthesize(papers: list[GroupPaper]) -> dict[str, Any]:
+def cross_summary(papers: list[GroupPaper], cross: list[dict[str, Any]]) -> dict[str, Any]:
+    """Cross-paper matches seen at group level: pairs per class, whether a pair spans two
+    people, and papers linked to two or more other papers (hubs)."""
+    name = {gp.doc_id: gp for gp in papers if gp.doc_id}
+    pairs: dict[str, set[tuple[str, str]]] = defaultdict(set)
+    links: dict[str, set[str]] = defaultdict(set)
+    across: set[tuple[str, str]] = set()
+    for f in cross:
+        cls = (f.get("extra") or {}).get("reuse_class") or "undetermined"
+        gps = [name[a["doc_id"]] for a in f.get("anchors", []) if a.get("doc_id") in name]
+        if cls not in SUSPECT or len({g.name for g in gps}) < 2:
+            continue
+        a, b = sorted({g.name for g in gps})[:2]
+        pairs[cls].add((a, b))
+        links[a].add(b)
+        links[b].add(a)
+        ga, gb = name_of(papers, a), name_of(papers, b)
+        if ga.meta.author and gb.meta.author and ga.meta.author != gb.meta.author:
+            across.add((a, b))
+    return {"pairs": {c: sorted(pairs[c]) for c in SUSPECT if pairs[c]},
+            "hubs": sorted(n for n, o in links.items() if len(o) >= 2),
+            "across_people": sorted(across)}
+
+
+def name_of(papers: list[GroupPaper], n: str) -> GroupPaper:
+    return next(gp for gp in papers if gp.name == n)
+
+
+def synthesize(papers: list[GroupPaper], cross: list[dict[str, Any]] | None = None
+               ) -> dict[str, Any]:
     by_kind: dict[str, list[tuple[GroupPaper, list[Finding]]]] = defaultdict(list)
     for gp in papers:
         groups: dict[str, list[Finding]] = defaultdict(list)
@@ -96,7 +129,8 @@ def synthesize(papers: list[GroupPaper]) -> dict[str, Any]:
             directions=direction_summary(root_causes(fs))))
     patterns.sort(key=lambda p: (not p.candidate, -len(p.papers), p.kind))
     negatives = [gp for gp in papers if not any(f.status in OPEN for f in gp.findings)]
-    return {"patterns": patterns, "negatives": negatives, "papers": papers}
+    return {"patterns": patterns, "negatives": negatives, "papers": papers,
+            "cross": cross_summary(papers, cross or [])}
 
 
 def group_section(syn: dict[str, Any], labels: dict[str, str]) -> list[str]:
@@ -117,6 +151,16 @@ def group_section(syn: dict[str, Any], labels: dict[str, str]) -> list[str]:
                      f"{'**candidate pattern**' if p.candidate else ''} |")
     else:
         L.append("No problem kind is open in more than one paper.")
+    cs = syn.get("cross") or {}
+    if cs.get("pairs"):
+        L += ["", "### Shared data across papers", ""]
+        L += [f"- {c}: {len(ps)} pair(s) — " + "; ".join(f"{a} & {b}" for a, b in ps)
+              for c, ps in cs["pairs"].items()]
+        if cs["hubs"]:
+            L.append("- linked to two or more other papers: " + ", ".join(cs["hubs"]))
+        if cs["across_people"]:
+            L.append("- pairs found through different people: "
+                     + "; ".join(f"{a} & {b}" for a, b in cs["across_people"]))
     years = sorted({gp.meta.year for gp in syn["papers"] if gp.meta.year})
     if years:
         L += ["", "### Timeline", ""]
