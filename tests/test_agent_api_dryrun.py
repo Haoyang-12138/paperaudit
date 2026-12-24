@@ -132,3 +132,35 @@ def test_single_paper_run_goes_through_the_agent(case: Path, tmp_path: Path,
     r = CliRunner().invoke(main, ["run", str(pdf), "--out", str(tmp_path / "off"),
                                   "--no-evidence", "--json", "--agent", "off"])
     assert r.exit_code == 0 and json.loads(r.output)["agent"] is None
+
+
+def test_hosted_report_uses_the_same_completion_gate(case: Path, tmp_path: Path) -> None:
+    pdf = case / "corpus" / "other.pdf"
+    out = tmp_path / "h"
+    r = CliRunner()
+    assert r.invoke(main, ["run", str(pdf), "--out", str(out), "--no-evidence",
+                           "--json"]).exit_code == 0
+    inv = out / "agent" / "agent"
+    empty = tmp_path / "empty.json"
+    empty.write_text("[]")
+    # zero reads: neither pass may be marked done
+    for kind in ("screen", "deep"):
+        res = r.invoke(main, ["agent", "report", str(inv), str(empty), "--pass", kind,
+                              "--paper", "other"])
+        assert res.exit_code == 0 and json.loads(res.output)["done"] is False
+        assert "every page is required" in json.loads(res.output)["not_done"]
+    # a stale done marker written by hand is revalidated, not trusted
+    (inv / "deep_done.json").write_text(json.dumps({"other": json.loads(
+        (inv / "keys.json").read_text())["deep"]["other"]}))
+    assert r.invoke(main, ["run", str(pdf), "--out", str(out), "--no-evidence",
+                           "--json"]).exit_code == 0
+    oc = json.loads((inv / "outcomes.json").read_text())
+    assert oc["other"]["outcome"] != "nothing_found_deep"
+    assert "other" not in json.loads((inv / "deep_done.json").read_text())
+    # reading the page, then reporting, completes the pass
+    res = r.invoke(main, ["agent", "call", str(inv), "read_page", "--pass", "deep",
+                          "--args", '{"paper": "other", "page": 1}'])
+    assert res.exit_code == 0 and json.loads(res.output)["next_offset"] is None
+    res = r.invoke(main, ["agent", "report", str(inv), str(empty), "--pass", "deep",
+                          "--paper", "other"])
+    assert json.loads(res.output)["done"] is True

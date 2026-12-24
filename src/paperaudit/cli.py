@@ -769,6 +769,14 @@ def agent_report(inv_dir: str, issues_json: str, pass_kind: str, paper: str | No
     out = d / f"agent_findings_{pass_kind}.json"
     prev = json.loads(out.read_text("utf-8")) if out.exists() else []
     out.write_text(json.dumps(prev + kept, indent=1), "utf-8")
+    complete_note = ""
+    if paper:
+        from .agent.coverage import pass_complete
+
+        ok, why = pass_complete(d, tb, pass_kind, paper)
+        if not ok:   # the same completion gate as API passes: not done, stays schedulable
+            complete_note = f"{pass_kind} of {paper} not marked done: {why}"
+            paper = None
     if paper:
         sp = d / ("screened.json" if pass_kind == "screen" else "deep_done.json")
         done = json.loads(sp.read_text("utf-8")) if sp.exists() else {}
@@ -778,8 +786,8 @@ def agent_report(inv_dir: str, issues_json: str, pass_kind: str, paper: str | No
         key = json.loads(kp.read_text("utf-8"))[pass_kind].get(paper, "") if kp.exists() else ""
         done[paper] = key   # the version this pass was done under (see agent/keys.json)
         sp.write_text(json.dumps(done, indent=1), "utf-8")
-    click.echo(json.dumps({"kept": [k["finding_id"] for k in kept], "rejected": rejected},
-                          indent=1))
+    click.echo(json.dumps({"kept": [k["finding_id"] for k in kept], "rejected": rejected,
+                           "done": bool(paper), "not_done": complete_note or None}, indent=1))
 
 
 @main.command("export")

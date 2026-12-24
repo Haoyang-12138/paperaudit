@@ -509,33 +509,51 @@ class Toolbox:
     def t_compare_values(self, paper: str, pairs: list[list[str]], scale_b: float = 1.0,
                          uncertainty: str | None = None,
                          uncertainty_value_id: str | None = None) -> dict[str, Any]:
-        from .evidence import NumberCheck, _half_unit, printed_value
+        """Differences between values two methods report for the same items.
 
-        ids = [i for p in pairs for i in p[:2]]
-        vals = self.values(paper, ids)
+        Self pairs are rejected, unordered duplicates collapse to one, and an operand used in
+        two pairs is not a new observation (only its first pair counts). A stated uncertainty
+        is checked to be printed and to sit next to wording that makes it an uncertainty;
+        even then the result is a lead: that the methods are independent and the conditions
+        comparable is the agent's claim, not something code can verify."""
+        from .evidence import _half_unit, printed_value_with_context
+
+        seen_pairs: set[frozenset[str]] = set()
+        seen_ops: set[str] = set()
+        kept, dropped = [], []
+        for p in pairs:
+            a, b = (p + ["", ""])[:2]
+            why = ("self pair" if a == b else "duplicate pair" if frozenset((a, b)) in seen_pairs
+                   else "operand already used" if a in seen_ops or b in seen_ops else "")
+            if why:
+                dropped.append({"pair": [a, b], "why": why})
+                continue
+            seen_pairs.add(frozenset((a, b)))
+            seen_ops |= {a, b}
+            kept.append((a, b))
+        vals = self.values(paper, [i for p in kept for i in p])
         rows = []
-        for a, b in (p[:2] for p in pairs):
+        for a, b in kept:
             (ra, va), (rb, vb) = vals[a], vals[b]
             diff = vb * Decimal(str(scale_b)) - va
             res = _half_unit(ra) + _half_unit(rb) * Decimal(str(abs(scale_b)))
             rows.append({"a": a, "b": b, "a_raw": ra, "b_raw": rb, "difference": str(diff),
                          "within_rounding": abs(diff) <= res})
-        out: dict[str, Any] = {"n_pairs": len(rows), "pairs": rows, "scale_b": scale_b,
-                               "n_within_rounding": sum(r["within_rounding"] for r in rows)}
+        out: dict[str, Any] = {"n_pairs": len(rows), "pairs": rows, "dropped": dropped,
+                               "scale_b": scale_b,
+                               "n_within_rounding": sum(r["within_rounding"] for r in rows),
+                               "role": "lead"}
         if uncertainty or uncertainty_value_id:
-            raw, where = printed_value(self, NumberCheck(
-                paper=paper, expr="u", inputs={}, stated=uncertainty or "",
-                stated_value_id=uncertainty_value_id))
-            if raw is None:
-                out["uncertainty"] = {"verified": False, "why": where}
-            else:
-                u = abs(Decimal(raw.replace("−", "-").replace(",", "")))
+            u, info = printed_value_with_context(self, paper, uncertainty or "",
+                                                 uncertainty_value_id)
+            out["uncertainty"] = info
+            if u is not None:
                 tight = sum(abs(Decimal(str(r["difference"]))) <= u / 10 for r in rows)
-                out["uncertainty"] = {"verified": True, "printed": raw, "where": where}
                 out["n_within_tenth_of_uncertainty"] = tight
-                # support: several independent pairs agree far better than the paper's own
-                # uncertainty allows (the independence of the methods is the agent's claim)
-                out["implausible_agreement"] = tight >= 3 and tight >= len(rows) / 2
+                out["agreement_beyond_stated_uncertainty"] = tight >= 3 and tight >= len(rows) / 2
+        out["note"] = ("a lead, not support: whether the two columns are independent "
+                       "measurements of the same items under comparable conditions, in the "
+                       "units implied by scale_b, is for a person to check")
         return out
 
     def t_fit(self, paper: str, rows: list[dict[str, Any]], target: str, features: list[str],

@@ -70,7 +70,9 @@ def tb(tmp_path: Path):  # type: ignore[no-untyped-def]
             ("Other", ["990.12", "1021.40", "1012.77"])]
     pdf = tmp_path / "p.pdf"
     _write_pdf(pdf, _paper("Synthetic two-method study", "10.5555/two", "alloy 5083", rows,
-                           FILLER_REFS, abstract_extra=" The probe uncertainty is 1.5 um."))
+                           FILLER_REFS, abstract_extra=(" The probe uncertainty is 1.5 um. The run "
+                                                         "took 2.5 hours. The zero-point "
+                                                         "uncertainty is 0.0 um.")))
     run_pdf(pdf, tmp_path / "p", evidence=False)
     return Toolbox({"p": PaperHandle.from_run("p", tmp_path / "p")}, tmp_path / "log.jsonl")
 
@@ -80,29 +82,37 @@ def _ids(tb):  # type: ignore[no-untyped-def]
     return {(c["row"], c["col"][:5]): c["value_id"] for c in cells}
 
 
-def test_implausible_agreement_is_support(tb) -> None:  # type: ignore[no-untyped-def]
+def test_compare_values_is_a_lead_and_counts_only_distinct_pairs(tb) -> None:  # type: ignore[no-untyped-def]
     from paperaudit.agent.evidence import AgentIssue, verify
     from paperaudit.models import Severity
 
     v = _ids(tb)
     cols = ("Set A", "Set B", "Set C")
+    a, b = v[("Probe", "Set A")], v[("Camera", "Set A")]
+    for pairs in ([[a, a]] * 3, [[a, b]] * 3, [[a, b], [b, a], [a, b]]):
+        r = tb.call("compare_values", paper="p", pairs=pairs, scale_b=1000, uncertainty="1.5")
+        assert r["n_pairs"] <= 1 and not r.get("agreement_beyond_stated_uncertainty")
+        assert r["dropped"]
+    # an operand reused in a second pair is not a new observation
+    r = tb.call("compare_values", paper="p", scale_b=1000, uncertainty="1.5",
+                pairs=[[a, b], [a, v[("Camera", "Set B")]]])
+    assert r["n_pairs"] == 1 and r["dropped"][0]["why"] == "operand already used"
     tight = [[v[("Probe", c)], v[("Camera", c)]] for c in cols]
+    # a printed number that is not an uncertainty, a zero uncertainty, one not printed
+    for u in ("2.5", "0.0", "15"):
+        r = tb.call("compare_values", paper="p", pairs=tight, scale_b=1000, uncertainty=u)
+        assert r["uncertainty"]["verified"] is False, u
+        assert "agreement_beyond_stated_uncertainty" not in r
+    # distinct pairs and a printed uncertainty: the agreement is computed — as a lead
     r = tb.call("compare_values", paper="p", pairs=tight, scale_b=1000, uncertainty="1.5")
-    assert r["uncertainty"]["verified"] and r["n_within_tenth_of_uncertainty"] == 3
-    assert r["implausible_agreement"] is True
-    f, _ = verify(AgentIssue(paper="p", title="t", claim="two methods agree too well",
-                             tool_results=[r["result_id"]], proposed_severity=Severity.major), tb)
-    assert f is not None and f.severity == Severity.major
-    # ordinary scatter: no support
+    assert r["uncertainty"]["verified"] and r["agreement_beyond_stated_uncertainty"] is True
+    f, notes = verify(AgentIssue(paper="p", title="t", claim="two methods agree too well",
+                                 tool_results=[r["result_id"]],
+                                 proposed_severity=Severity.major), tb)
+    assert f is not None and f.severity == Severity.minor and any("lead" in n for n in notes)
     loose = [[v[("Other", c)], v[("Camera", c)]] for c in cols]
     r2 = tb.call("compare_values", paper="p", pairs=loose, scale_b=1000, uncertainty="1.5")
-    assert r2["implausible_agreement"] is False
-    # an uncertainty the paper does not print cannot be used
-    r3 = tb.call("compare_values", paper="p", pairs=tight, scale_b=1000, uncertainty="15")
-    assert r3["uncertainty"]["verified"] is False and "implausible_agreement" not in r3
-    f, _ = verify(AgentIssue(paper="p", title="t", claim="c", tool_results=[r3["result_id"]],
-                             proposed_severity=Severity.major), tb)
-    assert f is None or f.severity == Severity.minor
+    assert r2["agreement_beyond_stated_uncertainty"] is False
 
 
 @pytest.fixture

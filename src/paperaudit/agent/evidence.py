@@ -110,7 +110,7 @@ def supports(r: dict[str, Any]) -> bool:
     if r["tool"] == "fit":
         return bool(res.get("fits_within_rounding"))   # exact reproduction by a model
     if r["tool"] == "compare_values":
-        return bool(res.get("implausible_agreement"))   # verified uncertainty, ≥3 tight pairs
+        return False   # a lead: independence and comparability are claims, not computations
     if r["tool"] == "get_identity":
         return False   # a statement of identity; a conflict needs both sides (record_identity)
     return False
@@ -148,6 +148,48 @@ def printed_value(tb: Any, n: NumberCheck) -> tuple[str | None, str]:
             return tok, f"text: …{flat[max(0, a - 60): b + 20]}…"
     return None, (f"{n.stated!r} is not printed as a complete number in {n.paper} "
                   "(a part of a longer number, or a number without its sign, does not count)")
+
+
+UNCERTAINTY_WORDS = re.compile(
+    r"uncertaint|standard deviation|\bstd\b|\bs\.?d\.?\b|±|\+/-|repeatab|precision|"
+    r"accuracy|error of|deviation of", re.IGNORECASE)
+
+
+def printed_value_with_context(tb: Any, paper: str, stated: str, value_id: str | None
+                               ) -> tuple[Decimal | None, dict[str, Any]]:
+    """An uncertainty the paper prints *as an uncertainty*: a finite positive number, printed
+    (ledger cell or complete token), with uncertainty wording in its column/row, or in the
+    same sentence of the text. A number found anywhere is not enough."""
+    raw, where = printed_value(tb, NumberCheck(paper=paper, expr="u", inputs={},
+                                               stated=stated, stated_value_id=value_id))
+    if raw is None:
+        return None, {"verified": False, "why": where}
+    try:
+        u = abs(Decimal(raw.replace("−", "-").replace(",", "")))
+    except ArithmeticError:
+        return None, {"verified": False, "why": f"{raw!r} is not a number"}
+    if not u.is_finite() or u == 0:
+        return None, {"verified": False, "why": "the uncertainty must be finite and positive"}
+    context = where
+    if not value_id:   # the sentence that prints the number, not a fixed-width window
+        flat = re.sub(r"\s+", " ", tb.full_text(paper))
+        for tok, a, b in numeric_tokens(flat):
+            if tok == raw:
+                start = max(flat.rfind(". ", 0, a), flat.rfind("; ", 0, a)) + 2
+                ends = [e for e in (flat.find(". ", b), flat.find("; ", b)) if e >= 0]
+                context = flat[max(start, 0): min(ends) if ends else len(flat)]
+                if UNCERTAINTY_WORDS.search(context):
+                    break
+    if value_id:
+        with tb._db(paper) as c:
+            r = c.execute('SELECT row_key, col_key, metric FROM "values" WHERE id=?',
+                          (value_id,)).fetchone()
+        context = " ".join(str(x) for x in (r or ()) if x)
+    if not UNCERTAINTY_WORDS.search(context):
+        return None, {"verified": False, "printed": raw,
+                      "why": "printed, but nothing near it says it is an uncertainty "
+                             f"(context: {context[:120]!r})"}
+    return u, {"verified": True, "printed": raw, "where": where, "context": context[:160]}
 
 
 def verify(issue: AgentIssue, tb: Toolbox) -> tuple[Finding | None, list[str]]:
