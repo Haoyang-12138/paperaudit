@@ -419,7 +419,56 @@ def _axis(orientation: str, box: BBox, chars: list[Char], segs: list[Seg],
     clean = [(p, r, v) for p, r, v in labels if v is not None]
     powers = bool(clean) and all("^" in r for _, r, _ in clean)
     _calibrate(axis, clean, _ticks(segs, box, orientation), powers)
+    _apply_multiplier(axis, chars, box)
     return axis
+
+
+_MULT_MAIN = re.compile(r"[×x·]\s*10")
+_MULT_FLAT = re.compile(r"(?:[×x·]\s*10\^?|1e)([-+]?\d+)", re.IGNORECASE)
+
+
+def _multiplier_value(t: _Token) -> float | None:
+    """'×10' with exponent script, '×10^-3', or '1e-3' printed on its own: an axis multiplier
+    (offset text). A tick label such as '2×10³' has a mantissa and is not one."""
+    main = t.text.translate(_MINUS).replace(" ", "")
+    exp = t.script.translate(_MINUS).replace(" ", "")
+    if exp and _MULT_MAIN.fullmatch(main) and re.fullmatch(r"[-+]?\d+", exp):
+        return 10.0 ** int(exp)
+    m = _MULT_FLAT.fullmatch(main)
+    if m and not exp:
+        return 10.0 ** int(m.group(1))
+    return None
+
+
+def _multiplier(chars: list[Char], box: BBox, orientation: str) -> tuple[float, str] | None:
+    """The axis multiplier printed at the end of an axis: above the top of the y axis, or at
+    the right end of the x axis (below or beside the tick labels)."""
+    x0, top, x1, bottom = box
+    if orientation == "y":
+        zone = [c for c in chars if top - 30 <= c.bbox[3] <= top + 2
+                and x0 - 45 <= c.bbox[0] <= x0 + 60]
+    else:
+        zone = [c for c in chars if bottom - 2 <= c.bbox[1] <= bottom + 45
+                and x1 - 70 <= c.bbox[0] <= x1 + 60]
+    found = [(v, t) for t in _tokens(zone) if (v := _multiplier_value(t)) is not None]
+    if len(found) != 1:
+        return None
+    v, t = found[0]
+    return v, t.text + (f"^{t.script}" if t.script else "")
+
+
+def _apply_multiplier(axis: Axis, chars: list[Char], box: BBox) -> None:
+    mult = _multiplier(chars, box, axis.orientation)
+    if mult is None:
+        return
+    factor, raw = mult
+    if axis.scale == "linear":
+        axis.a *= factor
+        axis.b *= factor
+        axis.ticks = [Tick(tk.pos, tk.raw, tk.value * factor) for tk in axis.ticks]
+        axis.notes.append(f"axis multiplier {raw} applied (values ×{factor:g})")
+    elif axis.scale == "log":
+        axis.notes.append(f"axis multiplier {raw} found on a log axis: not applied")
 
 
 # ───────────────────────────── text drawn as outlines ─────────────────────────────
