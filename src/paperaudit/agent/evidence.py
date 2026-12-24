@@ -127,6 +127,8 @@ def verify(issue: AgentIssue, tb: Toolbox) -> tuple[Finding | None, list[str]]:
         evidence.append({"kind": "number", "result_id": out["result_id"], "expr": n.expr,
                          "computed": str(computed), "stated": n.stated})
         anchors.append(Anchor(doc_id=tb.papers[n.paper].doc_id,
+                              page=tb.value_page(n.paper, n.stated_value_id
+                                                 or next(iter(n.inputs.values()), "")),
                               locator=f"recomputed {n.expr} ({out['result_id']})",
                               verbatim=n.stated))
         strong = True

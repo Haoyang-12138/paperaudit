@@ -292,7 +292,7 @@ class Toolbox:
             r = c.execute("SELECT x_scale, y_scale, points_json, px_resolution_json, status, "
                           "figure, label FROM curves WHERE id=?", (cid,)).fetchone()
         if r is None:
-            raise KeyError(f"no curve {cid!r} in {paper}")
+            raise self._no_curve(paper, cid)
         res = json.loads(r[3] or "{}")
         return SimpleNamespace(id=cid, x_scale=r[0], y_scale=r[1],
                                points=[tuple(p) for p in json.loads(r[2])],
@@ -390,11 +390,23 @@ class Toolbox:
             r = c.execute("SELECT figure, panel, label, x_scale, y_scale, points_json, source, "
                           "status FROM curves WHERE id=?", (curve,)).fetchone()
         if r is None:
-            raise KeyError(f"no curve {curve!r} in {paper}")
+            raise self._no_curve(paper, curve)
         pts = json.loads(r[5])
         return {"curve": curve, "figure": r[0], "panel": r[1], "label": r[2], "x_scale": r[3],
                 "y_scale": r[4], "source": r[6], "status": r[7], "n_points": len(pts),
                 "points": pts[:400]}
+
+    def value_page(self, paper: str, vid: str) -> int | None:
+        if not vid:
+            return None
+        with self._db(paper) as c:
+            r = c.execute('SELECT page FROM "values" WHERE id=?', (vid,)).fetchone()
+        return int(r[0]) if r and r[0] is not None else None
+
+    def _no_curve(self, paper: str, cid: str) -> KeyError:
+        with self._db(paper) as c:
+            ids = [r[0] for r in c.execute("SELECT id FROM curves")]
+        return KeyError(f"no curve {cid!r} in {paper}; curves: {ids[:20]}")
 
     def values(self, paper: str, ids: list[str]) -> dict[str, tuple[str, Decimal]]:
         with self._db(paper) as c:

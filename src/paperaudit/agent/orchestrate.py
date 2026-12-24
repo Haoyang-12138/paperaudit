@@ -136,6 +136,16 @@ def _todo(inv: Path, decisions: list[Decision], screened: set[str], deep_done: s
         L += [f"### {n}", "", "```", contexts[n], "```", ""]
     if not todo_deep:
         L.append("- none")
+    questions = sorted(p.stem for p in (inv / "annotations" / "tasks").glob("refute-*.json")
+                    if not (inv / "annotations" / "answers" / p.name).exists())
+    L += ["", "## Refuter questions (answer as the refuter, ideally another model family)", ""]
+    if questions:
+        L += [(f"Show one with `paperaudit tasks show {inv} ID`, answer with "
+               f"`paperaudit tasks submit {inv} ID answer.json`. You may only contest an "
+               "issue with reasons; you cannot remove it."), ""]
+        L += [f"- {t}" for t in questions]
+    else:
+        L.append("- none")
     (inv / "AGENT_TODO.md").write_text("\n".join(L) + "\n", "utf-8")
 
 

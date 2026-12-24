@@ -133,6 +133,8 @@ def test_hosted_refuter_leaves_tasks_pending(pdfs: list[Path], tmp_path: Path) -
     ref = Resolver(mode="agent-hosted", store=TaskStore(tmp_path / "r"))
     s = run_set(pdfs, tmp_path / "set", seed=pdfs[0], screen_step=_screen([]), refuter=ref)
     assert "1 agent issues await an answer" in Path(s["report"]).read_text()
+    todo = (tmp_path / "set" / "agent" / "AGENT_TODO.md").read_text()
+    assert "## Refuter questions" in todo and "- refute-" not in todo  # tasks live elsewhere here
     assert list((tmp_path / "r" / "annotations" / "tasks").glob("*.json"))
 
 
@@ -178,6 +180,24 @@ def test_group_section_summarises_shared_data() -> None:
     assert cs["hubs"] == ["p1"] and cs["across_people"] == [("p1", "p3")]
     md = "\n".join(group_section(syn, {}))
     assert "### Shared data across papers" in md and "legit" not in md
+    # papers in a suspect pair are not negative results; p4 (only disclosed reuse) is
+    assert [g.name for g in syn["negatives"]] == ["p4"]
+
+
+def test_insufficient_evidence_is_not_a_problem_kind() -> None:
+    from paperaudit.agent.group import GroupPaper, group_section, synthesize
+    from paperaudit.models import Anchor, Category, Finding, Status
+
+    def f(doc: str) -> Finding:
+        return Finding(finding_id=f"F{doc}", doc_id=doc, category=Category.other,
+                       detector="consistency.text_vs_source.v1", observed="o",
+                       status=Status.insufficient_evidence,
+                       anchors=[Anchor(doc_id=doc, page=1, locator="text")])
+
+    syn = synthesize([GroupPaper("p1", "deep", [f("1")]), GroupPaper("p2", "deep", [f("2")])])
+    assert syn["patterns"] == [] and len(syn["negatives"]) == 2
+    md = "\n".join(group_section(syn, {}))
+    assert "1 check(s) could not be completed" in md
 
 
 def test_refuter_reason_without_quote_is_kept_but_bad_quote_dropped() -> None:

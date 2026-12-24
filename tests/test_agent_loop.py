@@ -60,6 +60,8 @@ def test_deep_loop_follows_a_lead_and_reports(run_dir: Path, tmp_path: Path) -> 
     out = run_loop(tb, "a", step, kind="deep")
     assert out.stopped == "done" and len(out.findings) == 1 and len(out.rejected) == 1
     assert out.findings[0].severity == Severity.major and out.findings[0].extra["pass"] == "deep"
+    num = [a for a in out.findings[0].anchors if a.locator.startswith("recomputed")]
+    assert num and num[0].page == 1                                # page of the number, not None
 
 
 def test_screen_cannot_use_deep_tools_and_has_a_budget(run_dir: Path, tmp_path: Path) -> None:

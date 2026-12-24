@@ -1253,7 +1253,7 @@ agent 写的每条疑点必须引用经代码校验的原文引语，或某次�
 
 **组内每篇论文都跑第一层** （🟡 partial · 规模 M）
 
-set run 对组里每篇论文跑确定性底线 + agent 初筛（取代“只深审种子与有匹配的论文”），并把跨论文命中作为上下文交给初筛与深挖，使内部问题与跨论文命中互相印证。 轮3：run_set 默认对每篇跑底线检测（--baseline-matched-only 恢复旧行为）；agent/orchestrate.investigate_set 对每篇做初筛（api 模式）或写 AGENT_TODO.md（agent-hosted），调用 escalate.plan 选深挖，增量记录 screened.json/deep_done.json；CORPUS.md 新增两层计划表（未初筛/初筛未发现≠干净/预算未深挖/待深挖）。测试 tests/test_agent_set.py。剩余：related（同作者）事实来源、真实模型运行。 轮4：related 事实接通——investigate/candidates.yaml 中与种子证据有引用关系（cited_by_seed / cites_seed）的论文触发 related 升级；年份、作者、关系一并用于组层面综合。
+set run 对组里每篇论文跑确定性底线 + agent 初筛（取代“只深审种子与有匹配的论文”），并把跨论文命中作为上下文交给初筛与深挖，使内部问题与跨论文命中互相印证。 轮3：run_set 默认对每篇跑底线检测（--baseline-matched-only 恢复旧行为）；agent/orchestrate.investigate_set 对每篇做初筛（api 模式）或写 AGENT_TODO.md（agent-hosted），调用 escalate.plan 选深挖，增量记录 screened.json/deep_done.json；CORPUS.md 新增两层计划表（未初筛/初筛未发现≠干净/预算未深挖/待深挖）。测试 tests/test_agent_set.py。剩余：related（同作者）事实来源、真实模型运行。 轮4：related 事实接通——investigate/candidates.yaml 中与种子证据有引用关系（cited_by_seed / cites_seed）的论文触发 related 升级；年份、作者、关系一并用于组层面综合。 轮7：首次端到端 agent-hosted 实跑（合成 3 篇：a/b 为复制曲线并改写距离，c 有算错的平均行；由我充当 agent 全程只用 CLI）：初筛→c 因初筛疑点升级→深挖 a/b/c→反驳→回放，全部跑通，两条真问题都被保留且可追溯。实跑暴露并修复 4 个问题：①组层面把 insufficient_evidence 算作问题类别；②有共享数据嫌疑的论文被列为“阴性结果”；③AGENT_TODO.md 不告诉 agent 有待答的反驳问题及如何回答；④数值证据的锚点没有页码。另：曲线 id 写错时错误信息列出真实 id；hosted 模式下反驳标注“与调查者同一 agent”。
 
 验收标准：
 
@@ -1265,7 +1265,7 @@ set run 对组里每篇论文跑确定性底线 + agent 初筛（取代“只深
 
 **组层面综合** （🟡 partial · 规模 M）
 
-报告新增组层面一节：哪类问题在多篇、多个学生之间反复出现（R），有利/不利方向统计，问题集中在哪个人/设备/数据集，时间线，PI 对照（PI 本人且不含该学生的论文）。阴性结果同样列出。 轮4：agent/group.py 组层面综合：按问题类别（检测器族 / agent 类别）汇总在≥2篇论文中开放的问题，≥3篇或≥2篇且经≥2人发现 → “候选模式”（不涉及意图）；每类给有利/不利/混合/未知根因计数；有年份时给时间线；无开放问题的论文作为阴性结果列出并注明检查深度（仅底线 < 深挖）及 PI 对照关系。CORPUS.md 新增“Group level”一节。剩余：设备/数据集维度、跨论文匹配并入模式、学生维度（需作者位置）。 轮6：组层面一节新增“Shared data across papers”：按类别（P-strong / P-candidate / reporting_issue / undetermined）列出共享数据的论文对，标出与≥2篇其他论文相连的论文（枢纽），以及经不同人发现的论文对；legit_reuse 不列。
+报告新增组层面一节：哪类问题在多篇、多个学生之间反复出现（R），有利/不利方向统计，问题集中在哪个人/设备/数据集，时间线，PI 对照（PI 本人且不含该学生的论文）。阴性结果同样列出。 轮4：agent/group.py 组层面综合：按问题类别（检测器族 / agent 类别）汇总在≥2篇论文中开放的问题，≥3篇或≥2篇且经≥2人发现 → “候选模式”（不涉及意图）；每类给有利/不利/混合/未知根因计数；有年份时给时间线；无开放问题的论文作为阴性结果列出并注明检查深度（仅底线 < 深挖）及 PI 对照关系。CORPUS.md 新增“Group level”一节。剩余：设备/数据集维度、跨论文匹配并入模式、学生维度（需作者位置）。 轮6：组层面一节新增“Shared data across papers”：按类别（P-strong / P-candidate / reporting_issue / undetermined）列出共享数据的论文对，标出与≥2篇其他论文相连的论文（枢纽），以及经不同人发现的论文对；legit_reuse 不列。 轮7：问题类别只统计 candidate / confirmed（insufficient_evidence 单列为“未能完成的检查”）；阴性结果排除处于可疑共享数据对中的论文，标题改为“无开放问题且无共享数据”。
 
 验收标准：
 
@@ -1277,7 +1277,7 @@ set run 对组里每篇论文跑确定性底线 + agent 初筛（取代“只深
 
 **反驳接入 agent 疑点** （🟡 partial · 规模 S）
 
-另一模型家族对 agent 深挖产出的每条疑点找良性解释；只能标 CONTESTED 与理由，不能删除；同族时在报告注明。 轮4：set run 对初筛与深挖产出的每条 agent 疑点调用 refuter（api 用 refuter 角色；agent-hosted 写待答任务，报告注明“N 条待回答”）；只写 refuter 字段（contested + 理由），不删除不降级；同族标注；已反驳的不重复问。同时修复 REV-02 旧 bug：refuter 理由的 quote 为空时被当作“引文不在原文”而整条丢弃——现在空引文保留、编造引文仍丢弃（仅 refute 任务）。测试 tests/test_agent_set.py。剩余：深挖疑点的多页摘录（目前按全文锚点开窗）。
+另一模型家族对 agent 深挖产出的每条疑点找良性解释；只能标 CONTESTED 与理由，不能删除；同族时在报告注明。 轮4：set run 对初筛与深挖产出的每条 agent 疑点调用 refuter（api 用 refuter 角色；agent-hosted 写待答任务，报告注明“N 条待回答”）；只写 refuter 字段（contested + 理由），不删除不降级；同族标注；已反驳的不重复问。同时修复 REV-02 旧 bug：refuter 理由的 quote 为空时被当作“引文不在原文”而整条丢弃——现在空引文保留、编造引文仍丢弃（仅 refute 任务）。测试 tests/test_agent_set.py。剩余：深挖疑点的多页摘录（目前按全文锚点开窗）。 轮7：AGENT_TODO.md 新增“反驳问题”一节，列出待答的 refute 任务和 tasks show / submit 命令；hosted 模式同族标注。实跑：提交一条“未发现良性解释”的答复后报告即时更新。
 
 验收标准：
 
