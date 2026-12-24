@@ -1,0 +1,147 @@
+"""Evidence check for issues an agent reports (AGT-02).
+
+An agent may investigate freely, but what it reports is only kept if the evidence holds:
+
+* every quote must be found in the paper (on the stated page when one is given);
+* every cited tool result must exist in this investigation's log;
+* every number check is recomputed from the ledger by code; a check whose recomputed value
+  agrees with the printed value within its printed precision does not support an issue and is
+  dropped (the model's own arithmetic is never used);
+* no misconduct language: an issue that calls something fraud or fabrication is rejected —
+  that judgement belongs to a person;
+* severity is the agent's proposal capped by the evidence: quotes only → minor; a verified
+  number mismatch or a tool result → major; never critical.
+
+An issue with no verified evidence left is rejected, and the reasons are returned.
+"""
+
+from __future__ import annotations
+
+import re
+import uuid
+from decimal import Decimal
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+from ..llm.tasks import quote_in
+from ..models import Anchor, Category, Finding, Severity, Status
+from ..synth.extras import ACCUSATORY
+from .tools import Toolbox
+
+DETECTOR = "agent.investigate.v1"
+ORDER = [Severity.info, Severity.minor, Severity.major, Severity.critical]
+VERDICT = re.compile(r"\b(probability|likelihood|chance) (of|that) (fraud|fabricat|misconduct)\w*",
+                     re.IGNORECASE)
+
+
+class Quote(BaseModel):
+    paper: str
+    page: int | None = None
+    text: str
+
+
+class NumberCheck(BaseModel):
+    """'The printed value ``stated`` should equal ``expr`` over these ledger values.'"""
+
+    paper: str
+    expr: str
+    inputs: dict[str, str]            # name → value id
+    stated: str                       # the number as printed in the paper
+    stated_value_id: str | None = None
+
+
+class AgentIssue(BaseModel):
+    paper: str
+    title: str
+    claim: str
+    category: Category = Category.other
+    quotes: list[Quote] = Field(default_factory=list)
+    tool_results: list[str] = Field(default_factory=list)
+    numbers: list[NumberCheck] = Field(default_factory=list)
+    proposed_severity: Severity = Severity.minor
+    benign_explanations_considered: list[str] = Field(default_factory=list)
+    missing: list[str] = Field(default_factory=list)
+
+
+def _half_unit(raw: str) -> Decimal:
+    s = raw.strip().replace("−", "-").lstrip("+-")
+    decimals = len(s.split(".", 1)[1]) if "." in s else 0
+    return Decimal(1).scaleb(-decimals) / 2
+
+
+def verify(issue: AgentIssue, tb: Toolbox) -> tuple[Finding | None, list[str]]:
+    notes: list[str] = []
+    if issue.paper not in tb.papers:
+        return None, [f"unknown paper {issue.paper!r}"]
+    text = f"{issue.title} {issue.claim}"
+    if ACCUSATORY.search(text) or VERDICT.search(text):
+        return None, ["misconduct language: describe the inconsistency, not a verdict"]
+
+    anchors: list[Anchor] = []
+    evidence: list[dict[str, Any]] = []
+    for q in issue.quotes:
+        try:
+            src = (tb.page_text(q.paper, q.page) if q.page else tb.full_text(q.paper))
+        except (KeyError, IndexError) as e:
+            notes.append(f"quote dropped ({e})")
+            continue
+        if not quote_in(q.text, src):
+            notes.append(f"quote not found in {q.paper}"
+                         + (f" p. {q.page}" if q.page else "") + f": {q.text[:60]!r}")
+            continue
+        page = q.page
+        if page is None:
+            page = next((i for i in range(1, tb.n_pages(q.paper) + 1)
+                         if quote_in(q.text, tb.page_text(q.paper, i))), None)
+        anchors.append(Anchor(doc_id=tb.papers[q.paper].doc_id, page=page,
+                              locator=f"text p. {page}", verbatim=q.text[:300]))
+        evidence.append({"kind": "quote", "paper": q.paper, "page": page})
+
+    strong = False
+    for rid in issue.tool_results:
+        r = tb.results.get(rid)
+        if r is None or "error" in r["result"]:
+            notes.append(f"tool result {rid} does not exist or failed")
+            continue
+        evidence.append({"kind": "tool", "result_id": rid, "tool": r["tool"]})
+        anchors.append(Anchor(doc_id=tb.papers[issue.paper].doc_id,
+                              locator=f"tool {r['tool']} ({rid})", verbatim=""))
+        strong = True
+
+    for n in issue.numbers:
+        out = tb.call("compute", paper=n.paper, expr=n.expr, inputs=n.inputs)
+        if "error" in out:
+            notes.append(f"number check could not be recomputed: {out['error']}")
+            continue
+        try:
+            stated = Decimal(n.stated.replace("−", "-").replace(",", ""))
+        except ArithmeticError:
+            notes.append(f"stated value {n.stated!r} is not a number")
+            continue
+        computed = Decimal(str(out["value"]))
+        if abs(computed - stated) <= _half_unit(n.stated):
+            notes.append(f"recomputed {n.expr} = {computed:.6g} agrees with the printed "
+                         f"{n.stated}: dropped")
+            continue
+        evidence.append({"kind": "number", "result_id": out["result_id"], "expr": n.expr,
+                         "computed": str(computed), "stated": n.stated})
+        anchors.append(Anchor(doc_id=tb.papers[n.paper].doc_id,
+                              locator=f"recomputed {n.expr} ({out['result_id']})",
+                              verbatim=n.stated))
+        strong = True
+
+    if not evidence:
+        return None, [*notes, "no verified evidence left"]
+    cap = Severity.major if strong else Severity.minor
+    sev = min(issue.proposed_severity, cap, key=ORDER.index)
+    f = Finding(
+        finding_id=f"F-{uuid.uuid4().hex[:8]}", doc_id=tb.papers[issue.paper].doc_id,
+        category=issue.category, status=Status.candidate, severity=sev, detector=DETECTOR,
+        anchors=anchors, observed=f"{issue.title}: {issue.claim}",
+        expected="", benign_explanations_tried=issue.benign_explanations_considered,
+        missing=issue.missing,
+        extra={"evidence": evidence, "agent_proposed_severity": issue.proposed_severity.value,
+               "severity_cap": cap.value, "verification_notes": notes,
+               "label_source": "agent", "require_human": True})
+    return f, notes
