@@ -80,14 +80,16 @@ def validate(task: Task, data: dict[str, Any], source: str) -> tuple[BaseModel, 
     Returns the answer and the number of dropped items.
     """
     dropped = 0
+    optional = task.kind == "refute"   # a refuter reason may have no supporting quote
 
     def walk(obj: Any) -> Any:
         nonlocal dropped
         if isinstance(obj, list):
             kept = []
             for item in obj:
-                if isinstance(item, dict) and "quote" in item and not quote_in(
-                        str(item["quote"]), source):
+                q = str(item.get("quote", "")) if isinstance(item, dict) else ""
+                if isinstance(item, dict) and "quote" in item and not (
+                        optional and not q.strip()) and not quote_in(q, source):
                     dropped += 1
                     continue
                 kept.append(walk(item))

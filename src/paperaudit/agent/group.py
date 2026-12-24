@@ -1,0 +1,135 @@
+"""Group-level synthesis (AGT-07) and paper metadata from the investigation step.
+
+Which kinds of problem recur across papers and authors, which way they push, when, and which
+papers show nothing (negative results stay in the report). A recurring kind is a *candidate*
+pattern for a human to look at; it is never a conclusion about intent.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from ..models import Finding, Status
+from ..review.triage import direction_summary, root_causes
+
+OPEN = (Status.candidate, Status.insufficient_evidence, Status.confirmed_inconsistency)
+RELATED = {"cited_by_seed", "cites_seed"}
+
+
+@dataclass
+class PaperMeta:
+    doi: str | None = None
+    year: int | None = None
+    author: str | None = None      # the group member through whom the paper was found
+    relation: str | None = None    # relation to the seed's evidence (investigate step)
+
+
+@dataclass
+class GroupPaper:
+    name: str
+    status: str
+    findings: list[Finding] = field(default_factory=list)
+    meta: PaperMeta = field(default_factory=PaperMeta)
+
+
+def load_meta(case: Path, papers: list[Any]) -> dict[str, PaperMeta]:
+    """Metadata for each paper from ``investigate/candidates.yaml``, matched by first-page DOI
+    or by a DOI suffix in the file name; papers without a match get empty metadata."""
+    out = {p.name: PaperMeta(doi=p.doi) for p in papers}
+    cfile = case / "investigate" / "candidates.yaml"
+    if not cfile.exists():
+        return out
+    import yaml
+
+    cands = (yaml.safe_load(cfile.read_text("utf-8")) or {}).get("candidates", [])
+    for p in papers:
+        for c in cands:
+            doi = str(c.get("doi") or "").lower()
+            if doi and ((p.doi and p.doi.lower() == doi) or doi.split("/")[-1] in p.name.lower()):
+                out[p.name] = PaperMeta(doi=doi, year=c.get("year"), author=c.get("author"),
+                                        relation=c.get("relation"))
+                break
+    return out
+
+
+def kind_of(f: Finding) -> str:
+    if f.detector.startswith("agent."):
+        return f"agent · {f.category.value}"
+    return f.detector.split(".v")[0]
+
+
+@dataclass
+class Pattern:
+    kind: str
+    papers: list[str]
+    authors: list[str]
+    years: list[int]
+    directions: dict[str, int]
+
+    @property
+    def candidate(self) -> bool:
+        """Three papers, or two papers through two different people."""
+        return len(self.papers) >= 3 or (len(self.papers) >= 2 and len(self.authors) >= 2)
+
+
+def synthesize(papers: list[GroupPaper]) -> dict[str, Any]:
+    by_kind: dict[str, list[tuple[GroupPaper, list[Finding]]]] = defaultdict(list)
+    for gp in papers:
+        groups: dict[str, list[Finding]] = defaultdict(list)
+        for f in gp.findings:
+            if f.status in OPEN and "papers" not in f.extra:   # cross-paper matches: own section
+                groups[kind_of(f)].append(f)
+        for k, fs in groups.items():
+            by_kind[k].append((gp, fs))
+    patterns = []
+    for k, hits in by_kind.items():
+        if len(hits) < 2:
+            continue
+        fs = [f for _, g in hits for f in g]
+        patterns.append(Pattern(
+            kind=k, papers=[gp.name for gp, _ in hits],
+            authors=sorted({gp.meta.author for gp, _ in hits if gp.meta.author}),
+            years=sorted({gp.meta.year for gp, _ in hits if gp.meta.year}),
+            directions=direction_summary(root_causes(fs))))
+    patterns.sort(key=lambda p: (not p.candidate, -len(p.papers), p.kind))
+    negatives = [gp for gp in papers if not any(f.status in OPEN for f in gp.findings)]
+    return {"patterns": patterns, "negatives": negatives, "papers": papers}
+
+
+def group_section(syn: dict[str, Any], labels: dict[str, str]) -> list[str]:
+    L = ["", "## Group level", "",
+         ("Problem kinds open in two or more papers. A *candidate pattern* (three papers, or two "
+          "found through different people) is for a human to examine; it says nothing about "
+          "intent. Direction counts root causes by whether they favour the authors' result."),
+         ""]
+    pats = syn["patterns"]
+    if pats:
+        L += ["| kind | papers | people | years | favours / against / mixed / unknown | |",
+              "|---|---|---|---|---|---|"]
+        for p in pats:
+            d = p.directions
+            L.append(f"| `{p.kind}` | {', '.join(p.papers)} | {', '.join(p.authors) or '—'} | "
+                     f"{', '.join(map(str, p.years)) or '—'} | {d['favours']} / {d['against']}"
+                     f" / {d['mixed']} / {d['unknown']} | "
+                     f"{'**candidate pattern**' if p.candidate else ''} |")
+    else:
+        L.append("No problem kind is open in more than one paper.")
+    years = sorted({gp.meta.year for gp in syn["papers"] if gp.meta.year})
+    if years:
+        L += ["", "### Timeline", ""]
+        for y in years:
+            row = [f"{gp.name} ({sum(f.status in OPEN for f in gp.findings)} open)"
+                   for gp in syn["papers"] if gp.meta.year == y]
+            L.append(f"- {y}: {', '.join(row)}")
+    L += ["", "### Papers with no open findings (negative results)", ""]
+    L += [f"- {gp.name} — {labels.get(gp.name, gp.status)}"
+          + (f"; {gp.meta.relation}" if gp.meta.relation else "") for gp in syn["negatives"]]
+    if not syn["negatives"]:
+        L.append("- none")
+    L.append("")
+    L.append("How far each paper was examined is in the plan table: no open findings after the "
+             "baseline alone is weaker than after a deep investigation.")
+    return L

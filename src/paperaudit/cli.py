@@ -227,16 +227,20 @@ def set_run(case_dir: str, baseline_matched_only: bool, budget: int, agent_mode:
     pdfs = sorted((d / "corpus").glob("*.pdf"))
     main_pdfs = case_pdfs(d)[:1]
     screen = deep = None
+    family = None
     if agent_mode == "api":
         from .agent.loop import provider_step
         from .llm import get_provider
 
-        screen = provider_step(get_provider("annotator"))
-        deep = provider_step(get_provider("proposer"))
+        prov = get_provider("proposer")
+        screen, deep, family = provider_step(get_provider("annotator")), provider_step(prov), \
+            prov.name
+    refuter = _refuter("api" if agent_mode == "api" else "agent-hosted",
+                       d / "work" / "set" / "agent")
     summary = run_set(main_pdfs + [p for p in pdfs if p.name not in {m.name for m in main_pdfs}],
                       d / "work" / "set", seed=main_pdfs[0] if main_pdfs else None,
                       deep_all=not baseline_matched_only, budget=budget, screen_step=screen,
-                      deep_step=deep)
+                      deep_step=deep, refuter=refuter, agent_family=family)
     click.echo(json.dumps(summary, indent=1))
 
 

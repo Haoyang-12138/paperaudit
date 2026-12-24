@@ -3,7 +3,7 @@
 > 本文件由 `scripts/gen_tasks_md.py` 从 `docs/tasks.yaml` 生成，请勿手改。
 > 修改任务请编辑 `docs/tasks.yaml`，然后重新生成。
 
-共 113 项：✅ 已完成 27 · 🟡 部分完成 83 · ⬜ 未开始 3
+共 113 项：✅ 已完成 27 · 🟡 部分完成 85 · ⬜ 未开始 1
 
 规模：S ≤ 1 天 · M 2–4 天 · L ≥ 1 周
 
@@ -1182,8 +1182,8 @@ FastAPI + 轻量前端：案例概览、needs、作者确认、候选勾选、fi
 | 🟡 | [AGT-04](#agt-04) | Agent 初筛 | M | AGT-01, AGT-02 | agent, llm |
 | 🟡 | [AGT-05](#agt-05) | 升级规则与预算排序 | S | AGT-04 | agent, orchestrator |
 | 🟡 | [AGT-06](#agt-06) | 组内每篇论文都跑第一层 | M | AGT-04, AGT-05, FP-06 | agent, fingerprint, investigate |
-| ⬜ | [AGT-07](#agt-07) | 组层面综合 | M | AGT-06, SYN-02, INV-06 | agent, synthesis |
-| ⬜ | [AGT-08](#agt-08) | 反驳接入 agent 疑点 | S | AGT-03, REV-02 | agent, review |
+| 🟡 | [AGT-07](#agt-07) | 组层面综合 | M | AGT-06, SYN-02, INV-06 | agent, synthesis |
+| 🟡 | [AGT-08](#agt-08) | 反驳接入 agent 疑点 | S | AGT-03, REV-02 | agent, review |
 | ⬜ | [AGT-09](#agt-09) | 真实案例验证 | M | AGT-03, AGT-06 | agent, eval, ethics |
 | 🟡 | [AGT-10](#agt-10) | 规则与文档同步 | S | — | agent, docs |
 
@@ -1253,7 +1253,7 @@ agent 写的每条疑点必须引用经代码校验的原文引语，或某次�
 
 **组内每篇论文都跑第一层** （🟡 partial · 规模 M）
 
-set run 对组里每篇论文跑确定性底线 + agent 初筛（取代“只深审种子与有匹配的论文”），并把跨论文命中作为上下文交给初筛与深挖，使内部问题与跨论文命中互相印证。 轮3：run_set 默认对每篇跑底线检测（--baseline-matched-only 恢复旧行为）；agent/orchestrate.investigate_set 对每篇做初筛（api 模式）或写 AGENT_TODO.md（agent-hosted），调用 escalate.plan 选深挖，增量记录 screened.json/deep_done.json；CORPUS.md 新增两层计划表（未初筛/初筛未发现≠干净/预算未深挖/待深挖）。测试 tests/test_agent_set.py。剩余：related（同作者）事实来源、真实模型运行。
+set run 对组里每篇论文跑确定性底线 + agent 初筛（取代“只深审种子与有匹配的论文”），并把跨论文命中作为上下文交给初筛与深挖，使内部问题与跨论文命中互相印证。 轮3：run_set 默认对每篇跑底线检测（--baseline-matched-only 恢复旧行为）；agent/orchestrate.investigate_set 对每篇做初筛（api 模式）或写 AGENT_TODO.md（agent-hosted），调用 escalate.plan 选深挖，增量记录 screened.json/deep_done.json；CORPUS.md 新增两层计划表（未初筛/初筛未发现≠干净/预算未深挖/待深挖）。测试 tests/test_agent_set.py。剩余：related（同作者）事实来源、真实模型运行。 轮4：related 事实接通——investigate/candidates.yaml 中与种子证据有引用关系（cited_by_seed / cites_seed）的论文触发 related 升级；年份、作者、关系一并用于组层面综合。
 
 验收标准：
 
@@ -1263,9 +1263,9 @@ set run 对组里每篇论文跑确定性底线 + agent 初筛（取代“只深
 
 ### AGT-07
 
-**组层面综合** （⬜ todo · 规模 M）
+**组层面综合** （🟡 partial · 规模 M）
 
-报告新增组层面一节：哪类问题在多篇、多个学生之间反复出现（R），有利/不利方向统计，问题集中在哪个人/设备/数据集，时间线，PI 对照（PI 本人且不含该学生的论文）。阴性结果同样列出。
+报告新增组层面一节：哪类问题在多篇、多个学生之间反复出现（R），有利/不利方向统计，问题集中在哪个人/设备/数据集，时间线，PI 对照（PI 本人且不含该学生的论文）。阴性结果同样列出。 轮4：agent/group.py 组层面综合：按问题类别（检测器族 / agent 类别）汇总在≥2篇论文中开放的问题，≥3篇或≥2篇且经≥2人发现 → “候选模式”（不涉及意图）；每类给有利/不利/混合/未知根因计数；有年份时给时间线；无开放问题的论文作为阴性结果列出并注明检查深度（仅底线 < 深挖）及 PI 对照关系。CORPUS.md 新增“Group level”一节。剩余：设备/数据集维度、跨论文匹配并入模式、学生维度（需作者位置）。
 
 验收标准：
 
@@ -1275,9 +1275,9 @@ set run 对组里每篇论文跑确定性底线 + agent 初筛（取代“只深
 
 ### AGT-08
 
-**反驳接入 agent 疑点** （⬜ todo · 规模 S）
+**反驳接入 agent 疑点** （🟡 partial · 规模 S）
 
-另一模型家族对 agent 深挖产出的每条疑点找良性解释；只能标 CONTESTED 与理由，不能删除；同族时在报告注明。
+另一模型家族对 agent 深挖产出的每条疑点找良性解释；只能标 CONTESTED 与理由，不能删除；同族时在报告注明。 轮4：set run 对初筛与深挖产出的每条 agent 疑点调用 refuter（api 用 refuter 角色；agent-hosted 写待答任务，报告注明“N 条待回答”）；只写 refuter 字段（contested + 理由），不删除不降级；同族标注；已反驳的不重复问。同时修复 REV-02 旧 bug：refuter 理由的 quote 为空时被当作“引文不在原文”而整条丢弃——现在空引文保留、编造引文仍丢弃（仅 refute 任务）。测试 tests/test_agent_set.py。剩余：深挖疑点的多页摘录（目前按全文锚点开窗）。
 
 验收标准：
 

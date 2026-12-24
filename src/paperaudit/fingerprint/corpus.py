@@ -747,7 +747,8 @@ def coverage(papers: list[Paper]) -> list[dict[str, Any]]:
 
 def run_set(pdfs: list[Path], out: Path, seed: Path | None = None,
             deep_all: bool = True, budget: int = 5, screen_step: Any = None,
-            deep_step: Any = None) -> dict[str, Any]:
+            deep_step: Any = None, refuter: Any = None,
+            agent_family: str | None = None) -> dict[str, Any]:
     """Compare a paper set and investigate it in two tiers (HANDOVER.md section 2.1).
 
     Tier 1 on every paper: fingerprints, the single-paper baseline detectors, and an agent
@@ -763,12 +764,14 @@ def run_set(pdfs: list[Path], out: Path, seed: Path | None = None,
     for i in deep:
         papers[i] = index_pdf(pdfs[i], out / "papers", deep=True)
     skipped = [p.name for i, p in enumerate(papers) if i not in deep]
+    from ..agent.group import load_meta
     from ..agent.orchestrate import investigate_set, plan_section
 
     inv = investigate_set(papers, [f.model_dump(mode="json") for f in findings], out,
                           seed=next((papers[i].name for i, q in enumerate(pdfs) if q == seed),
                                     None), budget=budget, screen_step=screen_step,
-                          deep_step=deep_step)
+                          deep_step=deep_step, meta=load_meta(out.parent.parent, papers),
+                          refuter=refuter, agent_family=agent_family)
     table, recurring = recurrence([papers[i] for i in deep])
     (out / "findings.json").write_text(
         json.dumps([f.model_dump(mode="json") for f in findings], indent=1), "utf-8")
