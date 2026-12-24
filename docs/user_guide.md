@@ -210,6 +210,11 @@ paperaudit agent report work/set/agent issues.json --pass screen --paper p1
 paperaudit set run cases/c1                            # updates the plan
 ```
 
+**Single papers.** `paperaudit run paper.pdf` uses the same two tiers on one paper: the
+baseline report as before, then the agent investigation in `audit-<name>/agent/`
+(`--agent hosted` by default, `api`, or `off` for the baseline only; `--library FOLDER` lets the
+deep agent open the SI or the group's other papers).
+
 **Dry run without a model.** `PAPERAUDIT_PROVIDER=scripted` with `PAPERAUDIT_ANNOTATOR_SCRIPT`,
 `PAPERAUDIT_PROPOSER_SCRIPT` and `PAPERAUDIT_REFUTER_SCRIPT` (JSON lists of answers; an item
 `{"when": "investigation: p1", "answer": {...}}` answers only prompts containing that text)

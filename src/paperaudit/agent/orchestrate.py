@@ -21,7 +21,7 @@ from typing import Any
 
 from ..models import Finding
 from ..review.triage import refute
-from .coverage import describe
+from .coverage import coverage, describe
 from .escalate import LABEL, Decision, PaperFacts, plan
 from .group import RELATED, GroupPaper, PaperMeta, group_section, outcomes, synthesize
 from .loop import MAX_ERRORS, Step, run_loop
@@ -99,7 +99,7 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
 
     screen_path, deep_path = inv / "agent_findings_screen.json", inv / "agent_findings_deep.json"
     screened: set[str] = set(_load(inv / "screened.json") or [])
-    incomplete: dict[str, list[str]] = _load(inv / "incomplete.json") or {"screen": [], "deep": []}
+    incomplete: dict[str, Any] = _load(inv / "incomplete.json") or {"screen": [], "deep": []}
     screen_found: list[dict[str, Any]] = _load(screen_path) or []
     deep_found: list[dict[str, Any]] = _load(deep_path) or []
     baseline = {n: (_load(h.run_dir / "findings.json") or []) for n, h in handles.items()}
@@ -119,8 +119,12 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
             # a rerun of an incomplete pass supersedes its earlier findings
             screen_found = [f for f in screen_found if by_doc.get(f["doc_id"]) != n]
             screen_found += [f.model_dump(mode="json") for f in res.findings]
-            if res.stopped in ("budget", "error"):   # not done: resumed on the next run
+            short = not coverage(inv, tb, passes=("screen", ""))[n]["complete"]
+            if res.stopped in ("budget", "error") or short:   # resumed on the next run
                 incomplete["screen"] = sorted({*incomplete["screen"], n})
+                incomplete.setdefault("why", {})[f"screen:{n}"] = (
+                    "did not read every page" if short and res.stopped == "done"
+                    else f"stopped ({res.stopped})")
             else:
                 screened.add(n)
                 incomplete["screen"] = [x for x in incomplete["screen"] if x != n]
@@ -145,8 +149,12 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
                                context=contexts[d.paper])
                 deep_found = [f for f in deep_found if by_doc.get(f["doc_id"]) != d.paper]
                 deep_found += [f.model_dump(mode="json") for f in res.findings]
-                if res.stopped in ("budget", "error"):   # resumed on the next run
+                short = not coverage(inv, tb, passes=("deep", ""))[d.paper]["complete"]
+                if res.stopped in ("budget", "error") or short:   # resumed on the next run
                     incomplete["deep"] = sorted({*incomplete["deep"], d.paper})
+                    incomplete.setdefault("why", {})[f"deep:{d.paper}"] = (
+                        "did not read every page" if short and res.stopped == "done"
+                        else f"stopped ({res.stopped})")
                 else:
                     deep_done.add(d.paper)
                     incomplete["deep"] = [x for x in incomplete["deep"] if x != d.paper]
@@ -167,13 +175,13 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
                 found[:] = [f.model_dump(mode="json") for f in todo]
                 path.write_text(json.dumps(found, indent=1), "utf-8")
     (inv / "incomplete.json").write_text(json.dumps(incomplete), "utf-8")
-    from .coverage import coverage
-
     cov = coverage(inv, tb, passes=("screen", ""))   # what the screen read (hosted: untagged)
-    for d in decisions:   # a screen that ran out of steps or read little did not find "nothing"
+    why = incomplete.get("why", {})
+    for d in decisions:   # a screen that ran out of steps or read too little found nothing yet
         if d.status in ("screen_found_nothing", "not_screened") and \
                 d.paper in incomplete["screen"]:
-            d.status = "screen_incomplete"
+            d.status = ("screen_partial" if why.get(f"screen:{d.paper}", "").startswith("did not")
+                        else "screen_incomplete")
         elif d.status == "screen_found_nothing" and not cov[d.paper]["complete"]:
             d.status = "screen_partial"
     (inv / "plan.json").write_text(json.dumps([d.__dict__ for d in decisions], indent=1), "utf-8")

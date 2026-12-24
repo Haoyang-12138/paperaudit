@@ -387,7 +387,9 @@ class Toolbox:
 
     def t_read_page(self, paper: str, page: int, offset: int = 0) -> dict[str, Any]:
         t = self.page_text(paper, int(page))
-        o = max(0, int(offset))
+        o = int(offset)
+        if o < 0 or (o >= len(t) and not (o == 0 and not t)):
+            raise ValueError(f"offset {o} is outside page {page} ({len(t)} characters)")
         end = min(len(t), o + MAX_TEXT)
         return {"page": int(page), "text": t[o:end], "offset": o, "end": end,
                 "total_chars": len(t), "next_offset": end if end < len(t) else None}

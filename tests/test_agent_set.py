@@ -42,6 +42,8 @@ def _screen(calls: list[str]) -> Any:
         assert "Cross-paper matches involving this paper" in user   # context reaches the agent
         paper = user.split("Paper under investigation: ")[1].split("\n")[0]
         calls.append(paper)
+        if "read_page(" not in user:   # read the (one-page) paper before anything else
+            return {"action": "call", "tool": "read_page", "args": {"paper": paper, "page": 1}}
         if paper == "other" and paper not in reported:
             reported.add(paper)
             return {"action": "report", "issues": [{
@@ -73,6 +75,9 @@ def test_api_mode_screens_all_and_deepens_only_escalated(pdfs: list[Path], tmp_p
     deep_calls: list[str] = []
 
     def deep(system: str, user: str, schema: dict) -> dict:
+        paper = user.split("Paper under investigation: ")[1].split("\n")[0]
+        if "read_page(" not in user:
+            return {"action": "call", "tool": "read_page", "args": {"paper": paper, "page": 1}}
         deep_calls.append(user)
         return {"action": "done"}
 
@@ -251,11 +256,16 @@ def test_screen_out_of_steps_is_not_found_nothing(pdfs: list[Path], tmp_path: Pa
     md = Path(s["report"]).read_text()
     assert ("| other | screen stopped early (step budget or model errors; incomplete, not clean; "
             "resumes on the next run) |") in md
+    oc = json.loads((tmp_path / "set" / "agent" / "outcomes.json").read_text())
+    assert oc["other"]["outcome"] == "incomplete"                   # never counts as clean
     # resumption: the incomplete screen is run again next time, and a finished one is done
     calls: list[str] = []
 
     def finishing(system: str, user: str, schema: dict) -> dict:
-        calls.append(user.split("Paper under investigation: ")[1].split("\n")[0])
+        paper = user.split("Paper under investigation: ")[1].split("\n")[0]
+        calls.append(paper)
+        if "read_page(" not in user:
+            return {"action": "call", "tool": "read_page", "args": {"paper": paper, "page": 1}}
         return {"action": "done"}
 
     s = run_set(pdfs, tmp_path / "set", seed=pdfs[0], screen_step=finishing)
@@ -264,7 +274,7 @@ def test_screen_out_of_steps_is_not_found_nothing(pdfs: list[Path], tmp_path: Pa
     run_set(pdfs, tmp_path / "set", seed=pdfs[0], screen_step=finishing)
     assert calls == []
     oc = json.loads((tmp_path / "set" / "agent" / "outcomes.json").read_text())
-    assert oc["other"]["outcome"] == "baseline_only"               # never counts as clean
+    assert oc["other"]["outcome"] == "nothing_found_screen"        # now really screened
 
 
 def test_duplicate_screen_and_deep_issue_is_merged(pdfs: list[Path], tmp_path: Path) -> None:
@@ -300,7 +310,8 @@ def test_screen_that_reads_nothing_is_partial(pdfs: list[Path], tmp_path: Path) 
     st = {d["paper"]: d["status"] for d in s["plan"]}
     assert st["other"] == "screen_partial"
     md = Path(s["report"]).read_text()
-    assert "| other | screen read less than half the pages (partial, not clean) | — | 0/1 pages" in md
+    assert ("| other | screen did not read every page (partial, not clean; resumes on the next "
+            "run) | — | 0/1 pages") in md
     assert md.index("## Summary") < md.index("## What was compared")
     assert "1 P-candidate" in md or "reporting_issue" in md
 
@@ -363,3 +374,23 @@ def test_summary_reports_stop_rule_for_an_expansion(pdfs: list[Path], tmp_path: 
     # a set that did not come from an expansion says nothing about stopping
     s2 = run_set(pdfs, tmp_path / "plain" / "set", seed=pdfs[0])
     assert "expansion:" not in Path(s2["report"]).read_text()
+
+
+def test_deep_done_without_reading_is_incomplete(pdfs: list[Path], tmp_path: Path) -> None:
+    def reader(system: str, user: str, schema: dict) -> dict:
+        paper = user.split("Paper under investigation: ")[1].split("\n")[0]
+        if "read_page(" not in user:
+            return {"action": "call", "tool": "read_page", "args": {"paper": paper, "page": 1}}
+        return {"action": "done"}
+
+    def lazy(system: str, user: str, schema: dict) -> dict:
+        return {"action": "done"}
+
+    s = run_set(pdfs, tmp_path / "set", seed=pdfs[0], screen_step=reader, deep_step=lazy)
+    inv = tmp_path / "set" / "agent"
+    assert json.loads((inv / "deep_done.json").read_text()) == []
+    oc = json.loads((inv / "outcomes.json").read_text())
+    assert oc["seed"]["outcome"] in {"incomplete", "issues"}
+    assert all(v["outcome"] != "nothing_found_deep" for v in oc.values())
+    md = Path(s["report"]).read_text()
+    assert "deep investigation stopped early (incomplete; resumes on the next run)" in md

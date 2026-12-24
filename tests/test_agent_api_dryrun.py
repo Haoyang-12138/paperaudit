@@ -44,7 +44,11 @@ def test_api_mode_dry_run(case: Path, tmp_path: Path, monkeypatch: pytest.Monkey
                   "quotes": [{"paper": "other", "page": 1, "text": "Synthetic dry run other"}]}]}},
               {"when": "investigation: seed", "answer": {"action": "call", "tool": "read_page",
                                                          "args": {"paper": "seed", "page": 1}}}]
-    deep = [{"when": "investigation: other", "answer": {"action": "report", "issues": [{
+    deep = [{"when": "investigation: other", "answer": {"action": "call", "tool": "read_page",
+                                                        "args": {"paper": "other", "page": 1}}},
+            {"when": "investigation: seed", "answer": {"action": "call", "tool": "read_page",
+                                                       "args": {"paper": "seed", "page": 1}}},
+            {"when": "investigation: other", "answer": {"action": "report", "issues": [{
         "paper": "other", "title": "Average row, Set C", "claim": "Not the mean of the rows.",
         "quotes": [{"paper": "other", "page": 1, "text": "Synthetic dry run other"}]}]}}]
     for role, items in (("ANNOTATOR", screen), ("PROPOSER", deep)):
@@ -63,7 +67,7 @@ def test_api_mode_dry_run(case: Path, tmp_path: Path, monkeypatch: pytest.Monkey
     assert "refuter (scripted" in md and "no benign explanation found" in md
     assert "also found by the deep pass" in md          # same quote in both passes → merged
     log = (case / "work" / "set" / "agent" / "agent_results.jsonl").read_text().splitlines()
-    assert {json.loads(x)["pass"] for x in log} == {"screen"}
+    assert {json.loads(x)["pass"] for x in log} == {"screen", "deep"}
 
 
 def test_api_mode_without_provider_is_a_clear_error(case: Path,
@@ -90,3 +94,41 @@ def test_model_errors_abandon_the_pass_not_the_run(case: Path, tmp_path: Path) -
     out = run_loop(tb, "seed", flaky, kind="screen")
     assert out.stopped == "error" and len(out.errors) == 3 and calls["n"] == 3
     assert "TypeError" in out.errors[0] and "529" in out.errors[1]
+
+
+def test_single_paper_run_goes_through_the_agent(case: Path, tmp_path: Path,
+                                                 monkeypatch: pytest.MonkeyPatch) -> None:
+    pdf = case / "corpus" / "other.pdf"
+    # hosted (default): baseline + agent plan + AGENT_TODO for the agent
+    out = tmp_path / "single"
+    r = CliRunner().invoke(main, ["run", str(pdf), "--out", str(out), "--no-evidence",
+                                  "--json", "--library", str(case / "inbox")])
+    assert r.exit_code == 0, r.output
+    s = json.loads(r.output)
+    assert s["agent"]["mode"] == "hosted" and s["agent"]["plan"][0]["status"] == "deep"
+    todo = (out / "agent" / "agent" / "AGENT_TODO.md").read_text()
+    assert "## Screen these papers" in todo and "- other" in todo
+    lib = json.loads((out / "agent" / "agent" / "library.json").read_text())
+    assert "seed.pdf" in lib
+    # api with the scripted provider: the screen reads, the deep pass reads and reports
+    steps = [{"action": "call", "tool": "read_page", "args": {"paper": "other", "page": 1}}]
+    deep = steps + [{"action": "report", "issues": [{
+        "paper": "other", "title": "t", "claim": "c",
+        "quotes": [{"paper": "other", "page": 1, "text": "Synthetic dry run other"}]}]}]
+    for role, items in (("ANNOTATOR", steps), ("PROPOSER", deep), ("REFUTER", [])):
+        p = tmp_path / f"{role}.json"
+        p.write_text(json.dumps(items))
+        monkeypatch.setenv(f"PAPERAUDIT_{role}_SCRIPT", str(p))
+    monkeypatch.setenv("PAPERAUDIT_PROVIDER", "scripted")
+    out2 = tmp_path / "single_api"
+    r = CliRunner().invoke(main, ["run", str(pdf), "--out", str(out2), "--no-evidence",
+                                  "--json", "--agent", "api"])
+    assert r.exit_code == 0, r.output
+    plan = json.loads(r.output)["agent"]["plan"][0]
+    assert plan["status"] == "deep"
+    md = (out2 / "agent" / "CORPUS.md").read_text()
+    assert "| other | investigated in depth |" in md
+    # off: baseline only, as before
+    r = CliRunner().invoke(main, ["run", str(pdf), "--out", str(tmp_path / "off"),
+                                  "--no-evidence", "--json", "--agent", "off"])
+    assert r.exit_code == 0 and json.loads(r.output)["agent"] is None

@@ -3,7 +3,7 @@
 > 本文件由 `scripts/gen_tasks_md.py` 从 `docs/tasks.yaml` 生成，请勿手改。
 > 修改任务请编辑 `docs/tasks.yaml`，然后重新生成。
 
-共 113 项：✅ 已完成 28 · 🟡 部分完成 85 · ⬜ 未开始 0
+共 113 项：✅ 已完成 29 · 🟡 部分完成 84 · ⬜ 未开始 0
 
 规模：S ≤ 1 天 · M 2–4 天 · L ≥ 1 周
 
@@ -13,7 +13,7 @@
 |---|---|---:|---:|
 | M0 基础设施 | 仓库、CI、协作规范、私有回归测试框架就绪 | 9 | 7 |
 | M-a 获取与抽取 | 能把一篇论文可靠地变成带锚点的账本数据；抽取准确率有基准 | 21 | 9 |
-| M-b 单篇深审 | 对一篇论文端到端跑出 findings 与报告（api 与 agent-hosted 两种模式）。2026-12-24 起：本里程碑的检测器与 LLM 任务同时作为 M-g 中 agent 的底线检查和工具 | 34 | 9 |
+| M-b 单篇深审 | 对一篇论文端到端跑出 findings 与报告（api 与 agent-hosted 两种模式）。2026-12-24 起：本里程碑的检测器与 LLM 任务同时作为 M-g 中 agent 的底线检查和工具 | 34 | 10 |
 | M-c 溯源与跨文档 | 单跳溯源 + 手动指定论文集的跨文档指纹比对 + P 维度判定 | 15 | 0 |
 | M-d 扩展调查与界面 | 人工把关的作者/课题组扩展；本地 Web 界面 | 8 | 1 |
 | M-g Agent 调查与组内全面审计 | 由 agent 主导调查（每篇底线 + agent 初筛 → 有疑点再深挖），代码核验证据；组里每篇论文都查内部问题，并做组层面综合（见 HANDOVER.md 2.1） | 10 | 0 |
@@ -453,7 +453,7 @@ pdfplumber 的 curves/lines/rects 读矢量路径；坐标轴与刻度文字定�
 | ✅ | [SYN-05](#syn-05) | 索取原始数据信件草稿 | S | SYN-03 | synthesis, ethics, good-first-issue |
 | 🟡 | [ORC-01](#orc-01) | 编排状态机 | L | LED-02, REV-03 | orchestrator |
 | 🟡 | [ORC-02](#orc-02) | 审计日志接入 | S | ORC-01 | orchestrator |
-| 🟡 | [ORC-03](#orc-03) | paperaudit run：单篇端到端 | M | ORC-01, SYN-03 | orchestrator, ui |
+| ✅ | [ORC-03](#orc-03) | paperaudit run：单篇端到端 | M | ORC-01, SYN-03 | orchestrator, ui |
 
 ### LLM-01
 
@@ -847,9 +847,9 @@ D / D- / P / G / R / E 标签；按 root cause 统计有利与不利于作者的
 
 ### ORC-03
 
-**paperaudit run：单篇端到端** （🟡 partial · 规模 M）
+**paperaudit run：单篇端到端** （✅ done · 规模 M）
 
-从 DOI 或 PDF 到报告。 已完成 v1：paperaudit run PDF（版面 → 表格 → ledger → T0 检测器 → 证据 → REPORT.md）。待做：从 DOI 开始、接入编排状态机与 LLM 层。 2026-12-24 收尾（Issue #36 P0，未做）：paperaudit run 仍走旧的固定任务流程，单篇论文还没有接入 agent 两层调查。待做：与论文集共用同一 agent 流程（初筛→升级→深挖→反驳），保留“只跑底线”的廉价选项，api 与 hosted 两种模式，并加单 PDF 入口的集成测试。
+从 DOI 或 PDF 到报告。 已完成 v1：paperaudit run PDF（版面 → 表格 → ledger → T0 检测器 → 证据 → REPORT.md）。待做：从 DOI 开始、接入编排状态机与 LLM 层。 2026-12-24 收尾（Issue #36 P0，未做）：paperaudit run 仍走旧的固定任务流程，单篇论文还没有接入 agent 两层调查。待做：与论文集共用同一 agent 流程（初筛→升级→深挖→反驳），保留“只跑底线”的廉价选项，api 与 hosted 两种模式，并加单 PDF 入口的集成测试。 8h 轮1（Issue #36 P0）：paperaudit run 单篇入口接入与论文集相同的 agent 两层流程（初筛→升级→深挖→反驳），--agent hosted（默认，写 AGENT_TODO.md）/ api / off（只跑确定性底线，旧行为）；--library 让深挖 agent 可打开 SI 与组内论文。测试覆盖 hosted、api（scripted provider）与 off 三种模式。
 
 验收标准：
 
@@ -1204,7 +1204,7 @@ FastAPI + 轻量前端：案例概览、needs、作者确认、候选勾选、fi
 
 **证据核验层** （🟡 partial · 规模 M）
 
-agent 写的每条疑点必须引用经代码校验的原文引语，或某次工具调用的结果 id；涉及的数字由代码重算，不采信 agent 自己算的；严重度由 rules.yaml 按证据强度设上限；不可核验的条目丢弃并记录。agent 不得输出造假概率或有罪结论。 2026-12-24 6h 第 1 轮：agent/evidence.py：AgentIssue（引语、工具结果 id、数值核查、提议严重度）经 verify() 核验——引语须在原文（指定页或全文）、工具结果须存在且未出错、数值由代码重算并与印刷值按精度比较（一致即丢弃该条，模型自算无效）、含 fraud/fabricat 等定性措辞或“造假概率”的直接拒绝；严重度 = min(提议, 上限)，仅引语 → minor，核实的数值不符或工具结果 → major，永不 critical；无可核验证据即拒绝。正负测试各有覆盖。 轮8：bench agent 抓到两处缺陷并修复：①“90% likely to be invented data”这类百分比结论能通过——VERDICT 增加百分比+likely/certain、“invented/made-up/faked data”、“deliberately altered/reused”等，同时保证“95% confidence interval”这类统计措辞不被误拒（基准里有这条阴性对照）；②引语真实存在但 agent 写错页码时整条被拒——现在以引语为准，页码自动更正并记入核验备注。 轮17（响应 Issue #36 P0）：①数值核查绑定原文：印刷值必须是论文自己的——给了 stated_value_id 时该账本格必须存在、不能是运算数、原文字符串须与 stated 相同；没给时 stated 须以完整数字形式出现在正文（不在更长的数字里）；agent 不能再自造印刷值（此前正确的行配上编造的印刷值会被当成 major 疑点保留——严重漏洞，原基准没测这一情形）。②区分“访问”与“支持”：read_page / get_table 等只证明读过，最多作为线索（minor）；只有比较类结果（同一值在两篇论文、曲线命中、代码重算的不符）才可支撑 major；关于本疑点以外论文的工具结果被丢弃。③核验备注写明“公式是否合适未经代码核验”。bench agent 核验部分 19/19（新增：正确行+编造印刷值、id 指向别格、印刷值即运算数、读页作唯一证据、绑定账本格的真错误）。
+agent 写的每条疑点必须引用经代码校验的原文引语，或某次工具调用的结果 id；涉及的数字由代码重算，不采信 agent 自己算的；严重度由 rules.yaml 按证据强度设上限；不可核验的条目丢弃并记录。agent 不得输出造假概率或有罪结论。 2026-12-24 6h 第 1 轮：agent/evidence.py：AgentIssue（引语、工具结果 id、数值核查、提议严重度）经 verify() 核验——引语须在原文（指定页或全文）、工具结果须存在且未出错、数值由代码重算并与印刷值按精度比较（一致即丢弃该条，模型自算无效）、含 fraud/fabricat 等定性措辞或“造假概率”的直接拒绝；严重度 = min(提议, 上限)，仅引语 → minor，核实的数值不符或工具结果 → major，永不 critical；无可核验证据即拒绝。正负测试各有覆盖。 轮8：bench agent 抓到两处缺陷并修复：①“90% likely to be invented data”这类百分比结论能通过——VERDICT 增加百分比+likely/certain、“invented/made-up/faked data”、“deliberately altered/reused”等，同时保证“95% confidence interval”这类统计措辞不被误拒（基准里有这条阴性对照）；②引语真实存在但 agent 写错页码时整条被拒——现在以引语为准，页码自动更正并记入核验备注。 轮17（响应 Issue #36 P0）：①数值核查绑定原文：印刷值必须是论文自己的——给了 stated_value_id 时该账本格必须存在、不能是运算数、原文字符串须与 stated 相同；没给时 stated 须以完整数字形式出现在正文（不在更长的数字里）；agent 不能再自造印刷值（此前正确的行配上编造的印刷值会被当成 major 疑点保留——严重漏洞，原基准没测这一情形）。②区分“访问”与“支持”：read_page / get_table 等只证明读过，最多作为线索（minor）；只有比较类结果（同一值在两篇论文、曲线命中、代码重算的不符）才可支撑 major；关于本疑点以外论文的工具结果被丢弃。③核验备注写明“公式是否合适未经代码核验”。bench agent 核验部分 19/19（新增：正确行+编造印刷值、id 指向别格、印刷值即运算数、读页作唯一证据、绑定账本格的真错误）。 8h 轮1（#36 复核 P0）：文本回退改为完整数字词元匹配（带符号、千分位、小数、科学计数，记录精确位置），不再接受子串：12.34 中的 12、-5.00 中的 5.00、1.2e-3 中的 1.2 均被拒；_half_unit 支持科学计数（按指数计算末位）；测试：截断/去符号的 stated 不能变成 major。
 
 验收标准：
 
@@ -1229,7 +1229,7 @@ agent 写的每条疑点必须引用经代码校验的原文引语，或某次�
 
 **Agent 初筛** （🟡 partial · 规模 M）
 
-限定预算的快速通读：摘要、全部图表与图注、方法、结论；不重算、不翻别的论文；能看到底线检测结果与跨论文上下文；输出带锚点和理由的可疑点清单。宁宽勿漏。 2026-12-24 6h 第 2 轮：初筛与深挖共用循环但用独立的 SCREEN 提示词与受限工具集（不能 compute、不能 search_value / request_file），步数预算小；测试确认初筛调用 compute 不会执行。待做：把底线结果与跨论文上下文作为 context 交给初筛、在论文集流程中逐篇调用。 轮11：初筛用完步数预算仍未结束时不再记为“初筛未发现”，而是“初筛到达步数上限（不完整，不等于干净）”，也不计入停止规则的干净序列；深挖到达上限时报告注明“可能不完整”。 轮12：初筛覆盖由代码从工具日志测量（读过/渲染过的页、打开过的表），不采信 agent 自述；读了不到一半页数的初筛记为“部分初筛（不完整，不等于干净）”，不算“初筛未发现”。hosted 模式 agent call 新增 --pass screen：深挖专用工具被拒绝，调用记在初筛名下（工具日志每条带 pass）。 轮14：初筛提示词改进：要求逐页 read_page、逐表 get_table，并明确告知读了多少由代码测量、读不到一半页数会记为部分初筛。 轮17（Issue #36 P1）：初筛覆盖只统计初筛（及 hosted 未标注的）调用，不再与深挖混算；用完步数或出错的初筛不记为已完成，下次运行自动续跑，完成后从不完整名单移除，重跑时取代上次的初筛疑点。 轮18（Issue #36）：覆盖统计改为：read_page 必须读到该页末尾（next_offset 为空）才算读过，只读了开头记为“部分读过”；provider 看不到图时 render_page 不计为读过。
+限定预算的快速通读：摘要、全部图表与图注、方法、结论；不重算、不翻别的论文；能看到底线检测结果与跨论文上下文；输出带锚点和理由的可疑点清单。宁宽勿漏。 2026-12-24 6h 第 2 轮：初筛与深挖共用循环但用独立的 SCREEN 提示词与受限工具集（不能 compute、不能 search_value / request_file），步数预算小；测试确认初筛调用 compute 不会执行。待做：把底线结果与跨论文上下文作为 context 交给初筛、在论文集流程中逐篇调用。 轮11：初筛用完步数预算仍未结束时不再记为“初筛未发现”，而是“初筛到达步数上限（不完整，不等于干净）”，也不计入停止规则的干净序列；深挖到达上限时报告注明“可能不完整”。 轮12：初筛覆盖由代码从工具日志测量（读过/渲染过的页、打开过的表），不采信 agent 自述；读了不到一半页数的初筛记为“部分初筛（不完整，不等于干净）”，不算“初筛未发现”。hosted 模式 agent call 新增 --pass screen：深挖专用工具被拒绝，调用记在初筛名下（工具日志每条带 pass）。 轮14：初筛提示词改进：要求逐页 read_page、逐表 get_table，并明确告知读了多少由代码测量、读不到一半页数会记为部分初筛。 轮17（Issue #36 P1）：初筛覆盖只统计初筛（及 hosted 未标注的）调用，不再与深挖混算；用完步数或出错的初筛不记为已完成，下次运行自动续跑，完成后从不完整名单移除，重跑时取代上次的初筛疑点。 轮18（Issue #36）：覆盖统计改为：read_page 必须读到该页末尾（next_offset 为空）才算读过，只读了开头记为“部分读过”；provider 看不到图时 render_page 不计为读过。 8h 轮1（#36 复核 P1）：覆盖按实际交付的字符区间计算：越界 offset 被拒绝；同一页各分块取并集，必须从 0 连续覆盖到页尾才算读过（乱序可以，重复不重复计数，中间有缺口不算）；hosted 模式渲染出图片文件不算交付给模型；必需范围改为全部页面（不再是 ≥50%）。说 done 但没读完全部页面的初筛记为部分初筛并在下次续跑。
 
 验收标准：
 
@@ -1253,7 +1253,7 @@ agent 写的每条疑点必须引用经代码校验的原文引语，或某次�
 
 **组内每篇论文都跑第一层** （🟡 partial · 规模 M）
 
-set run 对组里每篇论文跑确定性底线 + agent 初筛（取代“只深审种子与有匹配的论文”），并把跨论文命中作为上下文交给初筛与深挖，使内部问题与跨论文命中互相印证。 轮3：run_set 默认对每篇跑底线检测（--baseline-matched-only 恢复旧行为）；agent/orchestrate.investigate_set 对每篇做初筛（api 模式）或写 AGENT_TODO.md（agent-hosted），调用 escalate.plan 选深挖，增量记录 screened.json/deep_done.json；CORPUS.md 新增两层计划表（未初筛/初筛未发现≠干净/预算未深挖/待深挖）。测试 tests/test_agent_set.py。剩余：related（同作者）事实来源、真实模型运行。 轮4：related 事实接通——investigate/candidates.yaml 中与种子证据有引用关系（cited_by_seed / cites_seed）的论文触发 related 升级；年份、作者、关系一并用于组层面综合。 轮7：首次端到端 agent-hosted 实跑（合成 3 篇：a/b 为复制曲线并改写距离，c 有算错的平均行；由我充当 agent 全程只用 CLI）：初筛→c 因初筛疑点升级→深挖 a/b/c→反驳→回放，全部跑通，两条真问题都被保留且可追溯。实跑暴露并修复 4 个问题：①组层面把 insufficient_evidence 算作问题类别；②有共享数据嫌疑的论文被列为“阴性结果”；③AGENT_TODO.md 不告诉 agent 有待答的反驳问题及如何回答；④数值证据的锚点没有页码。另：曲线 id 写错时错误信息列出真实 id；hosted 模式下反驳标注“与调查者同一 agent”。 轮17（Issue #36 P1）：提前停止的深挖不再记入 deep_done，不会被当成 nothing_found_deep 或计入停止规则的干净序列；结果记为 incomplete，计划表显示“深挖提前停止（不完整，下次续跑）”，下次运行自动续跑。 2026-12-24 收尾（Issue #36 P1，部分未做）：不完整的初筛/深挖已可续跑且不算干净（轮17）；尚未做：提示词、工具或规则版本变化时让已完成的初筛/深挖失效并重跑，以及新论文/SI/证据到来时重新评估既有决定。
+set run 对组里每篇论文跑确定性底线 + agent 初筛（取代“只深审种子与有匹配的论文”），并把跨论文命中作为上下文交给初筛与深挖，使内部问题与跨论文命中互相印证。 轮3：run_set 默认对每篇跑底线检测（--baseline-matched-only 恢复旧行为）；agent/orchestrate.investigate_set 对每篇做初筛（api 模式）或写 AGENT_TODO.md（agent-hosted），调用 escalate.plan 选深挖，增量记录 screened.json/deep_done.json；CORPUS.md 新增两层计划表（未初筛/初筛未发现≠干净/预算未深挖/待深挖）。测试 tests/test_agent_set.py。剩余：related（同作者）事实来源、真实模型运行。 轮4：related 事实接通——investigate/candidates.yaml 中与种子证据有引用关系（cited_by_seed / cites_seed）的论文触发 related 升级；年份、作者、关系一并用于组层面综合。 轮7：首次端到端 agent-hosted 实跑（合成 3 篇：a/b 为复制曲线并改写距离，c 有算错的平均行；由我充当 agent 全程只用 CLI）：初筛→c 因初筛疑点升级→深挖 a/b/c→反驳→回放，全部跑通，两条真问题都被保留且可追溯。实跑暴露并修复 4 个问题：①组层面把 insufficient_evidence 算作问题类别；②有共享数据嫌疑的论文被列为“阴性结果”；③AGENT_TODO.md 不告诉 agent 有待答的反驳问题及如何回答；④数值证据的锚点没有页码。另：曲线 id 写错时错误信息列出真实 id；hosted 模式下反驳标注“与调查者同一 agent”。 轮17（Issue #36 P1）：提前停止的深挖不再记入 deep_done，不会被当成 nothing_found_deep 或计入停止规则的干净序列；结果记为 incomplete，计划表显示“深挖提前停止（不完整，下次续跑）”，下次运行自动续跑。 2026-12-24 收尾（Issue #36 P1，部分未做）：不完整的初筛/深挖已可续跑且不算干净（轮17）；尚未做：提示词、工具或规则版本变化时让已完成的初筛/深挖失效并重跑，以及新论文/SI/证据到来时重新评估既有决定。 8h 轮1（#36 复核 P1）：深挖说 done 但本轮未读完全部页面时不记入 deep_done，记为不完整并下次续跑，绝不产生 nothing_found_deep。
 
 验收标准：
 

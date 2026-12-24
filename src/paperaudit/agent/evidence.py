@@ -76,9 +76,28 @@ class AgentIssue(BaseModel):
 
 
 def _half_unit(raw: str) -> Decimal:
-    s = raw.strip().replace("−", "-").lstrip("+-")
-    decimals = len(s.split(".", 1)[1]) if "." in s else 0
-    return Decimal(1).scaleb(-decimals) / 2
+    """Half a unit in the last printed place, for plain and scientific notation
+    (``1.2e-3`` → 0.00005, ``12.50E+2`` → 0.5)."""
+    s = raw.strip().replace("−", "-").replace(",", "").lstrip("+-")
+    mant, _, exp = s.lower().partition("e")
+    decimals = len(mant.split(".", 1)[1]) if "." in mant else 0
+    return Decimal(1).scaleb(-decimals + (int(exp) if exp else 0)) / 2
+
+
+# a complete numeric token: sign, digits (thousands separators allowed), decimals, exponent
+NUM_TOKEN = re.compile(r"(?<![\w.])[-+−]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
+                       r"(?:[eE][-+−]?\d+)?(?![\w.]\d)(?!\.\d)")
+
+
+def _canon(tok: str) -> str:
+    """Canonical text of a numeric token: unicode minus → '-', no thousands separators,
+    leading '+' dropped. Precision and sign are kept, so '5.00' ≠ '-5.00' ≠ '5'."""
+    return tok.strip().replace("−", "-").replace(",", "").lstrip("+")
+
+
+def numeric_tokens(text: str) -> list[tuple[str, int, int]]:
+    """Every complete numeric token in ``text`` with its character span."""
+    return [(m.group(0), m.start(), m.end()) for m in NUM_TOKEN.finditer(text)]
 
 
 # tool results that compare or constrain something; the rest show access (what was read)
@@ -118,13 +137,13 @@ def printed_value(tb: Toolbox, n: NumberCheck) -> tuple[str | None, str]:
             return None, (f"the paper prints {raw!r} at {n.stated_value_id}, not "
                           f"{n.stated!r}")
         return raw, n.stated_value_id
-    flat = re.sub(r"\s+", " ", tb.full_text(n.paper)).replace("−", "-")
-    pat = re.compile(r"(?<![\d.])" + re.escape(n.stated.strip().replace("−", "-"))
-                     + r"(?![\d])")
-    m = pat.search(flat)
-    if m is None:
-        return None, f"{n.stated!r} is not printed in {n.paper}"
-    return n.stated.strip(), f"text: …{flat[max(0, m.start() - 60): m.end() + 20]}…"
+    flat = re.sub(r"\s+", " ", tb.full_text(n.paper))
+    want = _canon(n.stated)
+    for tok, a, b in numeric_tokens(flat):
+        if _canon(tok) == want:   # the whole token, with its sign, precision and exponent
+            return tok, f"text: …{flat[max(0, a - 60): b + 20]}…"
+    return None, (f"{n.stated!r} is not printed as a complete number in {n.paper} "
+                  "(a part of a longer number, or a number without its sign, does not count)")
 
 
 def verify(issue: AgentIssue, tb: Toolbox) -> tuple[Finding | None, list[str]]:
