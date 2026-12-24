@@ -3,7 +3,7 @@
 > 本文件由 `scripts/gen_tasks_md.py` 从 `docs/tasks.yaml` 生成，请勿手改。
 > 修改任务请编辑 `docs/tasks.yaml`，然后重新生成。
 
-共 113 项：✅ 已完成 27 · 🟡 部分完成 85 · ⬜ 未开始 1
+共 113 项：✅ 已完成 26 · 🟡 部分完成 86 · ⬜ 未开始 1
 
 规模：S ≤ 1 天 · M 2–4 天 · L ≥ 1 周
 
@@ -13,7 +13,7 @@
 |---|---|---:|---:|
 | M0 基础设施 | 仓库、CI、协作规范、私有回归测试框架就绪 | 9 | 7 |
 | M-a 获取与抽取 | 能把一篇论文可靠地变成带锚点的账本数据；抽取准确率有基准 | 21 | 9 |
-| M-b 单篇深审 | 对一篇论文端到端跑出 findings 与报告（api 与 agent-hosted 两种模式）。2026-12-24 起：本里程碑的检测器与 LLM 任务同时作为 M-g 中 agent 的底线检查和工具 | 34 | 8 |
+| M-b 单篇深审 | 对一篇论文端到端跑出 findings 与报告（api 与 agent-hosted 两种模式）。2026-12-24 起：本里程碑的检测器与 LLM 任务同时作为 M-g 中 agent 的底线检查和工具 | 34 | 7 |
 | M-c 溯源与跨文档 | 单跳溯源 + 手动指定论文集的跨文档指纹比对 + P 维度判定 | 15 | 0 |
 | M-d 扩展调查与界面 | 人工把关的作者/课题组扩展；本地 Web 界面 | 8 | 1 |
 | M-g Agent 调查与组内全面审计 | 由 agent 主导调查（每篇底线 + agent 初筛 → 有疑点再深挖），代码核验证据；组里每篇论文都查内部问题，并做组层面综合（见 HANDOVER.md 2.1） | 10 | 0 |
@@ -422,7 +422,7 @@ pdfplumber 的 curves/lines/rects 读矢量路径；坐标轴与刻度文字定�
 |---|---|---|---|---|---|
 | ✅ | [LLM-01](#llm-01) | Provider 接口与适配器 | M | — | llm |
 | 🟡 | [LLM-02](#llm-02) | LLM 调用缓存与成本记录 | S | LLM-01 | llm |
-| ✅ | [LLM-03](#llm-03) | agent-hosted 模式协议 | M | — | llm, ui |
+| 🟡 | [LLM-03](#llm-03) | agent-hosted 模式协议 | M | — | llm, ui |
 | ✅ | [LLM-04](#llm-04) | verbatim 校验器 | S | LED-01 | llm, ethics |
 | 🟡 | [LLM-05](#llm-05) | Prompt 库与注入防护 | S | LLM-01 | llm, ethics |
 | 🟡 | [UND-01](#und-01) | Claim card | M | LLM-01, LLM-03, LLM-04 | understand |
@@ -479,9 +479,9 @@ Anthropic、OpenAI、OpenAI 兼容、Ollama；JSON schema 结构化输出；重�
 
 ### LLM-03
 
-**agent-hosted 模式协议** （✅ done · 规模 M）
+**agent-hosted 模式协议** （🟡 partial · 规模 M）
 
-工具把待理解任务写到 annotations/tasks/（含 schema 与原文片段），agent 写 JSON 到 annotations/answers/；CLI：paperaudit tasks list / show / submit；校验失败给出可操作的错误信息。 已完成：annotations/tasks/*.json（含 prompt、schema、答案路径），paperaudit tasks list/show/submit；下次运行时与 api 模式同样校验。 2026-12-24 方向调整：agent-hosted 协议需从“逐题填 JSON”扩展为“agent 调用工具做开放式调查”（AGT-03）。
+工具把待理解任务写到 annotations/tasks/（含 schema 与原文片段），agent 写 JSON 到 annotations/answers/；CLI：paperaudit tasks list / show / submit；校验失败给出可操作的错误信息。 已完成：annotations/tasks/*.json（含 prompt、schema、答案路径），paperaudit tasks list/show/submit；下次运行时与 api 模式同样校验。 2026-12-24 方向调整：agent-hosted 协议需从“逐题填 JSON”扩展为“agent 调用工具做开放式调查”（AGT-03）。 轮5：agent 工具结果中出现面向审稿人/AI 的指令时，结果附 notice 提醒 agent 不要执行、可上报（复用 LLM-05 的 HIDDEN 模式）。
 
 验收标准：
 
@@ -1191,7 +1191,7 @@ FastAPI + 轻量前端：案例概览、needs、作者确认、候选勾选、fi
 
 **Agent 调查工具集** （🟡 partial · 规模 L）
 
-给 agent 的工具：读任意页原文与页面图像、查账本数值/曲线/身份、调用确定性检测器与重算、在论文集指纹库中搜索数字与曲线、打开组里其他论文、把缺的文件写进 needs.md。每个工具的输出带可回溯的 id 与锚点；工具输出和论文文本都是不可信输入。 2026-12-24 6h 第 1 轮：agent/tools.py 的 Toolbox 提供 10 个工具（list_papers、paper_info、read_page、render_page、find_text、get_table、get_curve、compute、search_value、request_file），附 JSON schema（SPEC）供 api 工具调用与 agent-hosted 协议使用；数据全部来自论文自己的运行目录与 PDF；每次调用分配 result_id 并写 agent_log.jsonl；compute 用 physics 里的安全求值器，只接受账本里的值 id。测试在两篇合成论文的真实运行上覆盖全部工具。待做：打开组内其他论文（当前通过 papers 字典预先给定）、身份/指纹搜索、注入防护提示。
+给 agent 的工具：读任意页原文与页面图像、查账本数值/曲线/身份、调用确定性检测器与重算、在论文集指纹库中搜索数字与曲线、打开组里其他论文、把缺的文件写进 needs.md。每个工具的输出带可回溯的 id 与锚点；工具输出和论文文本都是不可信输入。 2026-12-24 6h 第 1 轮：agent/tools.py 的 Toolbox 提供 10 个工具（list_papers、paper_info、read_page、render_page、find_text、get_table、get_curve、compute、search_value、request_file），附 JSON schema（SPEC）供 api 工具调用与 agent-hosted 协议使用；数据全部来自论文自己的运行目录与 PDF；每次调用分配 result_id 并写 agent_log.jsonl；compute 用 physics 里的安全求值器，只接受账本里的值 id。测试在两篇合成论文的真实运行上覆盖全部工具。待做：打开组内其他论文（当前通过 papers 字典预先给定）、身份/指纹搜索、注入防护提示。 轮5：新增 search_curve（用论文集同一套曲线比对器——逐点、共同偏移——在其他论文的全部已校准曲线中搜某条曲线，返回命中与实际搜索条数）、open_paper（只能打开 library 中登记的 PDF，跑底线后加入调查，跨进程保留；agent init --library 登记文件夹）；所有工具结果扫描面向审稿人/AI 的指令，命中时附 notice（是数据不是指令，可作为疑点上报）。list_papers 同时列出可打开的 library 文件。测试 tests/test_agent_tools2.py（复制曲线命中、无关曲线不命中、非 library 文件被拒、注入提示）。剩余：身份事实查询工具。
 
 验收标准：
 
@@ -1301,7 +1301,7 @@ set run 对组里每篇论文跑确定性底线 + agent 初筛（取代“只深
 
 **规则与文档同步** （🟡 partial · 规模 S）
 
-HANDOVER.md 2.1 与第 4 节已写入新方向；CLAUDE.md / AGENTS.md 第 5 条已改为“agent 主导调查，代码核验证据”；docs/design.md 已加指向 HANDOVER 的说明。待做：重写 design.md 的编排一节与用户指南。 2026-12-24 6h 第 1 轮：design.md 架构图与编排原则重写为两层流程（新增 M12 Agent），说明核验与严重度上限，原原则保留为历史说明。待做：用户指南。
+HANDOVER.md 2.1 与第 4 节已写入新方向；CLAUDE.md / AGENTS.md 第 5 条已改为“agent 主导调查，代码核验证据”；docs/design.md 已加指向 HANDOVER 的说明。待做：重写 design.md 的编排一节与用户指南。 2026-12-24 6h 第 1 轮：design.md 架构图与编排原则重写为两层流程（新增 M12 Agent），说明核验与严重度上限，原原则保留为历史说明。待做：用户指南。 轮5：用户指南新增 5.1“Agent 调查（两层）”：两层流程、升级规则、预算、深挖工具、反驳、api / hosted 两种模式与命令、日志与回放、增量重跑、注入提示、计划表各状态含义（初筛未发现≠干净）、组层面一节；set run 说明改为每篇跑底线。
 
 验收标准：
 
