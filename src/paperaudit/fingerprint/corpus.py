@@ -830,6 +830,11 @@ def run_set(pdfs: list[Path], out: Path, seed: Path | None = None,
     L += ["", "Per-paper reports: " + ", ".join(f"`papers/{p.name}/report/REPORT.md`"
                                                for p in papers), ""]
     (out / "CORPUS.md").write_text("\n".join(L), "utf-8")
+    from ..agent.orchestrate import report_json
+
+    (out / "CORPUS.json").write_text(json.dumps(
+        report_json(inv, [f.model_dump(mode="json") for f in findings]), indent=1,
+        ensure_ascii=False, default=str), "utf-8")
     return {"papers": [p.name for p in papers], "coverage": cov,
             "deep": [papers[i].name for i in deep],
             "fingerprint_only": skipped, "matches": len(findings),
