@@ -109,6 +109,12 @@ def _join_sign(raw: str) -> str:
 
 
 def _is_number_token(text: str) -> bool:
+    """A number, including a decimal-comma one (``3,14``): whether a table reads commas as
+    decimal points is decided for the whole table later (``_apply_decimal_comma``)."""
+    from .numparse import DECIMAL_COMMA
+
+    if DECIMAL_COMMA.match(text.strip()):
+        return True
     return bool(_NUMERIC_TOKEN.search(text)) and parse_number(text).status == "ok"
 
 
@@ -273,9 +279,17 @@ def _apply_decimal_comma(table: Any) -> None:
         return
     for r in table.rows:
         for c in r.cells[1:]:
-            if c.raw and DECIMAL_COMMA.match(c.raw.strip()) and c.status in ("ok", "text"):
+            if not (c.raw and DECIMAL_COMMA.match(c.raw.strip())):
+                continue
+            # "3,14" was read as two numbers (3 and 14): that split is exactly the comma being
+            # a decimal point, so it is the only uncertainty this re-reading resolves
+            split_only = (c.status == "extraction_uncertain"
+                          and c.notes == ["2 numbers in one cell"])
+            if c.status in ("ok", "text") or split_only:
                 pn = parse_number(c.raw, decimal_comma=True)
                 if pn.status == "ok":
+                    if split_only:
+                        c.notes = []
                     c.value, c.decimals, c.status = pn.value, pn.decimals, "ok"
                     c.notes.append("decimal comma (table uses commas for decimals)")
     table.notes.append("decimal commas: values read with ',' as the decimal point")
