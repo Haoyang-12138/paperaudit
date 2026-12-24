@@ -243,11 +243,14 @@ def set_run(case_dir: str, baseline_matched_only: bool, budget: int, agent_mode:
     family: str | None = "agent"   # hosted: the same agent may answer as refuter
     if agent_mode == "api":
         from .agent.loop import provider_step
-        from .llm import get_provider
+        from .llm import ProviderError, get_provider
 
-        prov = get_provider("proposer")
-        screen, deep, family = provider_step(get_provider("annotator")), provider_step(prov), \
-            prov.name
+        try:
+            prov = get_provider("proposer")
+            screen, deep, family = provider_step(get_provider("annotator")), \
+                provider_step(prov), prov.name
+        except ProviderError as e:
+            raise click.ClickException(f"--agent api: {e}") from e
     refuter = _refuter("api" if agent_mode == "api" else "agent-hosted",
                        d / "work" / "set" / "agent")
     summary = run_set(main_pdfs + [p for p in pdfs if p.name not in {m.name for m in main_pdfs}],

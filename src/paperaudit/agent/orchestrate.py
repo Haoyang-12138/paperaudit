@@ -24,7 +24,7 @@ from ..review.triage import refute
 from .coverage import describe
 from .escalate import LABEL, Decision, PaperFacts, plan
 from .group import RELATED, GroupPaper, PaperMeta, group_section, outcomes, synthesize
-from .loop import Step, run_loop
+from .loop import MAX_ERRORS, Step, run_loop
 from .tools import PaperHandle, Toolbox
 
 
@@ -118,8 +118,11 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
                            context=contexts[n])
             screen_found += [f.model_dump(mode="json") for f in res.findings]
             screened.add(n)
-            if res.stopped == "budget":
+            if res.stopped in ("budget", "error"):
                 incomplete["screen"].append(n)
+            if res.errors:
+                incomplete.setdefault("errors", []).extend(f"{n} (screen): {e}"
+                                                           for e in res.errors)
         screen_path.write_text(json.dumps(screen_found, indent=1), "utf-8")
         (inv / "screened.json").write_text(json.dumps(sorted(screened)), "utf-8")
 
@@ -138,8 +141,11 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
                                context=contexts[d.paper])
                 deep_found += [f.model_dump(mode="json") for f in res.findings]
                 deep_done.add(d.paper)
-                if res.stopped == "budget":
+                if res.stopped in ("budget", "error"):
                     incomplete["deep"].append(d.paper)
+                if res.errors:
+                    incomplete.setdefault("errors", []).extend(f"{d.paper} (deep): {e}"
+                                                               for e in res.errors)
         deep_path.write_text(json.dumps(deep_found, indent=1), "utf-8")
         (inv / "deep_done.json").write_text(json.dumps(sorted(deep_done)), "utf-8")
     pending = 0
@@ -282,8 +288,12 @@ def plan_section(result: dict[str, Any]) -> list[str]:
                      f"{ex.get('reuse_class') or 'undetermined'}: {f['observed'][:160]} "
                      f"({facts}; quotes in `agent/identities.json`)")
     inc = result.get("incomplete") or {}
+    if inc.get("errors"):
+        L += ["", (f"Model errors during agent passes ({len(inc['errors'])}; a pass with "
+                   f"{MAX_ERRORS} errors was abandoned and counts as incomplete):")]
+        L += [f"- {e}" for e in inc["errors"][:10]]
     if inc.get("deep"):
-        L += ["", "Deep passes that stopped at their step budget (may be incomplete): "
+        L += ["", "Deep passes that stopped early (step budget or errors; may be incomplete): "
               + ", ".join(sorted(set(inc["deep"]))) + "."]
     versions = sorted({(f.get("extra") or {}).get("prompt_version", "?")
                        for f in result["screen_findings"] + result["deep_findings"]})

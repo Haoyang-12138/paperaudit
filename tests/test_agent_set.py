@@ -249,7 +249,7 @@ def test_screen_out_of_steps_is_not_found_nothing(pdfs: list[Path], tmp_path: Pa
     st = {d["paper"]: d["status"] for d in s["plan"]}
     assert st["other"] == "screen_incomplete"
     md = Path(s["report"]).read_text()
-    assert "| other | screen stopped at its step budget (incomplete, not clean) |" in md
+    assert "| other | screen stopped early (step budget or model errors; incomplete, not clean) |" in md
     oc = json.loads((tmp_path / "set" / "agent" / "outcomes.json").read_text())
     assert oc["other"]["outcome"] == "baseline_only"               # never counts as clean
 

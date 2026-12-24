@@ -84,6 +84,10 @@ ACTION_SCHEMA: dict[str, Any] = {
     "required": ["action"],
 }
 
+from ..llm import ProviderError
+
+MAX_ERRORS = 3   # model errors before a pass is abandoned (reported as incomplete)
+
 Step = Callable[[str, str, dict[str, Any]], dict[str, Any]]
 
 
@@ -93,6 +97,7 @@ class Outcome:
     rejected: list[dict[str, Any]] = field(default_factory=list)
     steps: int = 0
     stopped: str = ""
+    errors: list[str] = field(default_factory=list)
 
 
 def run_loop(tb: Toolbox, paper: str, step: Step, kind: str = "deep", max_steps: int = 40,
@@ -119,7 +124,18 @@ def _drive(tb: Toolbox, paper: str, step: Step, kind: str, max_steps: int, conte
         user = (f"Paper under investigation: {paper}\n{context}\n\nTools (JSON schema):\n"
                 f"{json.dumps(tools)}\n\nSo far:\n" + "\n".join(transcript[-30:]) +
                 "\n\nReply with one action: call a tool, report issues, or done.")
-        action = step(system, user, ACTION_SCHEMA)
+        try:
+            action = step(system, user, ACTION_SCHEMA)
+            if not isinstance(action, dict):
+                raise TypeError(f"answer is not a JSON object: {str(action)[:80]}")
+        # provider, network and parse errors must not abort a whole set run
+        except (ProviderError, OSError, ValueError, TypeError, KeyError) as e:
+            out.errors.append(f"step {i}: {type(e).__name__}: {str(e)[:200]}")
+            transcript.append(f"[{i}] error from the model: {type(e).__name__}")
+            if len(out.errors) >= MAX_ERRORS:
+                out.stopped = "error"
+                return out
+            continue
         kind_ = action.get("action")
         if kind_ == "call":
             name = str(action.get("tool", ""))

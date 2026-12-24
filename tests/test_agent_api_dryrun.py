@@ -1,0 +1,92 @@
+"""api mode end to end through the CLI with the scripted provider (no model, no network)."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from click.testing import CliRunner
+
+pytest.importorskip("pdfplumber")
+pytest.importorskip("reportlab")
+
+from paperaudit.agent.loop import run_loop
+from paperaudit.agent.tools import PaperHandle, Toolbox
+from paperaudit.cli import main
+from paperaudit.eval.inject import _write_pdf
+from paperaudit.eval.set_inject import FILLER_REFS, _paper
+from paperaudit.llm import ProviderError
+
+GOOD = [("Baseline", ["-10.112", "-12.407", "-15.993"]),
+        ("Proposed", ["-31.427", "-44.183", "-52.906"]),
+        ("Average", ["-20.770", "-28.295", "-34.450"])]
+BAD = GOOD[:2] + [("Average", ["-20.770", "-28.295", "-37.000"])]
+
+
+@pytest.fixture
+def case(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.chdir(tmp_path)
+    assert CliRunner().invoke(main, ["case", "init", "c1"]).exit_code == 0
+    c = tmp_path / "cases" / "c1"
+    (c / "corpus").mkdir()
+    _write_pdf(c / "inbox" / "seed.pdf", _paper("Synthetic dry run seed", "10.5555/dry.s",
+                                                "alloy 5083", GOOD, FILLER_REFS))
+    _write_pdf(c / "corpus" / "other.pdf", _paper("Synthetic dry run other", "10.5555/dry.o",
+                                                  "alloy 6061", BAD, FILLER_REFS))
+    return c
+
+
+def test_api_mode_dry_run(case: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    screen = [{"when": "investigation: other", "answer": {"action": "call", "tool": "read_page",
+                                                          "args": {"paper": "other", "page": 1}}},
+              {"when": "investigation: other", "answer": {"action": "report", "issues": [{
+                  "paper": "other", "title": "Average row", "claim": "Set C average looks off.",
+                  "quotes": [{"paper": "other", "page": 1, "text": "Synthetic dry run other"}]}]}},
+              {"when": "investigation: seed", "answer": {"action": "call", "tool": "read_page",
+                                                         "args": {"paper": "seed", "page": 1}}}]
+    deep = [{"when": "investigation: other", "answer": {"action": "report", "issues": [{
+        "paper": "other", "title": "Average row, Set C", "claim": "Not the mean of the rows.",
+        "quotes": [{"paper": "other", "page": 1, "text": "Synthetic dry run other"}]}]}}]
+    for role, items in (("ANNOTATOR", screen), ("PROPOSER", deep)):
+        p = tmp_path / f"{role}.json"
+        p.write_text(json.dumps(items))
+        monkeypatch.setenv(f"PAPERAUDIT_{role}_SCRIPT", str(p))
+    monkeypatch.setenv("PAPERAUDIT_PROVIDER", "scripted")
+    monkeypatch.setenv("PAPERAUDIT_REFUTER_SCRIPT", str(tmp_path / "none.json"))
+    (tmp_path / "none.json").write_text("[]")
+    res = CliRunner().invoke(main, ["set", "run", str(case), "--agent", "api"])
+    assert res.exit_code == 0, res.output
+    plan = {d["paper"]: d for d in json.loads(res.output)["plan"]}
+    assert plan["other"]["status"] == "deep" and plan["seed"]["status"] == "deep"
+    md = (case / "work" / "set" / "CORPUS.md").read_text()
+    assert "| other | investigated in depth |" in md and "1/1 pages" in md
+    assert "refuter (scripted" in md and "no benign explanation found" in md
+    assert "also found by the deep pass" in md          # same quote in both passes → merged
+    log = (case / "work" / "set" / "agent" / "agent_results.jsonl").read_text().splitlines()
+    assert {json.loads(x)["pass"] for x in log} == {"screen"}
+
+
+def test_api_mode_without_provider_is_a_clear_error(case: Path,
+                                                    monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PAPERAUDIT_PROVIDER", "scripted")
+    monkeypatch.delenv("PAPERAUDIT_SCRIPT", raising=False)
+    res = CliRunner().invoke(main, ["set", "run", str(case), "--agent", "api"])
+    assert res.exit_code != 0 and "--agent api:" in res.output and "Traceback" not in res.output
+
+
+def test_model_errors_abandon_the_pass_not_the_run(case: Path, tmp_path: Path) -> None:
+    from paperaudit.pipeline import run_pdf
+
+    run_pdf(case / "inbox" / "seed.pdf", tmp_path / "seed", evidence=False)
+    tb = Toolbox({"seed": PaperHandle.from_run("seed", tmp_path / "seed")}, tmp_path / "l.jsonl")
+    calls = {"n": 0}
+
+    def flaky(system: str, user: str, schema: dict) -> dict:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return "not json"   # type: ignore[return-value]
+        raise ProviderError("HTTP 529 overloaded")
+
+    out = run_loop(tb, "seed", flaky, kind="screen")
+    assert out.stopped == "error" and len(out.errors) == 3 and calls["n"] == 3
+    assert "TypeError" in out.errors[0] and "529" in out.errors[1]

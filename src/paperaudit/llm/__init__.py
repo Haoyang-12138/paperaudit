@@ -153,6 +153,32 @@ class FakeProvider:
 
 
 @dataclass
+class ScriptedProvider:
+    """Dry runs without a model (``PAPERAUDIT_PROVIDER=scripted``): answers are read in order
+    from a JSON file (a list). A list item may be ``{"when": "<text in the prompt>", "answer":
+    {...}}`` to answer only prompts containing that text; plain items answer any prompt. When
+    nothing is left the answer is ``default`` (for agent loops ``{"action": "done"}``)."""
+
+    path: Path
+    name: str = "scripted"
+    model: str = "script-1"
+    default: dict[str, Any] = field(default_factory=lambda: {"action": "done"})
+    _items: list[Any] | None = None
+
+    def complete_json(self, system: str, user: str, schema: dict[str, Any],
+                      images: list[str] | None = None) -> dict[str, Any]:
+        if self._items is None:
+            self._items = list(json.loads(Path(self.path).read_text("utf-8")))
+        for i, it in enumerate(self._items):
+            if isinstance(it, dict) and "when" in it:
+                if str(it["when"]) in user:
+                    return dict(self._items.pop(i)["answer"])
+                continue
+            return dict(self._items.pop(i))
+        return dict(self.default)
+
+
+@dataclass
 class CachedProvider:
     inner: Provider
     cache_dir: Path
@@ -201,4 +227,12 @@ def get_provider(role: str, env: dict[str, str] | None = None) -> Provider:
         if not key and "api.openai.com" in base:
             raise ProviderError("OPENAI_API_KEY is not set (or use agent-hosted mode)")
         return OpenAIProvider(model=model, api_key=key, base_url=base)
+    if kind == "scripted":
+        path = env.get(f"PAPERAUDIT_{r}_SCRIPT") or env.get("PAPERAUDIT_SCRIPT")
+        if not path:
+            raise ProviderError(f"scripted provider needs PAPERAUDIT_{r}_SCRIPT or "
+                                "PAPERAUDIT_SCRIPT (a JSON list of answers)")
+        default = ({"contested": False, "reasons": []} if role == "refuter"
+                   else {"action": "done"})
+        return ScriptedProvider(Path(path), default=default)
     raise ProviderError(f"unknown provider {kind!r}")
