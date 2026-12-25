@@ -276,7 +276,7 @@ def _label_groups(ink: np.ndarray, f: Frame) -> tuple[list[tuple[int, int, int, 
 
 
 EXP = re.compile(r"^[-−–]?\d{1,2}$")
-NUM = re.compile(r"^[-−–]?\d+(?:\.\d+)?$")
+NUM = re.compile(r"^[-−–]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$")   # 1,000 thousands allowed
 
 
 def _ocr(img: np.ndarray, whitelist: str, pattern: re.Pattern[str]) -> str:
@@ -338,9 +338,14 @@ def _read_label(ink: np.ndarray, gray: np.ndarray) -> tuple[str, float | None, b
             return f"10^{raw}", float(10 ** int(raw)), True
         return f"10^{raw}?", None, True
     crop = cv2.copyMakeBorder(big(gray), 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=255)
-    raw = _ocr(crop, "-.0123456789", NUM)
+    # commas allowed: without them "1,000" came back as "1.000" (read as 1.0)
+    raw = _ocr(crop, "-.,0123456789", NUM)
     if NUM.match(raw):
-        return raw, float(raw), False
+        from .numparse import parse_number
+
+        pn = parse_number(raw)
+        if pn.status == "ok" and pn.value is not None:
+            return raw, float(pn.value), False
     return raw, None, False
 
 

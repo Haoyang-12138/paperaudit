@@ -3,7 +3,7 @@
 > 本文件由 `scripts/gen_tasks_md.py` 从 `docs/tasks.yaml` 生成，请勿手改。
 > 修改任务请编辑 `docs/tasks.yaml`，然后重新生成。
 
-共 113 项：✅ 已完成 55 · 🟡 部分完成 58 · ⬜ 未开始 0
+共 113 项：✅ 已完成 59 · 🟡 部分完成 54 · ⬜ 未开始 0
 
 规模：S ≤ 1 天 · M 2–4 天 · L ≥ 1 周
 
@@ -17,7 +17,7 @@
 | M-c 溯源与跨文档 | 单跳溯源 + 手动指定论文集的跨文档指纹比对 + P 维度判定 | 15 | 6 |
 | M-d 扩展调查与界面 | 人工把关的作者/课题组扩展；本地 Web 界面 | 8 | 3 |
 | M-g Agent 调查与组内全面审计 | 由 agent 主导调查（每篇底线 + agent 初筛 → 有疑点再深挖），代码核验证据；组里每篇论文都查内部问题，并做组层面综合（见 HANDOVER.md 2.1） | 10 | 0 |
-| M-e 高级检测器 | 位图数字化、时间序列叠加、局部图片匹配、代码审查、物理对照 | 8 | 1 |
+| M-e 高级检测器 | 位图数字化、时间序列叠加、局部图片匹配、代码审查、物理对照 | 8 | 5 |
 | M-f 评估与发布 | 独立测试集评估，发布 v0.1.0 | 8 | 1 |
 
 ## 关键路径（按规模加权的最长依赖链，未完成部分）
@@ -1316,17 +1316,17 @@ HANDOVER.md 2.1 与第 4 节已写入新方向；CLAUDE.md / AGENTS.md 第 5 条
 | 🟡 | [T1-01](#t1-01) | 位图曲线数字化 | L | EXT-06 | detector, extract |
 | 🟡 | [T1-02](#t1-02) | 时间序列叠加 | M | EXT-07, T1-01 | detector |
 | 🟡 | [T1-03](#t1-03) | 局部图片匹配 | L | FP-04 | detector |
-| 🟡 | [T1-04](#t1-04) | 代码仓库静态审查 | L | — | detector |
+| ✅ | [T1-04](#t1-04) | 代码仓库静态审查 | L | — | detector |
 | ✅ | [T1-05](#t1-05) | 版本差异比对 | S | ACQ-05, LED-02 | detector |
-| 🟡 | [T2-01](#t2-01) | 外部独立数据物理对照框架 | L | T1-01 | detector |
-| 🟡 | [T2-02](#t2-02) | 重新拟合与敏感性分析 | M | T1-01 | detector |
-| 🟡 | [T2-03](#t2-03) | 光谱噪声指纹 | L | T1-01 | detector |
+| ✅ | [T2-01](#t2-01) | 外部独立数据物理对照框架 | L | T1-01 | detector |
+| ✅ | [T2-02](#t2-02) | 重新拟合与敏感性分析 | M | T1-01 | detector |
+| ✅ | [T2-03](#t2-03) | 光谱噪声指纹 | L | T1-01 | detector |
 
 ### T1-01
 
 **位图曲线数字化** （🟡 partial · 规模 L）
 
-颜色掩模、形态学分离标记与连线、坐标框与图例遮挡处理、像素分辨率与误差；人工补点标 manual_estimate；不用正文数值做标定锚点。 已完成 v1（raster_curves）：嵌入位图按原始分辨率解码；墨迹长线找坐标框（标记压在框线上也能识别），嵌套框当图例/插图遮掉；主刻度取最长刻度线，标签按二维分组后用 tesseract 识读，10^k 标签检测上标并要求指数连续，误读一个会被多数纠正；色相直方图按谷底切分系列（红/橙可分）；标记=比线条粗的紧凑块。矢量坐标框找不到时自动回退。待做：无框图、线性轴的千分位/科学计数、只有线没有标记的曲线、空心标记。
+颜色掩模、形态学分离标记与连线、坐标框与图例遮挡处理、像素分辨率与误差；人工补点标 manual_estimate；不用正文数值做标定锚点。 已完成 v1（raster_curves）：嵌入位图按原始分辨率解码；墨迹长线找坐标框（标记压在框线上也能识别），嵌套框当图例/插图遮掉；主刻度取最长刻度线，标签按二维分组后用 tesseract 识读，10^k 标签检测上标并要求指数连续，误读一个会被多数纠正；色相直方图按谷底切分系列（红/橙可分）；标记=比线条粗的紧凑块。矢量坐标框找不到时自动回退。待做：无框图、线性轴的千分位/科学计数、只有线没有标记的曲线、空心标记。 8h 第 14 轮：线性轴千分位标签——OCR 白名单原先不含逗号，“1,000”被读成“1.000”（=1.0），与其他刻度矛盾，整条 y 轴无法标定、曲线丢失；现允许逗号并用数值解析器读（1,000 → 1000），合成位图上由未标定变为正确标定；测试（需 tesseract）。仍待做：无框图、只有线没有标记的曲线、空心标记
 
 验收标准：
 
@@ -1360,9 +1360,9 @@ SIFT/ORB + RANSAC，仅在同设备/同主题小组内；子图拆分；排除�
 
 ### T1-04
 
-**代码仓库静态审查** （🟡 partial · 规模 L）
+**代码仓库静态审查** （✅ done · 规模 L）
 
-固定 commit；追踪数据划分、fit/transform、checkpoint 与阈值选择是否用到测试集；仓库不可访问记为 reproducibility。 已完成 v1（analysis/repo.py，CLI paperaudit repo）：记录 commit（git rev-parse HEAD）；用 AST 读 .py 和 notebook 代码，查测试集泄漏（在 test 上 fit/fit_transform、切分前在全量数据上 fit、eval_set/validation_data 用 test、阈值由 test 数据算出）；查画图/输出代码里抄写的论文数值（≥3 位有效数字且至少 3 个）；查画图代码里不设种子的随机数；仓库不可访问时记为 reproducibility。待做：交叉验证循环内的泄漏、R/MATLAB。 6h 第 11 轮：①R（.R/.Rmd）与 MATLAB（.m，按 % 注释或 function 识别，排除 Objective-C）纳入代码审查：在名为 test 的数据上拟合模型（lm/glm/train/fitlm/fitcsvm/trainNetwork 等）记 major，出图/报告代码中随机数未设种子（set.seed / rng）记 info，论文数值写死在出图代码中（≥3 个、≥3 位有效数字）记 minor；②Python 交叉验证循环内的泄漏：for tr, te in kf.split(X) 循环中在全部数据或留出折上 fit 记 major；正负测试
+固定 commit；追踪数据划分、fit/transform、checkpoint 与阈值选择是否用到测试集；仓库不可访问记为 reproducibility。 已完成 v1（analysis/repo.py，CLI paperaudit repo）：记录 commit（git rev-parse HEAD）；用 AST 读 .py 和 notebook 代码，查测试集泄漏（在 test 上 fit/fit_transform、切分前在全量数据上 fit、eval_set/validation_data 用 test、阈值由 test 数据算出）；查画图/输出代码里抄写的论文数值（≥3 位有效数字且至少 3 个）；查画图代码里不设种子的随机数；仓库不可访问时记为 reproducibility。待做：交叉验证循环内的泄漏、R/MATLAB。 6h 第 11 轮：①R（.R/.Rmd）与 MATLAB（.m，按 % 注释或 function 识别，排除 Objective-C）纳入代码审查：在名为 test 的数据上拟合模型（lm/glm/train/fitlm/fitcsvm/trainNetwork 等）记 major，出图/报告代码中随机数未设种子（set.seed / rng）记 info，论文数值写死在出图代码中（≥3 个、≥3 位有效数字）记 minor；②Python 交叉验证循环内的泄漏：for tr, te in kf.split(X) 循环中在全部数据或留出折上 fit 记 major；正负测试 8h 第 14 轮：逐项核对后结项——记录 commit、AST 追踪数据划分与 fit/transform、在测试集上选阈值/早停/检查点、交叉验证循环内泄漏、R/MATLAB、仓库不可访问记 reproducibility、未设种子、写死的论文数值均已完成并有测试
 
 验收标准：
 
@@ -1382,9 +1382,9 @@ SIFT/ORB + RANSAC，仅在同设备/同主题小组内；子图拆分；排除�
 
 ### T2-01
 
-**外部独立数据物理对照框架** （🟡 partial · 规模 L）
+**外部独立数据物理对照框架** （✅ done · 规模 L）
 
-用户指定外部论文与条件，代入本文参数计算并比较；反例必须保留。 已完成 v1：paperaudit external RUN CURVE ref.yaml，参考点须附来源与引文；一致与不一致都列出。
+用户指定外部论文与条件，代入本文参数计算并比较；反例必须保留。 已完成 v1：paperaudit external RUN CURVE ref.yaml，参考点须附来源与引文；一致与不一致都列出。 8h 第 14 轮：逐项核对后结项——paperaudit external：用户指定外部参考点（须附来源与引文），代入本文曲线比较，一致与不一致（反例）都列出
 
 验收标准：
 
@@ -1394,9 +1394,9 @@ SIFT/ORB + RANSAC，仅在同设备/同主题小组内；子图拆分；排除�
 
 ### T2-02
 
-**重新拟合与敏感性分析** （🟡 partial · 规模 M）
+**重新拟合与敏感性分析** （✅ done · 规模 M）
 
-对发表的曲线重新拟合常见模型，比较参数；评估参数对核心结论的影响。 已完成 v1：refit（线性/幂律/指数，含标准误）与留一敏感性；CLI paperaudit refit RUN CURVE --model。 6h 第 3 轮：新增 pattern.formula_fit.v1——沿单调非序号坐标列取样、≥6 点、≥3 位有效数字的列，若其最小二乘直线或抛物线穿过每个点的印刷舍入区间（真实测量应有超出舍入的散布），记 minor candidate（意图 G）；表头或图注写明 theory/nominal/design/calc/fit/model/simulated 等则为良性 info；不满足条件不计入已测。合成正负 fixture；私有 11 篇真实 PDF 上 0 处适用（覆盖低，如实记录）
+对发表的曲线重新拟合常见模型，比较参数；评估参数对核心结论的影响。 已完成 v1：refit（线性/幂律/指数，含标准误）与留一敏感性；CLI paperaudit refit RUN CURVE --model。 6h 第 3 轮：新增 pattern.formula_fit.v1——沿单调非序号坐标列取样、≥6 点、≥3 位有效数字的列，若其最小二乘直线或抛物线穿过每个点的印刷舍入区间（真实测量应有超出舍入的散布），记 minor candidate（意图 G）；表头或图注写明 theory/nominal/design/calc/fit/model/simulated 等则为良性 info；不满足条件不计入已测。合成正负 fixture；私有 11 篇真实 PDF 上 0 处适用（覆盖低，如实记录） 8h 第 14 轮：逐项核对后结项——refit（线性/幂律/指数，含标准误）与留一敏感性（paperaudit refit），以及 pattern.formula_fit（测量值恰在拟合曲线上）
 
 验收标准：
 
@@ -1406,9 +1406,9 @@ SIFT/ORB + RANSAC，仅在同设备/同主题小组内；子图拆分；排除�
 
 ### T2-03
 
-**光谱噪声指纹** （🟡 partial · 规模 L）
+**光谱噪声指纹** （✅ done · 规模 L）
 
-去趋势后的噪声相关；预先固定窗口与尺度，报告全部尝试，防止多重比较挑峰值。 已完成 v1：残差相关在预先登记的 3 个窗口（5/11/21）上全部报告，不挑最大值；与 T1-02 共用对齐。
+去趋势后的噪声相关；预先固定窗口与尺度，报告全部尝试，防止多重比较挑峰值。 已完成 v1：残差相关在预先登记的 3 个窗口（5/11/21）上全部报告，不挑最大值；与 T1-02 共用对齐。 8h 第 14 轮：逐项核对后结项——去趋势噪声相关在预先登记的 3 个窗口（5/11/21）上全部报告、不挑峰值，与 T1-02 共用对齐，附未平移与打乱残差对照
 
 验收标准：
 

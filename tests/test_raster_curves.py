@@ -83,3 +83,29 @@ def test_digitise_log_log_markers():
         for x, y in c.points:
             k = min(range(len(TAUS)), key=lambda i: abs(math.log10(TAUS[i] / x)))
             assert abs(math.log10(y / truth[k])) < 0.02
+
+
+def test_thousands_separator_tick_labels(tmp_path):
+    if shutil.which("tesseract") is None:
+        pytest.skip("tesseract not installed")
+    pytest.importorskip("cv2")
+    matplotlib = pytest.importorskip("matplotlib")
+    matplotlib.use("agg")
+    import matplotlib.pyplot as plt
+    import numpy as np
+    from matplotlib.ticker import StrMethodFormatter
+    from PIL import Image
+
+    from paperaudit.extract.raster_curves import digitize
+
+    x = np.linspace(0, 8, 9)
+    fig, ax = plt.subplots(figsize=(4, 3), dpi=200)
+    ax.plot(x, 1000 + 400 * x, "o")
+    ax.yaxis.set_major_formatter(StrMethodFormatter("{x:,.0f}"))
+    fig.savefig(tmp_path / "r.png")
+    plt.close(fig)
+    boxes, curves, _ = digitize(np.asarray(Image.open(tmp_path / "r.png").convert("RGB")),
+                                "Fig. 1", 1)
+    assert boxes and boxes[0].y_axis.scale == "linear"
+    pts = next(c for c in curves if c.kind == "markers").points
+    assert pts and abs(pts[0][1] - 1000) < 15 and abs(pts[-1][1] - 4200) < 40
