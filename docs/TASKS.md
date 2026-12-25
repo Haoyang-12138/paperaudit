@@ -122,7 +122,7 @@ pre-commit（ruff、mypy、TASKS.md 同步检查）；CI 中运行 ruff 与 mypy
 
 **发布流程：版本号、CHANGELOG、PyPI 发布工作流** （🟡 partial · 规模 S）
 
-打 tag 触发构建与 PyPI trusted publishing；版本号遵循 SemVer。工作流已写好；需维护者在 PyPI/TestPyPI 上配置 trusted publisher 后验证。 8h 轮15：CHANGELOG 的 Unreleased 一节补齐 0.1.0 之后的变化（两层 agent 调查、证据关卡、覆盖测量、组层面综合、新检测器与抽取、严格 DOI、费用与审计事件、基准）
+打 tag 触发构建与 PyPI trusted publishing；版本号遵循 SemVer。工作流已写好；需维护者在 PyPI/TestPyPI 上配置 trusted publisher 后验证。 8h 轮15：CHANGELOG 的 Unreleased 一节补齐 0.1.0 之后的变化（两层 agent 调查、证据关卡、覆盖测量、组层面综合、新检测器与抽取、严格 DOI、费用与审计事件、基准） 6h 第 3 轮：CHANGELOG 补充 formula_fit、图片角色与按组报告、真实论文暴露并修复的问题
 
 验收标准：
 
@@ -273,7 +273,7 @@ pdfplumber（pdfminer.six）词级文本 + bbox；pypdfium2 页面渲染，使�
 
 **版面分析：分栏、串行、重复文本层** （✅ done · 规模 M）
 
-检测双栏、按栏重排阅读顺序；检测审稿版残留的重复文本层与重复图片对象；检测控制字符。 2026-12-25 6h 第 2 轮：审稿版“同一层文字以小的斜向偏移重复印 2–3 次”（“The The The center center center”）——按同字形的斜向位移投票找出偏移（|dx|,|dy| ≤ 7 pt、dy ≠ 0，避免把行内重复字母当副本），只保留第一层；正常页面不受影响；测试。已知未解决：同一论文中有一页的表格文字以另一种方式重复（无统一偏移），表格仍双份
+检测双栏、按栏重排阅读顺序；检测审稿版残留的重复文本层与重复图片对象；检测控制字符。 2026-12-25 6h 第 2 轮：审稿版“同一层文字以小的斜向偏移重复印 2–3 次”（“The The The center center center”）——按同字形的斜向位移投票找出偏移（|dx|,|dy| ≤ 7 pt、dy ≠ 0，避免把行内重复字母当副本），只保留第一层；正常页面不受影响；测试。已知未解决：同一论文中有一页的表格文字以另一种方式重复（无统一偏移），表格仍双份 6h 第 3 轮：整页文字以缩放副本重画（各层依次绘制）时，字形序列能分成 2–3 段 ≥95% 相同且覆盖同一页面区域的，只保留第一层（先试 3 层）；区域性重画（只有某张表被以缩放副本再印一次）仍未解决，已记录
 
 验收标准：
 
@@ -1396,7 +1396,7 @@ SIFT/ORB + RANSAC，仅在同设备/同主题小组内；子图拆分；排除�
 
 **重新拟合与敏感性分析** （🟡 partial · 规模 M）
 
-对发表的曲线重新拟合常见模型，比较参数；评估参数对核心结论的影响。 已完成 v1：refit（线性/幂律/指数，含标准误）与留一敏感性；CLI paperaudit refit RUN CURVE --model。
+对发表的曲线重新拟合常见模型，比较参数；评估参数对核心结论的影响。 已完成 v1：refit（线性/幂律/指数，含标准误）与留一敏感性；CLI paperaudit refit RUN CURVE --model。 6h 第 3 轮：新增 pattern.formula_fit.v1——沿单调非序号坐标列取样、≥6 点、≥3 位有效数字的列，若其最小二乘直线或抛物线穿过每个点的印刷舍入区间（真实测量应有超出舍入的散布），记 minor candidate（意图 G）；表头或图注写明 theory/nominal/design/calc/fit/model/simulated 等则为良性 info；不满足条件不计入已测。合成正负 fixture；私有 11 篇真实 PDF 上 0 处适用（覆盖低，如实记录）
 
 验收标准：
 
@@ -1495,7 +1495,7 @@ SIFT/ORB + RANSAC，仅在同设备/同主题小组内；子图拆分；排除�
 
 **英文文档与用户指南** （🟡 partial · 规模 M）
 
-design.md 英文版；快速上手；两种运行模式指南（含在 Claude Code / Codex 中使用的步骤）；伦理须知。 已完成 v1：docs/user_guide.md（英文）：安装、单篇快速上手、两种运行模式（含 Claude Code/Codex 的提示词）、案例流程、PubPeer 人工记录、如何读 finding、伦理与局限、评估、架构简图；README 已链接。design.md 全文英译未做，用指南末尾的架构摘要代替。 2026-12-24 第 14 轮：用户指南新增第 5 节“论文集：比较一个组的论文（核心）”：放什么进去（含海报、学位论文、预印本、SI）、指纹缓存、比较哪些证据、同一作品不互比、P 维度四问与五个类别、如何读 CORPUS.md（覆盖表的“未测”含义）、bench sets。 8h 轮15：用户指南补充：run 默认启动 agent 调查与 --agent off、--strict-doi；“阅读发现”一节说明 agent 疑点中印刷值的认定（完整数字、上下界按不等式、近似/± 与未确认运算数只算线索）
+design.md 英文版；快速上手；两种运行模式指南（含在 Claude Code / Codex 中使用的步骤）；伦理须知。 已完成 v1：docs/user_guide.md（英文）：安装、单篇快速上手、两种运行模式（含 Claude Code/Codex 的提示词）、案例流程、PubPeer 人工记录、如何读 finding、伦理与局限、评估、架构简图；README 已链接。design.md 全文英译未做，用指南末尾的架构摘要代替。 2026-12-24 第 14 轮：用户指南新增第 5 节“论文集：比较一个组的论文（核心）”：放什么进去（含海报、学位论文、预印本、SI）、指纹缓存、比较哪些证据、同一作品不互比、P 维度四问与五个类别、如何读 CORPUS.md（覆盖表的“未测”含义）、bench sets。 8h 轮15：用户指南补充：run 默认启动 agent 调查与 --agent off、--strict-doi；“阅读发现”一节说明 agent 疑点中印刷值的认定（完整数字、上下界按不等式、近似/± 与未确认运算数只算线索） 6h 第 3 轮：用户指南补充不参与比对的图片角色（glyph/strip/overprint/page_spill）与已知局限（切片图不检查复用），重复图片按组报告
 
 验收标准：
 

@@ -272,6 +272,11 @@ with nothing open, listed as negative results together with how deeply they were
   `10` and `-13`). A printed bound (`< 1.00`, `at most 1.00`) is checked as an inequality;
   approximations (`~`, `about`) and values with an uncertainty (`±`) can only be leads, as can
   any computation using an operand that was not read with confirmed status.
+* **Images that are not compared.** Inline maths set as small images, slices of a figure cut
+  into strips, copies drawn again on an over-printed page and copies placed on a neighbouring
+  page are recorded with their role (`glyph`, `strip`, `overprint`, `page_spill`) and left out
+  of image comparison. Figures sliced into strips are therefore not checked for reuse (a known
+  limit). Several copies of one picture are reported as one group.
 * **Status** `candidate` means "look at this". Only a person moves a finding to
   `confirmed_inconsistency` or `explained_benign`.
 

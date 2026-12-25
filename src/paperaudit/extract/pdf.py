@@ -70,6 +70,45 @@ OVERPRINT_PT = 8.0   # same image stream redrawn this close: one placement (over
 OVERPRINT_TEXT_FRACTION = 0.2   # share of glyphs with a twin at one diagonal offset
 
 
+def _repeated_layers(pts: list[tuple[str, float, float]]) -> set[tuple[str, float, float]]:
+    """A page whose whole text is drawn again as a scaled copy (each layer drawn in turn, so
+    the glyph sequence is one text repeated k = 2 or 3 times): the glyphs of every layer
+    after the first. Requires the k segments to be ≥ 95 % identical."""
+    from difflib import SequenceMatcher
+
+    seq = "".join(t for t, _, _ in pts)
+    n = len(seq)
+    for k in (3, 2):   # three layers first: two halves of three layers also look alike
+        m = n // k
+        if m < 50:
+            continue
+        segs = [seq[i * m:(i + 1) * m] for i in range(k)]
+        # cheap test on the openings first: ordinary pages fail here
+        if not all(SequenceMatcher(None, segs[0][:300], sg[:300], autojunk=False).ratio() > 0.9
+                   for sg in segs[1:]):
+            continue
+        def box(part: list[tuple[str, float, float]]) -> tuple[float, float, float, float]:
+            xs, ys = [x for _, x, _ in part], [y for _, _, y in part]
+            return min(xs), min(ys), max(xs), max(ys)
+
+        def iou(a: tuple[float, ...], b: tuple[float, ...]) -> float:
+            w = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+            h = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+            inter = w * h
+            union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+            return inter / union if union > 0 else 0.0
+
+        # a copy covers the same part of the page; text that merely repeats further down
+        # (a list, a repeated sentence) does not
+        first = box(pts[:m])
+        if any(iou(first, box(pts[i * m:(i + 1) * m])) < 0.6 for i in range(1, k)):
+            continue
+        if all(SequenceMatcher(None, segs[0], sg, autojunk=False).ratio() > 0.95
+               for sg in segs[1:]):
+            return {(t, round(x, 2), round(y, 2)) for t, x, y in pts[m:]}
+    return set()
+
+
 def overprint_copies(chars: list[dict[str, Any]]) -> set[tuple[str, float, float]]:
     """Glyphs of a text layer printed again with one small diagonal offset (|dx|, |dy| ≤ 7 pt,
     dy ≠ 0, so letters repeated along a line are never taken for copies): the keys
@@ -94,7 +133,7 @@ def overprint_copies(chars: list[dict[str, Any]]) -> set[tuple[str, float, float
                         votes[(round(dx * 2) / 2, round(dy * 2) / 2)] += 1
     offs = [v for v, n in votes.items() if n >= OVERPRINT_TEXT_FRACTION * len(pts)]
     if not offs:
-        return set()
+        return _repeated_layers(pts)
     # keep the layer drawn first; a glyph is a copy if a kept glyph sits at one of the offsets
     kept: dict[tuple[str, int, int], list[tuple[float, float]]] = {}
     drop: set[tuple[str, float, float]] = set()
