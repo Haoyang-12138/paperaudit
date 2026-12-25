@@ -122,8 +122,49 @@ def _norm_num(raw: str) -> str:
 
 _COMMA_NEIGHBOUR = re.compile(r"\d,\d")
 
+# what a printed number asserts: an equality, a bound, an approximation, a value with an
+# uncertainty. Only equalities and one-sided bounds can be checked by recomputation.
+_SYM = {"<": "lt", "≤": "le", "⩽": "le", "<=": "le", ">": "gt", "≥": "ge", "⩾": "ge",
+        ">=": "ge", "~": "approx", "∼": "approx", "≈": "approx", "≲": "approx", "≳": "approx"}
+_WORDS = [(re.compile(r"\b(less than|lower than|smaller than|below|under)\s*$", re.IGNORECASE), "lt"),
+          (re.compile(r"\b(up to|at most|not more than|no more than|maximum of|max\.?)\s*$",
+                      re.IGNORECASE), "le"),
+          (re.compile(r"\b(more than|greater than|higher than|larger than|above|over|"
+                      r"exceed(?:s|ing)?)\s*$", re.IGNORECASE), "gt"),
+          (re.compile(r"\b(at least|not less than|no less than|minimum of|min\.?)\s*$",
+                      re.IGNORECASE), "ge"),
+          (re.compile(r"\b(about|approximately|approx\.?|around|roughly|nearly|almost|"
+                      r"circa|ca\.)\s*$", re.IGNORECASE), "approx")]
 
-def text_numbers(flat: str) -> list[tuple[str, Decimal, Decimal, int, int]]:
+
+def qualifier_of(before: str, after: str = "") -> str | None:
+    """The qualifier a number is printed with, from the text right before it ('< ', '≤',
+    'less than', 'about') or after it ('± 0.05', '(5)' uncertainty): lt/le/gt/ge, approx,
+    pm (uncertainty), or None for a plain equality."""
+    b = before.rstrip()
+    for sym in ("<=", ">=", *sorted(k for k in _SYM if len(k) == 1)):
+        if b.endswith(sym):
+            return _SYM[sym]
+    for pat, q in _WORDS:
+        if pat.search(b[-30:]):
+            return q
+    if re.match(r"\s*(±|\+/-|\+-)", after):
+        return "pm"
+    return None
+
+
+def _cell_qualifier(raw: str) -> str | None:
+    s = raw.strip()
+    m = re.match(r"^([<>≤≥⩽⩾~∼≈≲≳]=?)", s)
+    if m:
+        return _SYM.get(m.group(1), _SYM.get(m.group(1)[0]))
+    if "±" in s or "+/-" in s or re.search(r"\d\(\d+\)$", s):
+        return "pm"
+    return None
+
+
+def text_numbers(flat: str, with_qualifier: bool = False
+                 ) -> list[tuple[str, Decimal, Decimal, int, int]]:
     """Complete numbers in text, read by the same parser as the extractor (so ``10^-13`` is one
     number, 1e-13, not the tokens 10 and -13): (printed text, value, half a unit in the last
     printed place, start, end). A number touching a comma between digits (``3,14``: a decimal
@@ -147,8 +188,20 @@ def text_numbers(flat: str) -> list[tuple[str, Decimal, Decimal, int, int]]:
     return out
 
 
+def text_qualifier(flat: str, a: int, b: int) -> str | None:
+    return qualifier_of(flat[max(0, a - 40): a], flat[b: b + 6])
+
+
 def printed_quantity(tb: Any, n: NumberCheck
                      ) -> tuple[str | None, Decimal | None, Decimal, str]:
+    raw, value, half, _q, where = printed_quantity_q(tb, n)
+    return raw, value, half, where
+
+
+def printed_quantity_q(tb: Any, n: NumberCheck
+                       ) -> tuple[str | None, Decimal | None, Decimal, str | None, str]:
+    """As ``printed_quantity``, with the qualifier the number is printed with (see
+    ``qualifier_of``) before ``where``."""
     """The value the paper actually prints, never the agent's copy of it: (printed text, value,
     half a unit in its last place, where) or (None, None, 0, why).
 
@@ -158,13 +211,13 @@ def printed_quantity(tb: Any, n: NumberCheck
     paper's text as the extractor reads it (not a fragment of a longer or scientific form)."""
     if n.stated_value_id:
         if n.stated_value_id in n.inputs.values():
-            return None, None, Decimal(0), "the printed value cannot also be an operand"
+            return None, None, Decimal(0), None, "the printed value cannot also be an operand"
         try:
             raw, value, half, status = tb.quantity(n.paper, n.stated_value_id)
         except (KeyError, ValueError) as e:
-            return None, None, Decimal(0), f"stated_value_id: {e}"
+            return None, None, Decimal(0), None, f"stated_value_id: {e}"
         if status != "ok":
-            return None, None, Decimal(0), (
+            return None, None, Decimal(0), None, (
                 f"the cell {n.stated_value_id} was read with status {status!r}: its value is "
                 "not confirmed, so it cannot be a strong mismatch")
         try:
@@ -172,16 +225,17 @@ def printed_quantity(tb: Any, n: NumberCheck
         except ArithmeticError:
             same = raw.strip() == n.stated.strip()
         if not same:
-            return None, None, Decimal(0), (f"the paper prints {raw!r} (read as {value}) at "
+            return None, None, Decimal(0), None, (f"the paper prints {raw!r} (read as {value}) at "
                                             f"{n.stated_value_id}, not {n.stated!r}")
-        return raw, value, half, n.stated_value_id
+        return raw, value, half, _cell_qualifier(raw), n.stated_value_id
     flat = re.sub(r"\s+", " ", tb.full_text(n.paper))
     want = _canon(n.stated)
     for body, value, half, a, b in text_numbers(flat):
         # the whole number, with its sign, precision and exponent
         if _canon(body) == want or body.replace(" ", "") == n.stated.replace(" ", ""):
-            return body, value, half, f"text: …{flat[max(0, a - 60): b + 20]}…"
-    return None, None, Decimal(0), (
+            return (body, value, half, text_qualifier(flat, a, b),
+                    f"text: …{flat[max(0, a - 60): b + 20]}…")
+    return None, None, Decimal(0), None, (
         f"{n.stated!r} is not printed as a complete number in {n.paper} (a part of a longer "
         "or scientific number, an ambiguous comma form, or a number without its sign, does "
         "not count)")
@@ -202,11 +256,14 @@ def printed_value_with_context(tb: Any, paper: str, stated: str, value_id: str |
     """An uncertainty the paper prints *as an uncertainty*: a finite positive number, printed
     (ledger cell or complete token), with uncertainty wording in its column/row, or in the
     same sentence of the text. A number found anywhere is not enough."""
-    raw, val, _h, where = printed_quantity(tb, NumberCheck(paper=paper, expr="u", inputs={},
-                                                         stated=stated,
-                                                         stated_value_id=value_id))
+    raw, val, _h, qual, where = printed_quantity_q(
+        tb, NumberCheck(paper=paper, expr="u", inputs={}, stated=stated,
+                        stated_value_id=value_id))
     if raw is None or val is None:
         return None, {"verified": False, "why": where}
+    if qual in ("lt", "le", "gt", "ge", "approx"):
+        return None, {"verified": False,
+                      "why": f"{raw!r} is printed as a bound or approximation, not a value"}
     u = abs(val)
     if not u.is_finite() or u == 0:
         return None, {"verified": False, "why": "the uncertainty must be finite and positive"}
@@ -294,19 +351,26 @@ def verify(issue: AgentIssue, tb: Toolbox) -> tuple[Finding | None, list[str]]:
                          "counts as a lead only")
 
     for n in issue.numbers:
-        printed, stated, half, where = printed_quantity(tb, n)
+        printed, stated, half, qual, where = printed_quantity_q(tb, n)
         if printed is None or stated is None:
             notes.append(f"number check dropped: {where}")
             continue
-        # every operand must be a confirmed reading: an uncertain one makes this a lead
+        if qual in ("approx", "pm"):
+            notes.append(f"{printed!r} is printed as {'an approximation' if qual == 'approx' else 'a value with an uncertainty'}"
+                         ", not an exact value: recomputation cannot show a mismatch; a lead only")
+            continue
+        # every operand must be a confirmed, exact reading: an uncertain one, or a bound or
+        # approximation used as a value, makes this a lead
         weak = []
         for name, vid in n.inputs.items():
             try:
-                st = tb.quantity(n.paper, vid)[3]
+                oraw, _ov, _oh, st = tb.quantity(n.paper, vid)
             except (KeyError, ValueError):
                 continue   # compute reports unknown or unparsable operands itself
             if st != "ok":
                 weak.append(f"{name}={vid} ({st})")
+            elif _cell_qualifier(oraw):
+                weak.append(f"{name}={vid} (printed as {oraw!r}, not an exact value)")
         if weak:
             notes.append(f"{n.expr}: operand(s) {', '.join(weak)} were not read with "
                          "confirmed status: recompute after confirming them; a lead only")
@@ -316,7 +380,15 @@ def verify(issue: AgentIssue, tb: Toolbox) -> tuple[Finding | None, list[str]]:
             notes.append(f"number check could not be recomputed: {out['error']}")
             continue
         computed = Decimal(str(out["value"]))
-        if abs(computed - stated) <= half:
+        if qual in ("lt", "le", "gt", "ge"):
+            # a bound: only a computation outside it (beyond printed precision) contradicts it
+            violated = {"lt": computed >= stated + half, "le": computed > stated + half,
+                        "gt": computed <= stated - half, "ge": computed < stated - half}[qual]
+            if not violated:
+                notes.append(f"recomputed {n.expr} = {computed:.6g} satisfies the printed "
+                             f"bound {qual} {printed}: dropped")
+                continue
+        elif abs(computed - stated) <= half:
             notes.append(f"recomputed {n.expr} = {computed:.6g} agrees with the printed "
                          f"{printed}: dropped")
             continue
@@ -325,7 +397,9 @@ def verify(issue: AgentIssue, tb: Toolbox) -> tuple[Finding | None, list[str]]:
                      "formula is the right one")
         evidence.append({"kind": "number", "result_id": out["result_id"], "expr": n.expr,
                          "computed": str(computed), "stated": printed,
-                         "stated_value": str(stated), "printed_at": where})
+                         "stated_value": str(stated),
+                         "relation": {"lt": "<", "le": "≤", "gt": ">", "ge": "≥"}.get(qual or "",
+                                                                                    "="), "printed_at": where})
         anchors.append(Anchor(doc_id=tb.papers[n.paper].doc_id,
                               page=tb.value_page(n.paper, n.stated_value_id
                                                  or next(iter(n.inputs.values()), "")),

@@ -82,6 +82,12 @@ pattern.sequence — repeated measurements that move in a deterministic saw-toot
     estimated by a seeded Monte-Carlo (20 000 draws); p < 0.001 is reported.
     Not applied to monotone runs or runs that vary by more than 10 % (trends, sweeps).
 
+pattern.sequence (endpoints) — the first or last point of a property sampled along a monotone
+    axis (a column against the axis column to its left, ≥ 6 points) that sits far off the trend
+    of the others: its residual from a line fitted to the remaining points exceeds 8× their
+    scatter (and the printed precision) and 15 % of their level. Minor and open: a real change
+    at the end of a range (start-up transient, phase change) is the benign reading.
+
 pattern.grid — positions or angles that sit on an exact grid.
     Example shape: "measured" centres that lie exactly on two radii at a fixed angular step,
     or fitted axis vectors whose tilt angles all fall on a 0.001° grid. Checked here:
@@ -102,6 +108,12 @@ pattern.sequence — repeated measurements that move in a deterministic saw-toot
     rare to see as many downward steps with as narrow a spread of step sizes. The probability is
     estimated by a seeded Monte-Carlo (20 000 draws); p < 0.001 is reported.
     Not applied to monotone runs or runs that vary by more than 10 % (trends, sweeps).
+
+pattern.sequence (endpoints) — the first or last point of a property sampled along a monotone
+    axis (a column against the axis column to its left, ≥ 6 points) that sits far off the trend
+    of the others: its residual from a line fitted to the remaining points exceeds 8× their
+    scatter (and the printed precision) and 15 % of their level. Minor and open: a real change
+    at the end of a range (start-up transient, phase change) is the benign reading.
 
 pattern.grid — positions or angles that sit on an exact grid.
     Example shape: "measured" centres that lie exactly on two radii at a fixed angular step,
