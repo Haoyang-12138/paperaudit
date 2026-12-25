@@ -91,3 +91,14 @@ def test_alternation_permutation_test() -> None:
     noise = [Decimal(f"{10.2 + rng.gauss(0, 0.1):.2f}") for _ in range(12)]
     q = alternation_p(noise, sims=4000)
     assert q is not None and q > 0.01
+
+
+def test_rows_equal_where_both_print_numbers() -> None:
+    from paperaudit.detectors.t0.dup_rows import DupTableRows
+
+    rows = [["0Zn RD", "166.0", "236.2", "14.2", "3.2"], ["0Zn 45", "159.4", "273.0", "14.5", ""],
+            ["1.2Zn RD", "159.4", "273.0", "14.5", "6.6"], ["1.2Zn 45", "165.3", "242.0", "21.3", ""]]
+    r = execute(DupTableRows(), ctx(mk(["Alloy", "TYS", "UTS", "UE", "IE"], rows)))
+    obs = [f.observed for f in r.findings]
+    assert any("'0Zn 45' and '1.2Zn RD' are identical in all 3 columns" in o for o in obs)
+    assert not any("'0Zn RD'" in o for o in obs)
