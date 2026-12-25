@@ -220,9 +220,20 @@ def run_pdf(pdf: str | Path, out_dir: str | Path, doc_id: str | None = None,
         if detectors:
             findings += text_tables.apply(doc_id, text, values, findings, u.claim_card)
             findings += text_refs.apply(doc_id, text, values, curve_list, tables)
-            from .detectors import text_direction
+            from .detectors import stats_text, text_direction
             from .models import Tier
 
+            st_findings, st_tested = stats_text.apply(doc_id, text)
+            findings += st_findings
+            runs.append(DetectorRun(
+                run_id=f"R-{uuid.uuid4().hex[:8]}", document_id=doc_id,
+                detector_id="consistency.stat_tests.v1", tier=Tier.T0,
+                result=(Status.candidate if st_findings else
+                        Status.pass_at_tested_scope if st_tested else Status.not_run),
+                n_tested=st_tested, n_candidates=len(st_findings),
+                coverage_limit=("" if st_tested else "no reported t/F/χ²/r/z test with "
+                                "degrees of freedom and p in the text"),
+                findings=st_findings))
             dir_findings, dir_tested = text_direction.apply(doc_id, text, tables)
             findings += dir_findings
             runs.append(DetectorRun(

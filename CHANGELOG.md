@@ -34,6 +34,12 @@
 - Benchmarks: `bench sets` (and `--hard`), `bench agent` (verification battery, escalation
   routing, group level), api-mode dry runs with a scripted provider.
 
+- `consistency.stat_tests`: reported t, F, χ², r and z tests recomputed from their degrees of
+  freedom over the rounding of the statistic (standard library only); a reversed significance
+  at 0.05 is major. SD rows recomputed under sample and population definitions
+  (`recompute.derived`). Rescaled copies of noisy curves (`dup.curves_intra`). Invisible
+  (white or sub-1.5 pt) text that addresses reviewers or AI tools (`text.hidden_text`), and an
+  `invisible_text` agent tool.
 - `pattern.formula_fit`: measured columns that lie exactly on a line or parabola of their
   axis column within printed rounding (computed/nominal headers are benign).
 - Image roles by placed size and position: `glyph` (inline maths images), `strip` (slices of

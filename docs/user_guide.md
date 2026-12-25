@@ -272,6 +272,13 @@ with nothing open, listed as negative results together with how deeply they were
   `10` and `-13`). A printed bound (`< 1.00`, `at most 1.00`) is checked as an inequality;
   approximations (`~`, `about`) and values with an uncertainty (`±`) can only be leads, as can
   any computation using an operand that was not read with confirmed status.
+* **Recomputed statistics.** Reported tests such as `t(12) = 2.31, p = .040` are recomputed
+  from the statistic and its degrees of freedom (t, F, χ², r, z; one-tailed only when the text
+  says so). A p value outside the range the rounded statistic allows is minor; a reversed
+  significance at 0.05 is major. Rows labelled SD are checked against the sample and the
+  population standard deviation of the rows above them.
+* **Hidden text.** Text a reader cannot see (white, or under 1.5 pt) is listed for agents
+  (`invisible_text`), and reported when it addresses reviewers or AI tools.
 * **Images that are not compared.** Inline maths set as small images, slices of a figure cut
   into strips, copies drawn again on an over-printed page and copies placed on a neighbouring
   page are recorded with their role (`glyph`, `strip`, `overprint`, `page_spill`) and left out
