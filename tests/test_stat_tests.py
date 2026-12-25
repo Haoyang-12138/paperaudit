@@ -33,3 +33,13 @@ def test_rounding_and_one_tailed_are_not_errors() -> None:
     assert f == []
     f, _ = apply("D", "We report t(20) = 1.7, p = .10.")      # 1.65–1.75 covers it
     assert f == []
+
+
+def test_agent_tool_recomputes_a_test(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from paperaudit.agent.tools import Toolbox
+
+    tb = Toolbox({}, tmp_path / "inv" / "log.jsonl")
+    r = tb.call("recompute_test", kind="t", statistic="2.31", df1=12)
+    assert r["p_min"] < 0.0395 < r["p_max"] and r["p_max"] < 0.05
+    bad = tb.call("recompute_test", kind="t", statistic="2.31")
+    assert "error" in bad
