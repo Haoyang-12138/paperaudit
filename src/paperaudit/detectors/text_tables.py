@@ -21,7 +21,7 @@ import uuid
 from decimal import Decimal
 from typing import Any
 
-from ..extract.numparse import find_numbers
+from ..extract.numparse import find_numbers, parse_number
 from ..models import Anchor, Category, Finding, Severity, Status
 
 ABSTRACT = re.compile(r"\babstract\b", re.IGNORECASE)
@@ -29,7 +29,14 @@ CONCLUSION = re.compile(r"^\s*(\d+\.?\s*)?conclusions?\b", re.IGNORECASE | re.MU
 
 
 def _text_interval(raw: str, value: Decimal) -> tuple[Decimal, Decimal]:
-    """Interval of |value| allowing rounding or truncation of the printed text number."""
+    """Interval of |value| allowing rounding or truncation of the printed text number. The unit
+    in the last place comes from the parser, so "9.4 × 10^-13" has a unit of 10^-14 (counting
+    the characters after the point would give 10^-10 and match any small value)."""
+    pn = parse_number(raw)
+    iv = pn.interval() if pn.value is not None else None
+    if iv is not None and pn.value is not None and abs(pn.value) == abs(value):
+        u = iv[1] - iv[0]
+        return (abs(value) - u / 2, abs(value) + u)
     s = raw.replace(",", "")
     decimals = len(s.split(".")[1].rstrip("%").strip()) if "." in s else 0
     u = Decimal(10) ** -decimals

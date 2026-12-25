@@ -56,3 +56,12 @@ def test_flattened_table_of_pairs_is_not_prose():
     body = ("Method Angle ( ◦ ) 0.1 0.5 (0.079, 0.611) LS 1 (0.128, 1.112) Rotation 0.5 "
             "(0.225, 1.008) Proposed 0.5 (0.085, 0.594) method 1 (0.122, 1.083) see Table 2.")
     assert apply("D", body, values, []) == []
+
+
+def test_scientific_notation_in_text_against_table() -> None:
+    values = [val("Table 1, row '1000 s', col 'ADEV'", "2.1E-13"),
+              val("Table 1, row '10 s', col 'ADEV'", "8.4E-13")]
+    text = ("Table 1 shows that the instability reaches 2.1 × 10−13 at the longest averaging time. "
+            "For the shorter averaging time the value given in Table 1 is 9.4 × 10^-13 instead.")
+    got = {f.extra["number"] for f in apply("D", text, values, [])}
+    assert got == {"9.4 × 10^-13"}
