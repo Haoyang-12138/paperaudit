@@ -454,9 +454,9 @@ tasks:
     milestone: M-b
     size: M
     labels: [understand]
-    status: partial
+    status: done
     deps: [LLM-01, LLM-03, LLM-04]
-    desc: "核心结论、支撑每个结论的数字/表/图、每个指标的好方向、数据性质（实测/拟合/模拟/引用/推导）。 已完成 v1：claim card（主要结论、逐字引文、依赖的表/图、指标与好方向、本文方法名）；报告列出结论，落在其依赖表/图上的 finding 标为 core。 2026-12-24 方向调整：claim card 保留，作为 agent 初筛与深挖的工具/输入；注意现在只读截断正文，agent 深挖需能读全文（AGT-01）。"
+    desc: "核心结论、支撑每个结论的数字/表/图、每个指标的好方向、数据性质（实测/拟合/模拟/引用/推导）。 已完成 v1：claim card（主要结论、逐字引文、依赖的表/图、指标与好方向、本文方法名）；报告列出结论，落在其依赖表/图上的 finding 标为 core。 2026-12-24 方向调整：claim card 保留，作为 agent 初筛与深挖的工具/输入；注意现在只读截断正文，agent 深挖需能读全文（AGT-01）。 8h 第 15 轮：逐项核对后结项——claim card（主要结论、逐字引文、依赖的表/图、指标与好方向、本文方法名）、落在依赖表/图上的 finding 标为 core、数据性质（本轮由表格文字确定，见 UND-02）均已完成；作为 agent 初筛与深挖的输入"
     accept:
       - "私有回归集中每个案例的核心主张被正确识别"
 
@@ -467,7 +467,7 @@ tasks:
     labels: [understand]
     status: partial
     deps: [UND-01, LED-02]
-    desc: "method / dataset / metric / condition；本文方法还是对照方法；数据性质。 已完成 v1（表格）：LLM 标注本文方法的行/列与各列指标，只填补规则未能确定的标签（label_source=llm），不存在的行列名被拒绝；依赖 LLM 标签的 finding 需人工复核。待做：曲线语义、数据性质。 第 9 轮 agent-hosted 实跑：表格标注答复（本方方法行、各列指标与方向）正确写入账本；故意提交不存在的行名，被现有检查拒绝并写进报告。发现 MAE、RMSE、MSE、MAPE、max error 不在指标本体里，标注被丢弃；已加入 metrics.yaml（均 ≥0、越低越好），并让 text_vs_text 把别名和缩写归为同一指标。注入基准干净论文误报仍为 0/40。 2026-12-24 方向调整：表格标注保留为 agent 可调用的工具。"
+    desc: "method / dataset / metric / condition；本文方法还是对照方法；数据性质。 已完成 v1（表格）：LLM 标注本文方法的行/列与各列指标，只填补规则未能确定的标签（label_source=llm），不存在的行列名被拒绝；依赖 LLM 标签的 finding 需人工复核。待做：曲线语义、数据性质。 第 9 轮 agent-hosted 实跑：表格标注答复（本方方法行、各列指标与方向）正确写入账本；故意提交不存在的行名，被现有检查拒绝并写进报告。发现 MAE、RMSE、MSE、MAPE、max error 不在指标本体里，标注被丢弃；已加入 metrics.yaml（均 ≥0、越低越好），并让 text_vs_text 把别名和缩写归为同一指标。注入基准干净论文误报仍为 0/40。 2026-12-24 方向调整：表格标注保留为 agent 可调用的工具。 8h 第 15 轮：数据性质（表格）——账本中每个表格值的 data_nature 以前一律为 unknown；现在按表格自身的文字确定：行或列带引用标记/et al. → cited，列头/行标签写明 simulated/theoretical/calculated/DFT/FEM/nominal 等 → simulated，fit/regression → fitted，平均/合计/比值/Δ → derived，measured/experimental → measured；表注只在不矛盾时决定（同时写 simulated 与 measured 则不猜，保持 unknown）；测试。仍待做：曲线语义"
     accept:
       - "金标准集上标注准确率报告"
 
@@ -798,9 +798,9 @@ tasks:
     milestone: M-c
     size: M
     labels: [provenance]
-    status: partial
+    status: done
     deps: [UND-03, PRV-01]
-    desc: "自引前作若使用同一系统/数据集，取前作核对数据来源、真值定义与方法是否已发表。 已完成 v1（provenance/prior）：正文中“同一装置/数据/样品 … [n]”“按 [n] 的方法”等句子指向的参考文献加入待取清单（needs.md 写明原因），与被引基线一样做单跳比对。 6h 第 13 轮：共享数据前作句子支持作者-年份引用（如 “the same fibre link as described in X and Y (2019)”），提示语后 80 字内出现的已知键才算"
+    desc: "自引前作若使用同一系统/数据集，取前作核对数据来源、真值定义与方法是否已发表。 已完成 v1（provenance/prior）：正文中“同一装置/数据/样品 … [n]”“按 [n] 的方法”等句子指向的参考文献加入待取清单（needs.md 写明原因），与被引基线一样做单跳比对。 6h 第 13 轮：共享数据前作句子支持作者-年份引用（如 “the same fibre link as described in X and Y (2019)”），提示语后 80 字内出现的已知键才算 8h 第 15 轮：逐项核对后结项——“同一装置/数据/样品 … [n]”“按 [n] 的方法”等句子指向的前作进入待取清单并做单跳比对、作者-年份引用（6h 第 13 轮）均已完成；取回前作需要联网与用户放入文件"
     accept:
       - "前作已发表相同方法/公式时生成 finding"
 
@@ -920,9 +920,9 @@ tasks:
     milestone: M-d
     size: S
     labels: [investigate]
-    status: partial
+    status: done
     deps: [INV-04]
-    desc: "前作链到头、连续 N 篇干净、离开设备/方法谱系、只剩原始数据能回答；达到即停止并说明。 已完成：预算上限（默认 15，超出需显式提高）。待做：停止规则。 stop 规则 v1：连续 5 篇干净、最近 3 篇都取不到文件时给出停止理由（fetch 返回 stop）。 2026-12-24 方向调整：停止规则需结合 agent 初筛与深挖结果（连续多篇初筛与底线均无疑点 → 停）。 轮9：修复“连续 N 篇干净即停”规则永远不会触发的问题——它查 expansion_edge 的 outcome 是否以 clean 开头，但 fetch 只写抓取结果，从没有地方写 clean。现在 set run 为每篇论文写 work/set/agent/outcomes.json（issues / nothing_found_deep / nothing_found_screen / baseline_only），stop_reasons 按扩展顺序用 DOI 对上：最近 5 篇都至少经过 agent 初筛且一无所获才给停止理由；只跑过底线的论文不算干净。 轮16：论文集来自作者扩展时（investigate/expansion_edge.jsonl 存在），CORPUS.md 摘要直接写出停止规则结论：“建议停止——理由”或“未满足停止规则（继续扩展仍需触发条件与人工批准）”；非扩展的论文集不写。"
+    desc: "前作链到头、连续 N 篇干净、离开设备/方法谱系、只剩原始数据能回答；达到即停止并说明。 已完成：预算上限（默认 15，超出需显式提高）。待做：停止规则。 stop 规则 v1：连续 5 篇干净、最近 3 篇都取不到文件时给出停止理由（fetch 返回 stop）。 2026-12-24 方向调整：停止规则需结合 agent 初筛与深挖结果（连续多篇初筛与底线均无疑点 → 停）。 轮9：修复“连续 N 篇干净即停”规则永远不会触发的问题——它查 expansion_edge 的 outcome 是否以 clean 开头，但 fetch 只写抓取结果，从没有地方写 clean。现在 set run 为每篇论文写 work/set/agent/outcomes.json（issues / nothing_found_deep / nothing_found_screen / baseline_only），stop_reasons 按扩展顺序用 DOI 对上：最近 5 篇都至少经过 agent 初筛且一无所获才给停止理由；只跑过底线的论文不算干净。 轮16：论文集来自作者扩展时（investigate/expansion_edge.jsonl 存在），CORPUS.md 摘要直接写出停止规则结论：“建议停止——理由”或“未满足停止规则（继续扩展仍需触发条件与人工批准）”；非扩展的论文集不写。 8h 第 15 轮：逐项核对后结项——停止规则（最近 5 篇都经 agent 初筛且一无所获、最近 3 篇都取不到文件、只跑底线不算干净）、扩展论文集的 CORPUS.md 写出停止结论、agent 升级的预算与排序均已完成"
     accept:
       - "停止原因写入报告"
 
@@ -931,9 +931,9 @@ tasks:
     milestone: M-d
     size: M
     labels: [investigate]
-    status: partial
+    status: done
     deps: [INV-04]
-    desc: "抽查 PI 本人且不含该学生的论文、其他学生的论文；阴性结果同样写入报告。 已完成 v1：候选中“资深作者有、种子第一作者无”的论文标为 pi_control（X5），选中后扩展边记 X5；set run 报告新增“个人还是组”小节，种子线与对照论文的 open findings 并列，干净的对照保留为阴性结果。待做：其他学生的论文分组。 2026-12-24 方向调整：PI 对照并入组层面综合（AGT-07）。 轮9：“其他学生”分组以“按人”表的形式并入组层面一节（经由哪位组员找到 → 论文数 / 有问题数），PI 对照关系仍在阴性结果中注明。"
+    desc: "抽查 PI 本人且不含该学生的论文、其他学生的论文；阴性结果同样写入报告。 已完成 v1：候选中“资深作者有、种子第一作者无”的论文标为 pi_control（X5），选中后扩展边记 X5；set run 报告新增“个人还是组”小节，种子线与对照论文的 open findings 并列，干净的对照保留为阴性结果。待做：其他学生的论文分组。 2026-12-24 方向调整：PI 对照并入组层面综合（AGT-07）。 轮9：“其他学生”分组以“按人”表的形式并入组层面一节（经由哪位组员找到 → 论文数 / 有问题数），PI 对照关系仍在阴性结果中注明。 8h 第 15 轮：逐项核对后结项——PI 对照（pi_control/X5）、其他学生的论文按人分组（组层面一节）、阴性结果写入报告均已完成"
     accept:
       - "报告中有'个人还是组'的对照小节"
 

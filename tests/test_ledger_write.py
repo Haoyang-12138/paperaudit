@@ -35,3 +35,16 @@ def test_values_round_trip(tmp_path: Path) -> None:
 def test_split_locator() -> None:
     assert split_locator("Table 3, row 'Ours', col 'PSNR'") == ("Table 3", "Ours", "PSNR")
     assert split_locator("Fig. 2") == (None, None, None)
+
+
+def test_data_nature_from_table_text() -> None:
+    from paperaudit.extract.table_values import data_nature
+    from paperaudit.models import DataNature as N
+
+    assert data_nature("Method A [12]", "PSNR", "Table 1. Results.") == N.cited
+    assert data_nature("Ours", "Simulated loss (dB)", "Table 2.") == N.simulated
+    assert data_nature("Sample 1", "Fitted T2 (µs)", "Table 3.") == N.fitted
+    assert data_nature("Average", "PSNR", "Table 1.") == N.derived
+    assert data_nature("S1", "R (Ω)", "Table 4. Measured resistance of the samples.") == N.measured
+    assert data_nature("S1", "R (Ω)", "Table 5. Simulated and measured resistance.") == N.unknown
+    assert data_nature("S1", "R (Ω)", "Table 6. Resistance of the samples.") == N.unknown

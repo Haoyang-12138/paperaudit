@@ -3,7 +3,7 @@
 > 本文件由 `scripts/gen_tasks_md.py` 从 `docs/tasks.yaml` 生成，请勿手改。
 > 修改任务请编辑 `docs/tasks.yaml`，然后重新生成。
 
-共 113 项：✅ 已完成 59 · 🟡 部分完成 54 · ⬜ 未开始 0
+共 113 项：✅ 已完成 63 · 🟡 部分完成 50 · ⬜ 未开始 0
 
 规模：S ≤ 1 天 · M 2–4 天 · L ≥ 1 周
 
@@ -13,9 +13,9 @@
 |---|---|---:|---:|
 | M0 基础设施 | 仓库、CI、协作规范、私有回归测试框架就绪 | 9 | 7 |
 | M-a 获取与抽取 | 能把一篇论文可靠地变成带锚点的账本数据；抽取准确率有基准 | 21 | 11 |
-| M-b 单篇深审 | 对一篇论文端到端跑出 findings 与报告（api 与 agent-hosted 两种模式）。2026-12-24 起：本里程碑的检测器与 LLM 任务同时作为 M-g 中 agent 的底线检查和工具 | 34 | 26 |
-| M-c 溯源与跨文档 | 单跳溯源 + 手动指定论文集的跨文档指纹比对 + P 维度判定 | 15 | 6 |
-| M-d 扩展调查与界面 | 人工把关的作者/课题组扩展；本地 Web 界面 | 8 | 3 |
+| M-b 单篇深审 | 对一篇论文端到端跑出 findings 与报告（api 与 agent-hosted 两种模式）。2026-12-24 起：本里程碑的检测器与 LLM 任务同时作为 M-g 中 agent 的底线检查和工具 | 34 | 27 |
+| M-c 溯源与跨文档 | 单跳溯源 + 手动指定论文集的跨文档指纹比对 + P 维度判定 | 15 | 7 |
+| M-d 扩展调查与界面 | 人工把关的作者/课题组扩展；本地 Web 界面 | 8 | 5 |
 | M-g Agent 调查与组内全面审计 | 由 agent 主导调查（每篇底线 + agent 初筛 → 有疑点再深挖），代码核验证据；组里每篇论文都查内部问题，并做组层面综合（见 HANDOVER.md 2.1） | 10 | 0 |
 | M-e 高级检测器 | 位图数字化、时间序列叠加、局部图片匹配、代码审查、物理对照 | 8 | 5 |
 | M-f 评估与发布 | 独立测试集评估，发布 v0.1.0 | 8 | 1 |
@@ -425,7 +425,7 @@ pdfplumber 的 curves/lines/rects 读矢量路径；坐标轴与刻度文字定�
 | ✅ | [LLM-03](#llm-03) | agent-hosted 模式协议 | M | — | llm, ui |
 | ✅ | [LLM-04](#llm-04) | verbatim 校验器 | S | LED-01 | llm, ethics |
 | ✅ | [LLM-05](#llm-05) | Prompt 库与注入防护 | S | LLM-01 | llm, ethics |
-| 🟡 | [UND-01](#und-01) | Claim card | M | LLM-01, LLM-03, LLM-04 | understand |
+| ✅ | [UND-01](#und-01) | Claim card | M | LLM-01, LLM-03, LLM-04 | understand |
 | 🟡 | [UND-02](#und-02) | 表格与曲线语义标注 | M | UND-01, LED-02 | understand |
 | 🟡 | [UND-03](#und-03) | 实验身份抽取 | M | UND-02 | understand |
 | ✅ | [UND-04](#und-04) | 指标本体检查 | S | UND-02 | understand, domain |
@@ -513,9 +513,9 @@ prompt 版本化；论文文本放在明确标记的不可信区块；论文中�
 
 ### UND-01
 
-**Claim card** （🟡 partial · 规模 M）
+**Claim card** （✅ done · 规模 M）
 
-核心结论、支撑每个结论的数字/表/图、每个指标的好方向、数据性质（实测/拟合/模拟/引用/推导）。 已完成 v1：claim card（主要结论、逐字引文、依赖的表/图、指标与好方向、本文方法名）；报告列出结论，落在其依赖表/图上的 finding 标为 core。 2026-12-24 方向调整：claim card 保留，作为 agent 初筛与深挖的工具/输入；注意现在只读截断正文，agent 深挖需能读全文（AGT-01）。
+核心结论、支撑每个结论的数字/表/图、每个指标的好方向、数据性质（实测/拟合/模拟/引用/推导）。 已完成 v1：claim card（主要结论、逐字引文、依赖的表/图、指标与好方向、本文方法名）；报告列出结论，落在其依赖表/图上的 finding 标为 core。 2026-12-24 方向调整：claim card 保留，作为 agent 初筛与深挖的工具/输入；注意现在只读截断正文，agent 深挖需能读全文（AGT-01）。 8h 第 15 轮：逐项核对后结项——claim card（主要结论、逐字引文、依赖的表/图、指标与好方向、本文方法名）、落在依赖表/图上的 finding 标为 core、数据性质（本轮由表格文字确定，见 UND-02）均已完成；作为 agent 初筛与深挖的输入
 
 验收标准：
 
@@ -527,7 +527,7 @@ prompt 版本化；论文文本放在明确标记的不可信区块；论文中�
 
 **表格与曲线语义标注** （🟡 partial · 规模 M）
 
-method / dataset / metric / condition；本文方法还是对照方法；数据性质。 已完成 v1（表格）：LLM 标注本文方法的行/列与各列指标，只填补规则未能确定的标签（label_source=llm），不存在的行列名被拒绝；依赖 LLM 标签的 finding 需人工复核。待做：曲线语义、数据性质。 第 9 轮 agent-hosted 实跑：表格标注答复（本方方法行、各列指标与方向）正确写入账本；故意提交不存在的行名，被现有检查拒绝并写进报告。发现 MAE、RMSE、MSE、MAPE、max error 不在指标本体里，标注被丢弃；已加入 metrics.yaml（均 ≥0、越低越好），并让 text_vs_text 把别名和缩写归为同一指标。注入基准干净论文误报仍为 0/40。 2026-12-24 方向调整：表格标注保留为 agent 可调用的工具。
+method / dataset / metric / condition；本文方法还是对照方法；数据性质。 已完成 v1（表格）：LLM 标注本文方法的行/列与各列指标，只填补规则未能确定的标签（label_source=llm），不存在的行列名被拒绝；依赖 LLM 标签的 finding 需人工复核。待做：曲线语义、数据性质。 第 9 轮 agent-hosted 实跑：表格标注答复（本方方法行、各列指标与方向）正确写入账本；故意提交不存在的行名，被现有检查拒绝并写进报告。发现 MAE、RMSE、MSE、MAPE、max error 不在指标本体里，标注被丢弃；已加入 metrics.yaml（均 ≥0、越低越好），并让 text_vs_text 把别名和缩写归为同一指标。注入基准干净论文误报仍为 0/40。 2026-12-24 方向调整：表格标注保留为 agent 可调用的工具。 8h 第 15 轮：数据性质（表格）——账本中每个表格值的 data_nature 以前一律为 unknown；现在按表格自身的文字确定：行或列带引用标记/et al. → cited，列头/行标签写明 simulated/theoretical/calculated/DFT/FEM/nominal 等 → simulated，fit/regression → fitted，平均/合计/比值/Δ → derived，measured/experimental → measured；表注只在不矛盾时决定（同时写 simulated 与 measured 则不猜，保持 unknown）；测试。仍待做：曲线语义
 
 验收标准：
 
@@ -865,7 +865,7 @@ D / D- / P / G / R / E 标签；按 root cause 统计有利与不利于作者的
 |---|---|---|---|---|---|
 | 🟡 | [PRV-01](#prv-01) | 参考文献解析与被引来源定位 | M | ACQ-01, EXT-02 | provenance |
 | 🟡 | [PRV-02](#prv-02) | 被引原表获取与单元格匹配 | L | PRV-01, DET-10, ACQ-06 | provenance |
-| 🟡 | [PRV-03](#prv-03) | 共享数据前作检测 | M | UND-03, PRV-01 | provenance |
+| ✅ | [PRV-03](#prv-03) | 共享数据前作检测 | M | UND-03, PRV-01 | provenance |
 | 🟡 | [FP-01](#fp-01) | 精确数字指纹索引 | M | LED-02 | fingerprint |
 | ✅ | [FP-02](#fp-02) | 曲线指纹索引 | L | EXT-07 | fingerprint |
 | ✅ | [FP-03](#fp-03) | 表格行指纹索引 | M | LED-02 | fingerprint |
@@ -905,9 +905,9 @@ D / D- / P / G / R / E 标签；按 root cause 统计有利与不利于作者的
 
 ### PRV-03
 
-**共享数据前作检测** （🟡 partial · 规模 M）
+**共享数据前作检测** （✅ done · 规模 M）
 
-自引前作若使用同一系统/数据集，取前作核对数据来源、真值定义与方法是否已发表。 已完成 v1（provenance/prior）：正文中“同一装置/数据/样品 … [n]”“按 [n] 的方法”等句子指向的参考文献加入待取清单（needs.md 写明原因），与被引基线一样做单跳比对。 6h 第 13 轮：共享数据前作句子支持作者-年份引用（如 “the same fibre link as described in X and Y (2019)”），提示语后 80 字内出现的已知键才算
+自引前作若使用同一系统/数据集，取前作核对数据来源、真值定义与方法是否已发表。 已完成 v1（provenance/prior）：正文中“同一装置/数据/样品 … [n]”“按 [n] 的方法”等句子指向的参考文献加入待取清单（needs.md 写明原因），与被引基线一样做单跳比对。 6h 第 13 轮：共享数据前作句子支持作者-年份引用（如 “the same fibre link as described in X and Y (2019)”），提示语后 80 字内出现的已知键才算 8h 第 15 轮：逐项核对后结项——“同一装置/数据/样品 … [n]”“按 [n] 的方法”等句子指向的前作进入待取清单并做单跳比对、作者-年份引用（6h 第 13 轮）均已完成；取回前作需要联网与用户放入文件
 
 验收标准：
 
@@ -1069,8 +1069,8 @@ XRD/XPS/TDS 积分与单位、位错密度公式、热物性合理范围、工�
 | ✅ | [INV-02](#inv-02) | 作者确认流程 | S | INV-01 | investigate, ui, ethics |
 | 🟡 | [INV-03](#inv-03) | 候选论文检索与排序 | M | INV-02, PRV-01 | investigate |
 | 🟡 | [INV-04](#inv-04) | 扩展边与人工勾选 | M | INV-03 | investigate, ui |
-| 🟡 | [INV-05](#inv-05) | 停止规则与预算 | S | INV-04 | investigate |
-| 🟡 | [INV-06](#inv-06) | PI 对照流程（X5） | M | INV-04 | investigate |
+| ✅ | [INV-05](#inv-05) | 停止规则与预算 | S | INV-04 | investigate |
+| ✅ | [INV-06](#inv-06) | PI 对照流程（X5） | M | INV-04 | investigate |
 | ✅ | [UI-01](#ui-01) | 本地 Web 界面 | L | REV-04, INV-04 | ui |
 | ✅ | [UI-02](#ui-02) | 比对视图 | M | UI-01 | ui |
 
@@ -1124,9 +1124,9 @@ OpenAlex 作者、ORCID、单位、合作者网络；分为 高置信 / 待确�
 
 ### INV-05
 
-**停止规则与预算** （🟡 partial · 规模 S）
+**停止规则与预算** （✅ done · 规模 S）
 
-前作链到头、连续 N 篇干净、离开设备/方法谱系、只剩原始数据能回答；达到即停止并说明。 已完成：预算上限（默认 15，超出需显式提高）。待做：停止规则。 stop 规则 v1：连续 5 篇干净、最近 3 篇都取不到文件时给出停止理由（fetch 返回 stop）。 2026-12-24 方向调整：停止规则需结合 agent 初筛与深挖结果（连续多篇初筛与底线均无疑点 → 停）。 轮9：修复“连续 N 篇干净即停”规则永远不会触发的问题——它查 expansion_edge 的 outcome 是否以 clean 开头，但 fetch 只写抓取结果，从没有地方写 clean。现在 set run 为每篇论文写 work/set/agent/outcomes.json（issues / nothing_found_deep / nothing_found_screen / baseline_only），stop_reasons 按扩展顺序用 DOI 对上：最近 5 篇都至少经过 agent 初筛且一无所获才给停止理由；只跑过底线的论文不算干净。 轮16：论文集来自作者扩展时（investigate/expansion_edge.jsonl 存在），CORPUS.md 摘要直接写出停止规则结论：“建议停止——理由”或“未满足停止规则（继续扩展仍需触发条件与人工批准）”；非扩展的论文集不写。
+前作链到头、连续 N 篇干净、离开设备/方法谱系、只剩原始数据能回答；达到即停止并说明。 已完成：预算上限（默认 15，超出需显式提高）。待做：停止规则。 stop 规则 v1：连续 5 篇干净、最近 3 篇都取不到文件时给出停止理由（fetch 返回 stop）。 2026-12-24 方向调整：停止规则需结合 agent 初筛与深挖结果（连续多篇初筛与底线均无疑点 → 停）。 轮9：修复“连续 N 篇干净即停”规则永远不会触发的问题——它查 expansion_edge 的 outcome 是否以 clean 开头，但 fetch 只写抓取结果，从没有地方写 clean。现在 set run 为每篇论文写 work/set/agent/outcomes.json（issues / nothing_found_deep / nothing_found_screen / baseline_only），stop_reasons 按扩展顺序用 DOI 对上：最近 5 篇都至少经过 agent 初筛且一无所获才给停止理由；只跑过底线的论文不算干净。 轮16：论文集来自作者扩展时（investigate/expansion_edge.jsonl 存在），CORPUS.md 摘要直接写出停止规则结论：“建议停止——理由”或“未满足停止规则（继续扩展仍需触发条件与人工批准）”；非扩展的论文集不写。 8h 第 15 轮：逐项核对后结项——停止规则（最近 5 篇都经 agent 初筛且一无所获、最近 3 篇都取不到文件、只跑底线不算干净）、扩展论文集的 CORPUS.md 写出停止结论、agent 升级的预算与排序均已完成
 
 验收标准：
 
@@ -1136,9 +1136,9 @@ OpenAlex 作者、ORCID、单位、合作者网络；分为 高置信 / 待确�
 
 ### INV-06
 
-**PI 对照流程（X5）** （🟡 partial · 规模 M）
+**PI 对照流程（X5）** （✅ done · 规模 M）
 
-抽查 PI 本人且不含该学生的论文、其他学生的论文；阴性结果同样写入报告。 已完成 v1：候选中“资深作者有、种子第一作者无”的论文标为 pi_control（X5），选中后扩展边记 X5；set run 报告新增“个人还是组”小节，种子线与对照论文的 open findings 并列，干净的对照保留为阴性结果。待做：其他学生的论文分组。 2026-12-24 方向调整：PI 对照并入组层面综合（AGT-07）。 轮9：“其他学生”分组以“按人”表的形式并入组层面一节（经由哪位组员找到 → 论文数 / 有问题数），PI 对照关系仍在阴性结果中注明。
+抽查 PI 本人且不含该学生的论文、其他学生的论文；阴性结果同样写入报告。 已完成 v1：候选中“资深作者有、种子第一作者无”的论文标为 pi_control（X5），选中后扩展边记 X5；set run 报告新增“个人还是组”小节，种子线与对照论文的 open findings 并列，干净的对照保留为阴性结果。待做：其他学生的论文分组。 2026-12-24 方向调整：PI 对照并入组层面综合（AGT-07）。 轮9：“其他学生”分组以“按人”表的形式并入组层面一节（经由哪位组员找到 → 论文数 / 有问题数），PI 对照关系仍在阴性结果中注明。 8h 第 15 轮：逐项核对后结项——PI 对照（pi_control/X5）、其他学生的论文按人分组（组层面一节）、阴性结果写入报告均已完成
 
 验收标准：
 

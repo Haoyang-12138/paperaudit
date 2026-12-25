@@ -25,7 +25,7 @@ from typing import Any
 
 import yaml
 
-from ..models import Anchor, LedgerValue
+from ..models import Anchor, DataNature, LedgerValue
 from .tables import Table
 
 OWN_METHOD = re.compile(
@@ -134,8 +134,45 @@ def table_values(doc_id: str, table: Table) -> list[LedgerValue]:
                               locator=f"{table.id}, row {r.key!r}, col {col_key!r}",
                               verbatim=cell.raw),
                 extraction_status="ok" if cell.status == "ok" else "extraction_uncertain",
+                data_nature=data_nature(r.key, col_key, table.caption or ""),
             ))
     return out
+
+
+CITED = re.compile(r"\[\s*\d+(?:\s*[,–-]\s*\d+)*\s*\]|\bet al\.?|\(\s*(?:19|20)\d{2}\s*\)")
+SIMULATED = re.compile(r"\b(simulat\w*|theor\w*|calculat\w*|predict\w*|model(?:led|ed)?|"
+                       r"DFT|FEM|FDTD|COMSOL|ab initio|analytic\w*|nominal|design(?:ed)?)\b",
+                       re.IGNORECASE)
+FITTED = re.compile(r"\b(fit|fitted|fitting|regression|extrapolat\w*|interpolat\w*)\b",
+                    re.IGNORECASE)
+DERIVED = re.compile(r"[Δ∆]|\b(avg\.?|average|mean|total|sum|overall|ratio|difference|"
+                     r"improvement|gain|reduction|relative|normali[sz]ed)\b", re.IGNORECASE)
+MEASURED = re.compile(r"\b(measured|experimental\w*|tested|observed|obtained in the experiment|"
+                      r"exp\.)", re.IGNORECASE)
+
+
+def data_nature(row_key: str, col_key: str, caption: str) -> DataNature:
+    """Data nature of one table value from what the table itself says, most specific first:
+    a cited row (a baseline from another paper), then the column header, then the row label,
+    then the caption. Unknown when nothing says (no guess)."""
+    if CITED.search(row_key) or CITED.search(col_key):
+        return DataNature.cited
+    for text in (col_key, row_key):
+        if SIMULATED.search(text):
+            return DataNature.simulated
+        if FITTED.search(text):
+            return DataNature.fitted
+        if DERIVED.search(text):
+            return DataNature.derived
+        if MEASURED.search(text):
+            return DataNature.measured
+    if SIMULATED.search(caption) and not MEASURED.search(caption):
+        return DataNature.simulated
+    if FITTED.search(caption) and not MEASURED.search(caption):
+        return DataNature.fitted
+    if MEASURED.search(caption) and not SIMULATED.search(caption):
+        return DataNature.measured
+    return DataNature.unknown
 
 
 def all_table_values(doc_id: str, tables: list[Table]) -> list[LedgerValue]:
