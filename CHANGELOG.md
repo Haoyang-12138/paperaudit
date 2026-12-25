@@ -2,6 +2,48 @@
 
 ## [Unreleased]
 
+### Added
+- **Agent-led investigation in two tiers** (`set run`, and `run` for a single paper): every
+  paper gets the deterministic baseline plus an agent screen; deterministic escalation rules
+  (seed, baseline on a main result, cross-paper matches, screen issues, relation to the seed)
+  choose deep investigations; a refuter answers each deep issue. No random sampling.
+  Modes: `--agent hosted` (writes `AGENT_TODO.md` for Claude Code/Codex), `api`, `off`.
+- Agent toolbox (`agent/tools.py`): chunked page/table/curve reading, page images for models
+  that see them, compute, value/curve/identity search, compare_values and fit (both leads),
+  library papers, file requests; an injection notice in every prompt.
+- Evidence gate (`agent/evidence.py`): quotes verified in the paper; printed values bound to
+  the paper (ledger cell or complete number, read with the extractor's parser; bounds checked
+  as inequalities, approximations and uncertainties as leads; every operand confirmed);
+  numbers recomputed by code; severity capped by the evidence; no verdict wording.
+- Coverage measured from delivered content: a pass is complete only when every page and every
+  table was read in full by the current generation of the pass; one gate for hosted and API.
+- Group-level synthesis: relations with provenance, per-paper outcomes, people and identity
+  dimensions, clean-streak stop rule; `CORPUS.json` (schema `paperaudit.corpus/1`).
+- Cross-paper: reordered/edited row matches, shared rare numbers beyond chance, shifted curve
+  copies, SI/preprint families, disclosed and shared-baseline reuse.
+- Detectors: `consistency.text_direction` (directional statements vs cited tables),
+  `recompute.change_columns` (difference / % change / ratio columns), repeated row blocks in
+  `dup.table_rows`, endpoint outliers in `pattern.sequence`, derived quantities in
+  `consistency.text_vs_source`.
+- Extraction: decimal-comma tables, bare powers of ten (`10^-13`, `10**-13`), flattened
+  exponents noted, axis multipliers (`×10³`, `1e-3`) on linear axes.
+- `run --strict-doi` / `PAPERAUDIT_STRICT_DOI=1`: a report citing a DOI found neither in the
+  paper nor in fetched metadata fails to build.
+- LLM token/cost records (`llm_usage.jsonl`, prices only from `PAPERAUDIT_PRICES`), audit
+  events for rejected/capped/contested issues, ledger schema version (`PRAGMA user_version`).
+- Benchmarks: `bench sets` (and `--hard`), `bench agent` (verification battery, escalation
+  routing, group level), api-mode dry runs with a scripted provider.
+
+### Changed
+- Language models no longer only propose: agents investigate, and deterministic code verifies
+  every piece of evidence they report (rules.yaml caps severity; no misconduct verdicts).
+- Round settings (1500, 0.2500) are no longer rare numbers in cross-paper matching.
+
+### Fixed
+- Defects found by an independent blind run: image self-comparison, polar grids off the origin,
+  agreement counted as support, quotes with lost spaces.
+- Stale agent passes are rerun when inputs, prompts or tool code change (content-based keys).
+
 ## [0.1.0] - 2026-12-18
 
 First public release (alpha). Everything below "Unreleased" in earlier notes is included.
