@@ -245,9 +245,15 @@ def run_pdf(pdf: str | Path, out_dir: str | Path, doc_id: str | None = None,
                     if a.split("#")[0] != b.split("#")[0]:
                         links.append((a, b))
             findings += identity.apply(doc_id, text, located, links)
-            from .synth.extras import hidden_instructions
+            from .synth.extras import hidden_instructions, hidden_text
 
             findings += hidden_instructions(doc_id, text)
+            # invisible text with instruction wording is reported once, as hidden text
+            hidden = hidden_text(doc_id, pdf)
+            seen = {h.extra["match"].lower() for h in hidden}
+            findings = [f for f in findings if not (f.detector == "text.hidden_instructions.v1"
+                                                    and f.extra.get("match", "").lower() in seen)]
+            findings += hidden
             findings += fractions.apply(doc_id, text)
             findings += _method_findings(doc_id, u.methods)
             _place_text_anchors(findings, layout)
