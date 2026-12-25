@@ -573,13 +573,22 @@ def diff(a: str, b: str) -> None:
 @main.command("costs")
 @click.argument("run_dirs", nargs=-1, required=True, type=click.Path(exists=True))
 def costs(run_dirs: tuple[str, ...]) -> None:
-    """Per-detector cost and yield from audit logs and review decisions."""
+    """Per-detector cost and yield from audit logs and review decisions. Each argument is a
+    run directory or a folder of runs."""
     from pathlib import Path
 
-    from .eval.costs import collect, table
+    from .eval.costs import advice, collect, expand, table
     from .llm import usage_summary
 
-    click.echo(table(collect([Path(d) for d in run_dirs])))
+    runs = expand([Path(d) for d in run_dirs])
+    stats = collect(runs)
+    click.echo(f"{len(runs)} run(s)\n")
+    click.echo(table(stats))
+    hints = advice(stats)
+    if hints:
+        click.echo("\nNotes (fixed thresholds):")
+        for h in hints:
+            click.echo(f"  - {h}")
     for d in run_dirs:   # LLM calls: tokens and cost (only where prices are configured)
         for log in sorted(Path(d).rglob("llm_usage.jsonl")):
             click.echo(f"\nLLM usage ({log}):")

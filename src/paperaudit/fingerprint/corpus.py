@@ -759,6 +759,21 @@ def _stop(out: Path) -> list[str] | None:
     return stop_reasons(edges, outcomes_path=out / "agent" / "outcomes.json")
 
 
+def idle_section(run_dirs: list[Path]) -> list[str]:
+    """Checks that could not run on any audited paper: their silence says nothing."""
+    from ..eval.costs import collect
+
+    stats = collect([d for d in run_dirs if (d / "logs" / "audit_run.jsonl").exists()])
+    idle = sorted(det for det, s in stats.items()
+                  if s.get("runs", 0) and s.get("not_run", 0) == s.get("runs", 0))
+    if not idle:
+        return []
+    return ["", "## Checks that ran on no paper", "",
+            ("These detectors' prerequisites were missing in every audited paper, so they "
+             "tested nothing here; no finding from them is not evidence of a clean set: "
+             + ", ".join(f"`{d}`" for d in idle) + ".")]
+
+
 def run_set(pdfs: list[Path], out: Path, seed: Path | None = None,
             deep_all: bool = True, budget: int = 5, screen_step: Any = None,
             deep_step: Any = None, refuter: Any = None,
@@ -830,6 +845,7 @@ def run_set(pdfs: list[Path], out: Path, seed: Path | None = None,
                    f"{', '.join(recurring) if recurring else 'none'}")]
     else:
         L.append("No open findings in any paper.")
+    L += idle_section([out / "papers" / papers[i].name for i in deep])
     L += ["", "Per-paper reports: " + ", ".join(f"`papers/{p.name}/report/REPORT.md`"
                                                for p in papers), ""]
     (out / "CORPUS.md").write_text("\n".join(L), "utf-8")
