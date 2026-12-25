@@ -73,3 +73,21 @@ def test_polar_grid_control_by_re_pairing() -> None:
     pts = [(round(x, 4), round(y, 4)) for x, y in pts]
     assert polar_grid(pts, 1e-4)
     assert _shuffled_control(pts, 1e-4) == 0   # the geometry, not the format, makes the grid
+
+
+def test_alternation_permutation_test() -> None:
+    from decimal import Decimal
+
+    from paperaudit.detectors.t0.patterns import alternation_p
+
+    alt = [Decimal(v) for v in ("10.12", "10.31", "10.09", "10.33", "10.11", "10.29", "10.08",
+                                "10.34", "10.13", "10.30", "10.10", "10.32", "10.07", "10.35",
+                                "10.14", "10.28")]
+    p = alternation_p(alt, sims=4000)
+    assert p is not None and p < 0.001
+    import random
+
+    rng = random.Random(3)
+    noise = [Decimal(f"{10.2 + rng.gauss(0, 0.1):.2f}") for _ in range(12)]
+    q = alternation_p(noise, sims=4000)
+    assert q is not None and q > 0.01
