@@ -126,6 +126,19 @@ def bench_inject(n_per_type: int, n_clean: int, seed: int, hard: bool, out_dir: 
         click.echo(f"false positive: {f}")
 
 
+@bench.command("realtables")
+@click.argument("pdfs", nargs=-1, type=click.Path(exists=True, dir_okay=False))
+@click.option("--seed", default=0, show_default=True)
+def bench_realtables(pdfs: tuple[str, ...], seed: int) -> None:
+    """Plant errors in tables extracted from your own PDFs (not in the PDFs) and run the
+    table detectors: duplicated rows and a wrong Average row, plus clean variants."""
+    from pathlib import Path
+
+    from .eval.realtables import report, run
+
+    click.echo(report(run([Path(p) for p in pdfs], seed=seed)))
+
+
 @bench.command("sets")
 @click.option("--n", "n_per_type", default=4, show_default=True, help="groups per reuse type")
 @click.option("--seed", default=0, show_default=True)

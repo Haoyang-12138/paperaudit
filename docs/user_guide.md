@@ -319,6 +319,10 @@ with nothing open, listed as negative results together with how deeply they were
 
 * `paperaudit bench inject [--hard]` plants one known error in each synthetic paper (ten
   types) next to clean papers and reports detection and false positives.
+* `paperaudit bench realtables PDF…` plants errors (a duplicated row, a wrong Average row)
+  in tables extracted from your own PDFs — in copies of the tables, not in the files — and
+  reports what the detectors caught, what they could not test, and findings on the clean
+  variants. Nothing from the PDFs is written anywhere.
 * `paperaudit costs RUNS_OR_FOLDER` lists per-detector time, candidates and review outcomes, and
   notes detectors that never ran (with the logged reason): their silence is not a pass.
 
