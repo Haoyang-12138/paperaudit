@@ -1,6 +1,6 @@
 """T0 detectors: run on every paper (design.md §4 M5).
 
-Implemented: range.metric_domain, recompute.derived, stats.constraints, dup.table_rows,
+Implemented: range.metric_domain, recompute.derived, recompute.change_columns, stats.constraints, dup.table_rows,
              pattern.sequence, pattern.grid,
              dup.curves_intra, physics.bounds, dup.images_intra
 Planned:     consistency.text_vs_tables,
@@ -10,6 +10,7 @@ Planned:     consistency.text_vs_tables,
 
 from . import (  # noqa: F401
     benchmarks,  # baseline tagging, metric ontology, …: registered only when imported
+    change_columns,
     derived,
     dup_curves,
     dup_images,

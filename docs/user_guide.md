@@ -33,6 +33,12 @@ page and verbatim text it rests on, what was expected, which benign explanations
 and what is still missing. Detectors that could not run say `not_run`, with the reason; nothing
 is reported as passing when it was not tested.
 
+`run` also starts the agent investigation by default (`--agent hosted`, see §5.1); use
+`--agent off` for the deterministic baseline only. With `--strict-doi` (or
+`PAPERAUDIT_STRICT_DOI=1`) the run fails when the report cites a DOI that is neither in the
+paper nor in fetched metadata; the report is then kept as `REPORT.unverified_dois.md`, so no
+`REPORT.md` is left looking valid.
+
 Useful follow-ups on a run directory:
 
 | Command | What it does |
@@ -261,6 +267,11 @@ with nothing open, listed as negative results together with how deeply they were
   result in the authors' favour. **P**: it misrepresents a source. **G**: the data look generated
   or copied. **R**: it repeats across papers. **E**: it survives the authors' own explanation.
   Sloppiness that hurts the authors' own results is common and is kept separate.
+* **Numbers in agent issues.** A printed value counts only if it is the paper's own (a ledger
+  cell, or a complete number in the text as the extractor reads it: `10^-13` is one number, not
+  `10` and `-13`). A printed bound (`< 1.00`, `at most 1.00`) is checked as an inequality;
+  approximations (`~`, `about`) and values with an uncertainty (`±`) can only be leads, as can
+  any computation using an operand that was not read with confirmed status.
 * **Status** `candidate` means "look at this". Only a person moves a finding to
   `confirmed_inconsistency` or `explained_benign`.
 

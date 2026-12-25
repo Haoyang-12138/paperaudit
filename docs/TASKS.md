@@ -122,7 +122,7 @@ pre-commit（ruff、mypy、TASKS.md 同步检查）；CI 中运行 ruff 与 mypy
 
 **发布流程：版本号、CHANGELOG、PyPI 发布工作流** （🟡 partial · 规模 S）
 
-打 tag 触发构建与 PyPI trusted publishing；版本号遵循 SemVer。工作流已写好；需维护者在 PyPI/TestPyPI 上配置 trusted publisher 后验证。
+打 tag 触发构建与 PyPI trusted publishing；版本号遵循 SemVer。工作流已写好；需维护者在 PyPI/TestPyPI 上配置 trusted publisher 后验证。 8h 轮15：CHANGELOG 的 Unreleased 一节补齐 0.1.0 之后的变化（两层 agent 调查、证据关卡、覆盖测量、组层面综合、新检测器与抽取、严格 DOI、费用与审计事件、基准）
 
 验收标准：
 
@@ -573,7 +573,7 @@ sample / material / instrument / distance / temperature / date / run，写入 id
 
 **recompute.derived：派生量重算** （🟡 partial · 规模 M）
 
-均值、SD、比值、百分比、汇总行、排名（含并列）、由分量反算的派生量；舍入区间算术；报告值与重算值的方向。 已完成 v1：Average/Mean/Total/Sum 汇总行与汇总列，区间算术，空单元格（/、—）跳过，中位数/几何平均/全表均值/截断四种良性解释，方向标签。待做：比值、百分比、排名、SD 复算。
+均值、SD、比值、百分比、汇总行、排名（含并列）、由分量反算的派生量；舍入区间算术；报告值与重算值的方向。 已完成 v1：Average/Mean/Total/Sum 汇总行与汇总列，区间算术，空单元格（/、—）跳过，中位数/几何平均/全表均值/截断四种良性解释，方向标签。待做：比值、百分比、排名、SD 复算。 8h 轮15：recompute.change_columns.v1——表头写明差值/变化率/比值（improvement、gain、reduction、Δ、ratio、speed-up…）的列，用同表其他每对数值列在 8 种公式下重算（区间运算，三格印刷精度）；公式由数据推断：须重现 ≥⅔ 行（且 ≥3 行）才采用，未被该公式重现的行报 minor；没有公式重现足够多行则不计入已测（公式未知≠通过）。私有 40 篇 0 适用 0 命中；合成正负 fixture（四舍五入、差值、比值、无规律、无表头提示）
 
 验收标准：
 
@@ -1495,7 +1495,7 @@ SIFT/ORB + RANSAC，仅在同设备/同主题小组内；子图拆分；排除�
 
 **英文文档与用户指南** （🟡 partial · 规模 M）
 
-design.md 英文版；快速上手；两种运行模式指南（含在 Claude Code / Codex 中使用的步骤）；伦理须知。 已完成 v1：docs/user_guide.md（英文）：安装、单篇快速上手、两种运行模式（含 Claude Code/Codex 的提示词）、案例流程、PubPeer 人工记录、如何读 finding、伦理与局限、评估、架构简图；README 已链接。design.md 全文英译未做，用指南末尾的架构摘要代替。 2026-12-24 第 14 轮：用户指南新增第 5 节“论文集：比较一个组的论文（核心）”：放什么进去（含海报、学位论文、预印本、SI）、指纹缓存、比较哪些证据、同一作品不互比、P 维度四问与五个类别、如何读 CORPUS.md（覆盖表的“未测”含义）、bench sets。
+design.md 英文版；快速上手；两种运行模式指南（含在 Claude Code / Codex 中使用的步骤）；伦理须知。 已完成 v1：docs/user_guide.md（英文）：安装、单篇快速上手、两种运行模式（含 Claude Code/Codex 的提示词）、案例流程、PubPeer 人工记录、如何读 finding、伦理与局限、评估、架构简图；README 已链接。design.md 全文英译未做，用指南末尾的架构摘要代替。 2026-12-24 第 14 轮：用户指南新增第 5 节“论文集：比较一个组的论文（核心）”：放什么进去（含海报、学位论文、预印本、SI）、指纹缓存、比较哪些证据、同一作品不互比、P 维度四问与五个类别、如何读 CORPUS.md（覆盖表的“未测”含义）、bench sets。 8h 轮15：用户指南补充：run 默认启动 agent 调查与 --agent off、--strict-doi；“阅读发现”一节说明 agent 疑点中印刷值的认定（完整数字、上下界按不等式、近似/± 与未确认运算数只算线索）
 
 验收标准：
 
