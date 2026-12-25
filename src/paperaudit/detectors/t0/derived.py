@@ -51,6 +51,11 @@ NOT_A_CLASS = re.compile(r"\b(fps|params?|flops|gflops|speed|time|latency|ms|yea
                          r"resolution|backbone|pretrain\w*|size|memory)\b", re.IGNORECASE)
 
 
+DESCRIPTIVE = re.compile(r"^\s*(min(?:imum)?|max(?:imum)?|sd|s\.d\.|std\.?|standard deviation|"
+                         r"median|range|var(?:iance)?|q1|q3|iqr|skew\w*|kurt\w*|cv)\b",
+                         re.IGNORECASE)
+
+
 def _is_summary(label: str) -> bool:
     return bool(SUMMARY_KEY.search(label))
 
@@ -228,7 +233,12 @@ class RecomputeDerived:
         return jobs
 
     def _col_jobs(self, t: Any) -> list[tuple[Any, ...]]:
-        jobs = []
+        jobs: list[tuple[Any, ...]] = []
+        # a descriptive-statistics table (Min | Max | Mean | SD per variable): its "Mean"
+        # column is each variable's mean, not the average of the Min and Max cells beside it
+        stats = sum(bool(DESCRIPTIVE.match(last_segment(str(h))[1])) for h in t.columns[1:])
+        if stats >= 2:
+            return jobs
         own_rows = {r.index for r in t.rows if is_own(r.key)}
         prev_summary = 0
         for c in range(1, len(t.columns)):

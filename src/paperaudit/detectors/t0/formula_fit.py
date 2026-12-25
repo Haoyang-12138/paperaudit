@@ -6,6 +6,8 @@ passes through the printed display interval of every point (rounding can explain
 residual) looks computed rather than measured. Reported as a minor candidate: a column that
 is theoretical, nominal, designed or fitted is the benign reading, and a header saying so
 (theory, nominal, set, design, calculated, fit, model, predicted, simulated) makes it info.
+So does a column derived from its axis column: a Δ/difference/ratio/normalised header, or a
+line of slope ±1 (value = axis − constant).
 
 Not counted as tested: tables without a monotone non-index axis column, columns with too few
 usable cells, and constant columns.
@@ -21,6 +23,11 @@ from ...models import Category, DetectorRun, IntentTag, Severity, Status, Tier
 from ..base import DetectorContext, register
 from ..tablekit import cell_anchor, cell_interval, make_run, new_finding
 
+# a column derived from its neighbour (a difference, a ratio, a normalised value) lies on a
+# line in it by construction
+DERIVED = re.compile(r"[Δ∆]|\b(delta|diff\.?|difference|changes?|increases?|decreases?|"
+                     r"relative|ratios?|normali[sz]ed|gains?|improv\w*|overhead|reduc\w*|"
+                     r"speed-?ups?)\b", re.IGNORECASE)
 MIN_POINTS = 6
 COMPUTED = re.compile(r"theor|nominal|\bset\b|setting|design|calc|fit|model|predict|simul|"
                       r"ideal|expected|target|reference", re.IGNORECASE)
@@ -111,7 +118,14 @@ class PatternFormulaFit:
                 if deg is None:
                     continue
                 header = str(t.columns[c])
-                computed = bool(COMPUTED.search(header) or COMPUTED.search(t.caption or ""))
+                xs_ = [p[0] for p in pts]
+                mx, my = sum(xs_) / len(xs_), sum(ys) / len(ys)
+                sxx = sum((x - mx) ** 2 for x in xs_)
+                slope = sum((x - mx) * (y - my) for x, y in zip(xs_, ys, strict=True)) / sxx \
+                    if sxx else 0.0
+                offset = deg == 1 and abs(abs(slope) - 1) < 0.01     # y = ±x + c: a difference
+                computed = bool(COMPUTED.search(header) or COMPUTED.search(t.caption or "")
+                                or DERIVED.search(header) or offset)
                 r0 = vals[0][0]
                 findings.append(new_finding(
                     ctx.doc_id, self.id, category=Category.statistical_anomaly,
@@ -124,7 +138,8 @@ class PatternFormulaFit:
                               "within their printed rounding"),
                     expected="measured values scatter around a trend by more than rounding",
                     benign_explanations_tried=(
-                        ["the header or caption says the column is computed/nominal"]
+                        [("the header or caption says the column is computed/nominal, or it is "
+                          "a difference/ratio of its axis column (slope ±1 or a Δ/ratio header)")]
                         if computed else ["rounding of every printed value"]),
                     missing=["is the column measured, or computed from a model/design?",
                              "raw measurement data"],
