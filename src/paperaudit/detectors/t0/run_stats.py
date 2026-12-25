@@ -280,8 +280,8 @@ class TdevMdev:
                 if len(good) < 3:
                     continue
                 # τ is a chosen setting, not a measurement: "1 s" means exactly 1 s, not 0.5–1.5
-                mid = (good[0][0] + good[0][1]) / 2
-                good[0] = (mid, mid)
+                tau = (good[0][0] + good[0][1]) / 2
+                good[0] = (tau, tau)
                 (tl, th), (ml, mh), (dl, dh) = [(float(a), float(b)) for a, b in good]
                 pred_lo, pred_hi = tl * ml / SQRT3, th * mh / SQRT3
                 ratios.append((r, cells, dl / pred_hi, dh / pred_lo))
