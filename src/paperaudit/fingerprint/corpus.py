@@ -34,6 +34,7 @@ from ..detectors.t0.dup_curves import (
     comparable,
     match_fraction,
     partial_match,
+    scaled_copy,
 )
 from ..detectors.t0.dup_rows import informative
 from ..extract.pdf import PdfDocument
@@ -493,6 +494,21 @@ def compare(papers: list[Paper]) -> list[Finding]:
                     # a subset of the points taken from the other paper's curve
                     pm = partial_match(ca, cb)
                     if pm is None:
+                        sc = scaled_copy(ca, cb)
+                        if sc is not None:
+                            # one noisy dataset rescaled (k ≠ 1) or offset: another unit or
+                            # normalisation is the benign reading, so P decides the class
+                            out.append(_finding(
+                                a, b, f"{a.name} {ca.id} and {b.name} {cb.id}: one curve is "
+                                f"{sc['k']:.4g}·(the other) + {sc['c']:.4g} at all {sc['n']} "
+                                f"shared x positions (max residual {sc['max_resid']:.2g}, "
+                                "within plotting resolution) although both are noisy",
+                                [Anchor(doc_id=a.doc_id, page=ca.page, locator=ca.id,
+                                        verbatim=""),
+                                 Anchor(doc_id=b.doc_id, page=cb.page, locator=cb.id,
+                                        verbatim="")],
+                                None, "curves", ids=(ca.id, cb.id)))
+                            continue
                         shifted = _shifted_copy(ca, cb)
                         if shifted is not None:
                             out.append(_finding(

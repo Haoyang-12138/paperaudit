@@ -28,6 +28,7 @@ ROWS = [("Baseline", ["-10.112", "-12.407", "-15.993"]),
 # reuse kind → should the second paper be investigated in depth?
 ROUTE = {"relabel": True, "reordered": True, "identity": True, "identity_core": True,
          "numbers": True, "curve_identity": True, "curve_shift": True,
+         "curve_scaled": True,
          "disclosed": False, "shared_baseline": False, "curve_disclosed": False,
          "si_family": False, "version_family": False, "clean": False, "curve_clean": False}
 
