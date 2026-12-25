@@ -534,7 +534,7 @@ tasks:
     labels: [detector]
     status: partial
     deps: [UND-02]
-    desc: "min ≤ mean ≤ max；标准差上界的一组不等式（样本/总体两种定义）；p 值可达性；卡方/t 检验复算；全部带舍入区间。 已完成 v1：min/mean/median/max/SD 组（按表头前缀或连续行），顺序约束与 SD ≤ (max−min)/√2。待做：p 值可达性、卡方/t 检验复算、样本/总体两种 SD 定义。 6h 第 7 轮：新增 consistency.stat_tests.v1（statcheck 式）——正文中 t(df)、F(d1,d2)、χ²(df)、r(df)、z 与 p 的报告，用标准库实现的正则化不完全 Beta/Gamma 函数重算 p（与 scipy 一致到 1e-6），在统计量的舍入区间上取范围；p 落在范围外记 minor，跨越 0.05 的显著性判断反转记 major；明确写了单尾才按单尾算；正负测试；私有约 45 篇工程类真实 PDF 上 0 处适用（这类论文很少报告检验）"
+    desc: "min ≤ mean ≤ max；标准差上界的一组不等式（样本/总体两种定义）；p 值可达性；卡方/t 检验复算；全部带舍入区间。 已完成 v1：min/mean/median/max/SD 组（按表头前缀或连续行），顺序约束与 SD ≤ (max−min)/√2。待做：p 值可达性、卡方/t 检验复算、样本/总体两种 SD 定义。 6h 第 7 轮：新增 consistency.stat_tests.v1（statcheck 式）——正文中 t(df)、F(d1,d2)、χ²(df)、r(df)、z 与 p 的报告，用标准库实现的正则化不完全 Beta/Gamma 函数重算 p（与 scipy 一致到 1e-6），在统计量的舍入区间上取范围；p 落在范围外记 minor，跨越 0.05 的显著性判断反转记 major；明确写了单尾才按单尾算；正负测试；私有约 45 篇工程类真实 PDF 上 0 处适用（这类论文很少报告检验） 6h 第 14 轮：描述统计表（Min/Mean/Max/SD 或 Best/Mean/Worst/Std）的一致性由 domain.run_statistics.v1 覆盖：均值须在最小与最大之间、零 SD 与零极差互相一致"
     accept:
       - "合成数据上无误报；注入违例全部检出"
 
@@ -1056,7 +1056,7 @@ tasks:
     labels: [domain]
     status: partial
     deps: [DET-02]
-    desc: "Allan 方差族、抖动与 ADEV 上限、相位折返、噪声底合理量级。 已完成 v1：ADEV 与 RMS 时间抖动上界、相位折返两条规则及量的抽取模式。待做：MADEV、RMS 饱和周期/√12、噪声底量级。"
+    desc: "Allan 方差族、抖动与 ADEV 上限、相位折返、噪声底合理量级。 已完成 v1：ADEV 与 RMS 时间抖动上界、相位折返两条规则及量的抽取模式。待做：MADEV、RMS 饱和周期/√12、噪声底量级。 6h 第 14 轮：新增 domain.tdev_mdev.v1——同表有 τ、MDEV、TDEV 三列时逐行验证 TDEV = τ·MDEV/√3；单位不同（s/ns/ps）只允许整表共用一个 10 的幂，≥2/3 行一致才定出该因子，偏离 2% 以上（加舍入）的行报 minor；τ 可为行标签；正负测试；私有 11 篇 0 处适用"
     accept:
       - "每条规则有出处说明与 fixtures"
 
@@ -1089,7 +1089,7 @@ tasks:
     labels: [domain]
     status: partial
     deps: [DET-03]
-    desc: "基准函数理论最优值、Best/Mean/Std/Worst 约束、Friedman 排名、Wilcoxon 计数。 已完成 v1（domain.optimisation）：已知最小值为 0 的基准函数 Best/Mean 不得为负；W/T/L 计数之和等于函数数。"
+    desc: "基准函数理论最优值、Best/Mean/Std/Worst 约束、Friedman 排名、Wilcoxon 计数。 已完成 v1（domain.optimisation）：已知最小值为 0 的基准函数 Best/Mean 不得为负；W/T/L 计数之和等于函数数。 6h 第 14 轮：新增 domain.run_statistics.v1——重复运行的 Best/Mean(Median)/Worst/Std（列式、多方法并列、或统计量作行两种排法）：不论优化方向，均值/中位数须在最好与最差之间（major），Std 不得为负，Best=Worst 时 Std 须为零，Std 印为 0 而最好与最差相差到 1000 次运行也不可能（R/√(2n)）时报；Friedman/平均排名行须落在 [1,k] 且和为 k(k+1)/2；全部按印刷精度区间比较；正负测试；私有 11 篇 0 处适用"
     accept:
       - "每条规则有出处说明与 fixtures"
 

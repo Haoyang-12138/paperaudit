@@ -19,5 +19,6 @@ from . import (  # noqa: F401
     metric_domain,
     patterns,
     physics,
+    run_stats,
     stats_constraints,
 )
