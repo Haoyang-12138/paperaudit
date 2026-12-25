@@ -67,6 +67,27 @@ metrics:
     max: 1
     better: higher
     note: "bounded by definition"
+  MS-SSIM:
+    aliases: ["MSSSIM", "MS SSIM"]
+    unit: ""
+    min: -1
+    max: 1
+    better: higher
+    note: "multi-scale SSIM, bounded like SSIM"
+  VMAF:
+    aliases: []
+    unit: ""
+    min: 0
+    max: 100
+    better: higher
+    note: "VMAF scores lie in [0, 100]"
+  LPIPS:
+    aliases: []
+    unit: ""
+    min: 0
+    max: null
+    better: lower
+    note: "a perceptual distance, never negative"
   mIoU:
     aliases: ["mean IoU"]
     unit: "%"
