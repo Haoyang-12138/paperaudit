@@ -3,7 +3,7 @@
 > 本文件由 `scripts/gen_tasks_md.py` 从 `docs/tasks.yaml` 生成，请勿手改。
 > 修改任务请编辑 `docs/tasks.yaml`，然后重新生成。
 
-共 113 项：✅ 已完成 43 · 🟡 部分完成 70 · ⬜ 未开始 0
+共 113 项：✅ 已完成 46 · 🟡 部分完成 67 · ⬜ 未开始 0
 
 规模：S ≤ 1 天 · M 2–4 天 · L ≥ 1 周
 
@@ -13,7 +13,7 @@
 |---|---|---:|---:|
 | M0 基础设施 | 仓库、CI、协作规范、私有回归测试框架就绪 | 9 | 7 |
 | M-a 获取与抽取 | 能把一篇论文可靠地变成带锚点的账本数据；抽取准确率有基准 | 21 | 11 |
-| M-b 单篇深审 | 对一篇论文端到端跑出 findings 与报告（api 与 agent-hosted 两种模式）。2026-12-24 起：本里程碑的检测器与 LLM 任务同时作为 M-g 中 agent 的底线检查和工具 | 34 | 19 |
+| M-b 单篇深审 | 对一篇论文端到端跑出 findings 与报告（api 与 agent-hosted 两种模式）。2026-12-24 起：本里程碑的检测器与 LLM 任务同时作为 M-g 中 agent 的底线检查和工具 | 34 | 22 |
 | M-c 溯源与跨文档 | 单跳溯源 + 手动指定论文集的跨文档指纹比对 + P 维度判定 | 15 | 1 |
 | M-d 扩展调查与界面 | 人工把关的作者/课题组扩展；本地 Web 界面 | 8 | 3 |
 | M-g Agent 调查与组内全面审计 | 由 agent 主导调查（每篇底线 + agent 初筛 → 有疑点再深挖），代码核验证据；组里每篇论文都查内部问题，并做组层面综合（见 HANDOVER.md 2.1） | 10 | 0 |
@@ -432,12 +432,12 @@ pdfplumber 的 curves/lines/rects 读矢量路径；坐标轴与刻度文字定�
 | ✅ | [DET-00](#det-00) | range.metric_domain | S | — | detector |
 | 🟡 | [DET-01](#det-01) | recompute.derived：派生量重算 | M | UND-02 | detector |
 | ✅ | [DET-02](#det-02) | physics.bounds：物理与资源约束引擎 | M | UND-02 | detector, domain |
-| 🟡 | [DET-03](#det-03) | stats.constraints：统计约束 | M | UND-02 | detector |
+| ✅ | [DET-03](#det-03) | stats.constraints：统计约束 | M | UND-02 | detector |
 | 🟡 | [DET-04](#det-04) | pattern.grid：网格指纹 | M | UND-02 | detector |
 | 🟡 | [DET-05](#det-05) | pattern.sequence：序列规律性 | M | UND-02 | detector |
 | ✅ | [DET-06](#det-06) | dup.table_rows：重复行与重复区块 | M | UND-02 | detector |
 | ✅ | [DET-07](#det-07) | consistency.text_vs_tables | M | UND-01, UND-02 | detector |
-| 🟡 | [DET-08](#det-08) | dup.curves_intra：同文曲线两两比对 | M | EXT-07 | detector |
+| ✅ | [DET-08](#det-08) | dup.curves_intra：同文曲线两两比对 | M | EXT-07 | detector |
 | 🟡 | [DET-09](#det-09) | dup.images_intra：同文图片查重 | S | EXT-08 | detector |
 | ✅ | [DET-10](#det-10) | provenance.baseline_tagging | S | UND-02 | detector, provenance |
 | 🟡 | [DET-11](#det-11) | meta.publication_status | S | ACQ-03 | detector |
@@ -448,7 +448,7 @@ pdfplumber 的 curves/lines/rects 读矢量路径；坐标轴与刻度文字定�
 | ✅ | [REV-04](#rev-04) | 人工分诊 CLI | M | REV-03 | review, ui |
 | 🟡 | [SYN-01](#syn-01) | Root cause 合并 | M | REV-03 | synthesis |
 | ✅ | [SYN-02](#syn-02) | 意图维度与方向统计 | M | SYN-01 | synthesis |
-| 🟡 | [SYN-03](#syn-03) | REPORT.md 与 report.json | M | SYN-02 | synthesis, docs |
+| ✅ | [SYN-03](#syn-03) | REPORT.md 与 report.json | M | SYN-02 | synthesis, docs |
 | ✅ | [SYN-04](#syn-04) | 证据包 | M | SYN-03, LED-03 | synthesis |
 | ✅ | [SYN-05](#syn-05) | 索取原始数据信件草稿 | S | SYN-03 | synthesis, ethics, good-first-issue |
 | 🟡 | [ORC-01](#orc-01) | 编排状态机 | L | LED-02, REV-03 | orchestrator |
@@ -551,7 +551,7 @@ sample / material / instrument / distance / temperature / date / run，写入 id
 
 **指标本体检查** （✅ done · 规模 S）
 
-同名不同义的指标（如 mIoU 与类别平均准确率）；与 metrics.yaml 对齐。 已完成 v1（metric.ontology）：表头指标与图注/引用句中可混淆指标（IoU vs 准确率、PSNR 变体、ADEV vs MDEV/TDEV、mAP vs AP50）同时出现时提示。 6h 第 6 轮：验收已满足——指标混用（如 mIoU 与类别平均准确率）作为 metric.ontology 提示而非数值矛盾，见 tests/test_benchmarks.py::test_metric_ontology
+同名不同义的指标（如 mIoU 与类别平均准确率）；与 metrics.yaml 对齐。 已完成 v1（metric.ontology）：表头指标与图注/引用句中可混淆指标（IoU vs 准确率、PSNR 变体、ADEV vs MDEV/TDEV、mAP vs AP50）同时出现时提示。 6h 第 6 轮：验收已满足——指标混用（如 mIoU 与类别平均准确率）作为 metric.ontology 提示而非数值矛盾，见 tests/test_benchmarks.py::test_metric_ontology 8h 第 6 轮：6h 第 6 轮已记验收满足（指标混用以 metric.ontology 提示，测试 test_metric_ontology），此次结项
 
 验收标准：
 
@@ -596,9 +596,9 @@ sample / material / instrument / distance / temperature / date / run，写入 id
 
 ### DET-03
 
-**stats.constraints：统计约束** （🟡 partial · 规模 M）
+**stats.constraints：统计约束** （✅ done · 规模 M）
 
-min ≤ mean ≤ max；标准差上界的一组不等式（样本/总体两种定义）；p 值可达性；卡方/t 检验复算；全部带舍入区间。 已完成 v1：min/mean/median/max/SD 组（按表头前缀或连续行），顺序约束与 SD ≤ (max−min)/√2。待做：p 值可达性、卡方/t 检验复算、样本/总体两种 SD 定义。 6h 第 7 轮：新增 consistency.stat_tests.v1（statcheck 式）——正文中 t(df)、F(d1,d2)、χ²(df)、r(df)、z 与 p 的报告，用标准库实现的正则化不完全 Beta/Gamma 函数重算 p（与 scipy 一致到 1e-6），在统计量的舍入区间上取范围；p 落在范围外记 minor，跨越 0.05 的显著性判断反转记 major；明确写了单尾才按单尾算；正负测试；私有约 45 篇工程类真实 PDF 上 0 处适用（这类论文很少报告检验） 6h 第 14 轮：描述统计表（Min/Mean/Max/SD 或 Best/Mean/Worst/Std）的一致性由 domain.run_statistics.v1 覆盖：均值须在最小与最大之间、零 SD 与零极差互相一致 6h 第 17 轮：stat_tests 支持科学计数法的 p（p = 3 × 10^-4、1.2e-5、10−6），末位单位由数值解析器给出；以前这些报告根本没有被匹配，不计入已测；解析失败的不计入已测；测试（相符、不符、显著性反转）
+min ≤ mean ≤ max；标准差上界的一组不等式（样本/总体两种定义）；p 值可达性；卡方/t 检验复算；全部带舍入区间。 已完成 v1：min/mean/median/max/SD 组（按表头前缀或连续行），顺序约束与 SD ≤ (max−min)/√2。待做：p 值可达性、卡方/t 检验复算、样本/总体两种 SD 定义。 6h 第 7 轮：新增 consistency.stat_tests.v1（statcheck 式）——正文中 t(df)、F(d1,d2)、χ²(df)、r(df)、z 与 p 的报告，用标准库实现的正则化不完全 Beta/Gamma 函数重算 p（与 scipy 一致到 1e-6），在统计量的舍入区间上取范围；p 落在范围外记 minor，跨越 0.05 的显著性判断反转记 major；明确写了单尾才按单尾算；正负测试；私有约 45 篇工程类真实 PDF 上 0 处适用（这类论文很少报告检验） 6h 第 14 轮：描述统计表（Min/Mean/Max/SD 或 Best/Mean/Worst/Std）的一致性由 domain.run_statistics.v1 覆盖：均值须在最小与最大之间、零 SD 与零极差互相一致 6h 第 17 轮：stat_tests 支持科学计数法的 p（p = 3 × 10^-4、1.2e-5、10−6），末位单位由数值解析器给出；以前这些报告根本没有被匹配，不计入已测；解析失败的不计入已测；测试（相符、不符、显著性反转） 8h 第 6 轮：逐项核对后结项——顺序约束与 SD 上界（v1）、p 值可达性与 t/F/χ²/r/z 复算（consistency.stat_tests，含科学计数法的 p）、样本/总体两种 SD 定义（6h 第 5 轮）、Bhatia–Davis 与 √n 界、运行统计（domain.run_statistics）均已完成并有测试
 
 验收标准：
 
@@ -656,9 +656,9 @@ min ≤ mean ≤ max；标准差上界的一组不等式（样本/总体两种�
 
 ### DET-08
 
-**dup.curves_intra：同文曲线两两比对** （🟡 partial · 规模 M）
+**dup.curves_intra：同文曲线两两比对** （✅ done · 规模 M）
 
-公共网格重采样后逐点比较；阳性对照（同一数据合法画两次）与阴性对照；报告吻合点数。 已完成 v1：已标定矢量曲线两两比对（按 x 匹配，容差 1.5 个 PDF 点的分辨率，≥90% 且 ≥5 点吻合）；同一面板内线与其标记不比。私有 39 篇 375 对，0 误报。 v2：位图数字化曲线也参与比对；标记曲线的局部吻合（在共同 x 上，扣除两面板标定的公共偏移后 ≥4 个不同值的点重合，且其余点明显分开——逐渐收敛的曲线不算），并以同文其他标记曲线对为阴性对照报告最大偶然重合数；整条曲线在标定偏移内一致也算整体复制。待做：时间平移/缩放后的复制、跨文档（FP-02）。 6h 第 6 轮：同文曲线的缩放复制——共享 x 位置 ≥10 处、y_b = k·y_a + c（k ≠ 1）且残差不超过绘图分辨率的 1.5 倍、并且曲线本身有噪声（二阶差分中位数 > 3 倍分辨率；光滑曲线可能本来就成比例，排除）时记 minor（单位换算/归一化为良性解释）；y 范围不必重叠；已按整条或部分匹配报告的对不重复；测试
+公共网格重采样后逐点比较；阳性对照（同一数据合法画两次）与阴性对照；报告吻合点数。 已完成 v1：已标定矢量曲线两两比对（按 x 匹配，容差 1.5 个 PDF 点的分辨率，≥90% 且 ≥5 点吻合）；同一面板内线与其标记不比。私有 39 篇 375 对，0 误报。 v2：位图数字化曲线也参与比对；标记曲线的局部吻合（在共同 x 上，扣除两面板标定的公共偏移后 ≥4 个不同值的点重合，且其余点明显分开——逐渐收敛的曲线不算），并以同文其他标记曲线对为阴性对照报告最大偶然重合数；整条曲线在标定偏移内一致也算整体复制。待做：时间平移/缩放后的复制、跨文档（FP-02）。 6h 第 6 轮：同文曲线的缩放复制——共享 x 位置 ≥10 处、y_b = k·y_a + c（k ≠ 1）且残差不超过绘图分辨率的 1.5 倍、并且曲线本身有噪声（二阶差分中位数 > 3 倍分辨率；光滑曲线可能本来就成比例，排除）时记 minor（单位换算/归一化为良性解释）；y 范围不必重叠；已按整条或部分匹配报告的对不重复；测试 8h 第 6 轮：逐项核对后结项——同文曲线两两比对、局部吻合与偶然重合对照、时间平移复制（shift_match，T1-02/T2-03）、缩放复制（6h 第 6 轮）、跨文档比对（FP-02）均已完成并有测试
 
 验收标准：
 
@@ -786,9 +786,9 @@ D / D- / P / G / R / E 标签；按 root cause 统计有利与不利于作者的
 
 ### SYN-03
 
-**REPORT.md 与 report.json** （🟡 partial · 规模 M）
+**REPORT.md 与 report.json** （✅ done · 规模 M）
 
-章节：已证实的矛盾 / 可疑信号 / 方向统计 / 已排除与已解释 / 筛查过的论文（含干净的）/ 未执行的检查 / 是否故意（留空）。中英文。 已完成 v1：REPORT.md（摘要、覆盖表、open findings、意图评估留空、已解释项、抽取备注）。待做：report.json、中文版、筛查过的论文列表。 report.json 已完成（覆盖表、根因与方向、open/explained、intent 恒为 null）。 轮12：CORPUS.md 顶部新增摘要：各状态的论文数、跨论文匹配按类别计数、经代码核验保留的 agent 疑点数（初筛去掉与深挖重复的）、被反驳的数量、组层面候选模式数，并声明以下均为待人核查的线索。 轮16：摘要新增扩展停止规则一行。 8h 轮9：论文集报告新增机器可读的 CORPUS.json（schema paperaudit.corpus/1）：每篇论文的状态、理由、agent 读过的内容；跨论文匹配；agent 疑点及证据、核验备注、反驳；组层面候选模式、阴性结果、共享数据；局限（不完整的轮次、未回答的任务、过期重跑、反驳待答）。与 Markdown 报告同一内容，不含意图结论。 6h 第 10 轮：每次生成报告同时写 REPORT.zh.md——标题、字段标签、固定说明句与覆盖表中的状态词按短语表译成中文；发现本身（观察、引文、位置、检测器 id）保持原文以便与论文和英文报告逐字对照；测试 6h 第 12 轮：CORPUS.md 新增“在任何论文上都未运行的检查”一节，列出前提在全部深审论文中都缺失的检测器，并说明它们无发现不代表论文集干净；测试
+章节：已证实的矛盾 / 可疑信号 / 方向统计 / 已排除与已解释 / 筛查过的论文（含干净的）/ 未执行的检查 / 是否故意（留空）。中英文。 已完成 v1：REPORT.md（摘要、覆盖表、open findings、意图评估留空、已解释项、抽取备注）。待做：report.json、中文版、筛查过的论文列表。 report.json 已完成（覆盖表、根因与方向、open/explained、intent 恒为 null）。 轮12：CORPUS.md 顶部新增摘要：各状态的论文数、跨论文匹配按类别计数、经代码核验保留的 agent 疑点数（初筛去掉与深挖重复的）、被反驳的数量、组层面候选模式数，并声明以下均为待人核查的线索。 轮16：摘要新增扩展停止规则一行。 8h 轮9：论文集报告新增机器可读的 CORPUS.json（schema paperaudit.corpus/1）：每篇论文的状态、理由、agent 读过的内容；跨论文匹配；agent 疑点及证据、核验备注、反驳；组层面候选模式、阴性结果、共享数据；局限（不完整的轮次、未回答的任务、过期重跑、反驳待答）。与 Markdown 报告同一内容，不含意图结论。 6h 第 10 轮：每次生成报告同时写 REPORT.zh.md——标题、字段标签、固定说明句与覆盖表中的状态词按短语表译成中文；发现本身（观察、引文、位置、检测器 id）保持原文以便与论文和英文报告逐字对照；测试 6h 第 12 轮：CORPUS.md 新增“在任何论文上都未运行的检查”一节，列出前提在全部深审论文中都缺失的检测器，并说明它们无发现不代表论文集干净；测试 8h 第 6 轮：逐项核对后结项——REPORT.md（摘要、覆盖表即“未执行的检查”、open findings、意图恒为空、已解释项）、report.json、中文版 REPORT.zh.md、论文集报告 CORPUS.md 中“比较了什么”一节逐篇列出全部论文（含干净的）及两层计划表、在任何论文上都未运行的检查
 
 验收标准：
 
