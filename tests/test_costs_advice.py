@@ -15,13 +15,15 @@ def _run(d: Path, rows: list[dict[str, object]]) -> None:
 def test_folder_of_runs_and_advice(tmp_path: Path) -> None:
     for k in range(6):
         _run(tmp_path / "batch" / f"r{k}", [
-            {"detector": "a.never", "result": "not_run"},
+            {"detector": "a.never", "result": "not_run",
+             "coverage_limit": "nothing testable; tables"},
             {"detector": "b.slow", "result": "ran", "duration_ms": 9000, "n_tested": 3},
             {"detector": "c.fine", "result": "ran", "duration_ms": 10, "n_tested": 4}])
     runs = expand([tmp_path / "batch"])
     assert len(runs) == 6
     hints = advice(collect(runs))
-    assert any(h.startswith("a.never: never ran in 6 runs") for h in hints)
+    assert any(h.startswith("a.never: never ran in 6 runs") and "(nothing testable; tables)" in h
+               for h in hints)
     assert any(h.startswith("b.slow: 9.0 s per run") for h in hints)
     assert not any(h.startswith("c.fine") for h in hints)
 

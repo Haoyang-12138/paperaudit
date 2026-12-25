@@ -136,14 +136,14 @@ def run_case(case_dir: str | Path, provider: Any = None) -> dict[str, Any]:
 
     # ── provenance, one hop ──
     refs = parse_references(res.layout)
-    cites = baseline_citations(res.tables)
+    cites = baseline_citations(res.tables, refs)
     from .provenance.prior import shared_data_refs
     from .understand.core import document_text
 
-    shared = {n: why for n, why in shared_data_refs(document_text(res.layout)).items()
+    shared = {n: why for n, why in shared_data_refs(document_text(res.layout), refs).items()
               if n in refs.entries}
     wanted_nums = sorted({n for c in cites for n in c.refs if n in refs.entries} | set(shared),
-                         key=int)
+                         key=lambda n: (not n.isdigit(), int(n) if n.isdigit() else 0, n))
     wanted = {n: refs.entries[n] for n in wanted_nums}
     others = [p for p in pdfs if p != main and p not in si]
     have = match_inbox(wanted, others)

@@ -37,8 +37,10 @@ def advice(stats: dict[str, dict[str, Any]]) -> list[str]:
         runs = s.get("runs", 0) or 0
         conf, fp = s.get("review_confirmed", 0), s.get("review_false_positive", 0)
         if runs >= MIN_RUNS and s.get("not_run", 0) == runs:
-            out.append(f"{det}: never ran in {runs:.0f} runs — prerequisites never met; "
-                       "check what it needs before relying on its silence")
+            why: dict[str, int] = s.get("why") or {}
+            top = max(why, key=lambda k: why[k])[:120] if why else "no reason logged"
+            out.append(f"{det}: never ran in {runs:.0f} runs — prerequisites never met "
+                       f"({top}); check what it needs before relying on its silence")
         elif runs >= MIN_RUNS and s.get("tested", 0) == 0 and s.get("candidates", 0) == 0:
             out.append(f"{det}: ran {runs:.0f} times but tested 0 records")
         if conf + fp >= MIN_REVIEWS and fp / (conf + fp) >= NOISY_FP:
@@ -68,6 +70,9 @@ def collect(run_dirs: list[Path]) -> dict[str, dict[str, Any]]:
                 s["seconds"] += float(r.get("duration_ms") or 0) / 1000
                 s["tested"] += int(r.get("n_tested") or 0)
                 s["candidates"] += int(r.get("n_candidates") or 0)
+                if r.get("result") == "not_run" and r.get("coverage_limit"):
+                    why = s.setdefault("why", {})
+                    why[r["coverage_limit"]] = why.get(r["coverage_limit"], 0) + 1
         fj = d / "findings.json"
         if fj.exists():
             data = json.loads(fj.read_text("utf-8"))
