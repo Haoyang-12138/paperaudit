@@ -42,6 +42,10 @@ STAT_KEY = re.compile(r"^\s*(std\.?|s\.?d\.?|stdev|variance|var\.?|min(imum)?|ma
                       r"σ|±)\b", re.IGNORECASE)
 
 
+SD_KEY = re.compile(r"^\s*(std\.?|s\.?d\.?|stdev|standard deviation|σ)\s*(\(.*\))?\s*$",
+                    re.IGNORECASE)
+
+
 CLASS_MEAN = re.compile(r"^\s*(m\s*IoU|mean\s*IoU|mAcc|mAP|mDice|mF1)\b", re.IGNORECASE)
 NOT_A_CLASS = re.compile(r"\b(fps|params?|flops|gflops|speed|time|latency|ms|year|"
                          r"resolution|backbone|pretrain\w*|size|memory)\b", re.IGNORECASE)
@@ -131,9 +135,63 @@ class RecomputeDerived:
                 f = self._check(ctx.doc_id, t, *job)
                 if f is not None:
                     findings.append(f)
+            n_sd, sd_findings = self._sd_rows(ctx.doc_id, t)
+            tested += n_sd
+            findings += sd_findings
         return make_run(self, ctx.doc_id, tested, findings,
                         "summary rows/columns labelled Avg/Average/Mean/Overall/Total/Sum whose "
-                        "members are all cleanly extracted")
+                        "members are all cleanly extracted; SD rows (sample and population "
+                        "definitions)")
+
+    def _sd_rows(self, doc_id: str, t: Any) -> tuple[int, list[Any]]:
+        """A row labelled SD / Std / σ under its member rows: the printed value must be the
+        sample (n − 1) or the population (n) standard deviation of the members, within the
+        rounding of the SD and of every member (a deviation of the members by up to half a
+        unit moves the SD by at most sqrt(Σh²)/sqrt(n − 1))."""
+        tested, out = 0, []
+        rows = t.rows
+        for i, r in enumerate(rows):
+            if not SD_KEY.search(r.key):
+                continue
+            members = [m for m in rows[:i] if not _is_summary(m.key) and not STAT_KEY.search(m.key)]
+            if len(members) < 3:
+                continue
+            for c in range(1, len(t.columns)):
+                s = r.cells[c] if c < len(r.cells) else None
+                siv = cell_interval(s) if s is not None else None
+                mcells = _usable([m.cells[c] if c < len(m.cells) else None for m in members])
+                if siv is None or mcells is None:
+                    continue
+                ivs = [cell_interval(x) for x in mcells]
+                if any(iv is None for iv in ivs):
+                    continue
+                mids = [(float(a) + float(b)) / 2 for a, b in ivs]   # type: ignore[misc]
+                halves = [(float(b) - float(a)) / 2 for a, b in ivs]   # type: ignore[misc]
+                n = len(mids)
+                mean = sum(mids) / n
+                ss = sum((x - mean) ** 2 for x in mids)
+                sample, pop = math.sqrt(ss / (n - 1)), math.sqrt(ss / n)
+                tol = (float(siv[1]) - float(siv[0])) / 2 + \
+                    math.sqrt(sum(h * h for h in halves)) / math.sqrt(n - 1)
+                printed = (float(siv[0]) + float(siv[1])) / 2
+                tested += 1
+                if abs(printed - sample) <= tol or abs(printed - pop) <= tol:
+                    continue
+                out.append(new_finding(
+                    doc_id, self.id, category=Category.numeric_inconsistency,
+                    severity=Severity.minor,
+                    anchors=[cell_anchor(doc_id, t, r, s)],
+                    observed=(f"{t.id}, column {t.columns[c]!r}: printed {r.key.strip()} "
+                              f"{shown(s)}; the {n} values above give {sample:.4g} (sample, "
+                              f"n − 1) or {pop:.4g} (population, n)"),
+                    expected="a printed standard deviation equals one of the two definitions "
+                             "within rounding",
+                    benign_explanations_tried=["sample and population definitions",
+                                               "rounding of the SD and of every value"],
+                    missing=["is the SD over other data (repeats not listed in the table)?"],
+                    extra={"sample": sample, "population": pop, "n": n},
+                ))
+        return tested, out
 
     # ── job enumeration: (summary cell, row, member cells, all-row cells|None, op, own, metric)
 

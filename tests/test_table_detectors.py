@@ -196,3 +196,23 @@ def test_metric_domain_whole_column_out_means_wrong_label():
     run = execute(MetricDomain(), ctx(t))
     assert run.n_candidates == 0
     assert all(f.status == Status.explained_benign for f in run.findings)
+
+
+# ───────────────────────── SD rows ─────────────────────────
+
+def _sd_table(sd: str) -> Table:
+    return mk(["Run", "Error (µm)"], [["1", "2.31"], ["2", "2.58"], ["3", "2.12"], ["4", "2.77"],
+                                      ["5", "2.40"], ["SD", sd]])
+
+
+def test_sd_row_matches_either_definition():
+    # values: mean 2.436; sample SD 0.2513, population SD 0.2248
+    for sd in ("0.25", "0.22", "0.251"):
+        run = execute(RecomputeDerived(), ctx(_sd_table(sd)))
+        assert not [f for f in run.findings if "standard" in f.expected], sd
+
+
+def test_sd_row_matching_neither_is_found():
+    run = execute(RecomputeDerived(), ctx(_sd_table("0.12")))
+    sd = [f for f in run.findings if "standard" in f.expected]
+    assert len(sd) == 1 and "sample" in sd[0].observed
