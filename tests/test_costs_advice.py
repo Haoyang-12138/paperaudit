@@ -43,3 +43,12 @@ def test_corpus_idle_section(tmp_path: Path) -> None:
     text = "\n".join(idle_section([tmp_path / "a", tmp_path / "b"]))
     assert "`x.idle`" in text and "y.used" not in text
     assert idle_section([tmp_path / "missing"]) == []
+
+
+def test_common_numbers_include_constants_in_scientific_notation() -> None:
+    from paperaudit.fingerprint.corpus import common_number
+
+    for raw in ("6.626e-34", "6.626×10^-34", "1.5406", "632.8", "8.617E-5", "9.81"):
+        assert common_number(raw), raw
+    for raw in ("6.627e-34", "1.5419", "632.7", "33.142"):
+        assert not common_number(raw), raw
