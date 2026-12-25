@@ -32,6 +32,28 @@ rules:
     check: "visibility_percent <= 100.5"
     note: "interference visibility cannot exceed 100 %"
     source: "definition"
+  indistinguishability_bound:
+    inputs: [indistinguishability]
+    check: "0 <= indistinguishability <= 1.0005"
+    note: "photon indistinguishability (HOM visibility as a fraction) lies in [0, 1]"
+    source: "definition"
+  efficiency_bound:
+    inputs: [efficiency_percent]
+    check: "efficiency_percent <= 100.5"
+    note: "an efficiency cannot exceed 100 %"
+    source: "definition"
+  purity_vs_g2:
+    inputs: [purity_percent, g2_zero]
+    check: "abs(purity_percent - 100*(1 - g2_zero)) <= 1.0"
+    unless: "defined as|we define"
+    severity: minor
+    note: "single-photon purity is usually quoted as 1 − g(2)(0); the two values disagree"
+    source: "purity = 1 − g(2)(0) convention"
+  t2_vs_t1:
+    inputs: [t2_s, t1_s]
+    check: "t2_s <= 2.02*t1_s"
+    note: "coherence time T2 cannot exceed twice the relaxation time T1"
+    source: "T2 ≤ 2 T1 (Bloch equations)"
 quantities:
   g2_zero:
     describe: "second-order correlation at zero delay g(2)(0)"
@@ -53,3 +75,20 @@ quantities:
   visibility_percent:
     describe: "interference visibility in percent"
     patterns: ["visibility[^.%]{0,30}?(?P<v>\\d+(?:\\.\\d+)?)\\s*%"]
+  indistinguishability:
+    describe: "two-photon indistinguishability as a fraction"
+    patterns: ["indistinguishability (?:of|=)\\s*(?P<v>0?\\.\\d+|1\\.\\d+)\\b"]
+  efficiency_percent:
+    describe: "an efficiency (collection, detection, extraction, brightness) in percent"
+    patterns: ["(?:collection|detection|extraction|coupling|quantum|overall|end-to-end) efficiency (?:of|=|reaches|reached)?\\s*(?P<v>\\d+(?:\\.\\d+)?)\\s*%"]
+  purity_percent:
+    describe: "single-photon purity in percent"
+    patterns: ["(?:single[- ]photon )?purity (?:of|=)\\s*(?P<v>\\d+(?:\\.\\d+)?)\\s*%"]
+  t1_s:
+    describe: "relaxation time T1"
+    patterns: ["T\\s*_?\\s*1\\s*(?:=|of|≈|~)\\s*(?P<v>NUM)\\s*(?P<u>ns|µs|μs|us|ms|s)\\b"]
+    units: {ns: 1.0e-9, "µs": 1.0e-6, "μs": 1.0e-6, us: 1.0e-6, ms: 1.0e-3, s: 1.0}
+  t2_s:
+    describe: "coherence time T2 (Hahn echo or T2*)"
+    patterns: ["T\\s*_?\\s*2\\s*\\*?\\s*(?:=|of|≈|~)\\s*(?P<v>NUM)\\s*(?P<u>ns|µs|μs|us|ms|s)\\b"]
+    units: {ns: 1.0e-9, "µs": 1.0e-6, "μs": 1.0e-6, us: 1.0e-6, ms: 1.0e-3, s: 1.0}

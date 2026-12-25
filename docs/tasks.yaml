@@ -1067,7 +1067,7 @@ tasks:
     labels: [domain]
     status: partial
     deps: [DET-02]
-    desc: "BD 指标、QP 点数、像素预算、帧率与延迟。 已完成 v1（domains/video_display.yaml）：BD 至少 4 个率失真点、BD-rate ≥ −100%、多视点像素预算。"
+    desc: "BD 指标、QP 点数、像素预算、帧率与延迟。 已完成 v1（domains/video_display.yaml）：BD 至少 4 个率失真点、BD-rate ≥ −100%、多视点像素预算。 6h 第 9 轮：指标本体加入 VMAF（0–100）、MS-SSIM（−1–1）、LPIPS（≥0，越低越好），表格中这些指标的越界值由 range.metric_domain 检出；MS-SSIM 不会被误认为 SSIM；测试"
     accept:
       - "每条规则有出处说明与 fixtures"
 
@@ -1100,7 +1100,7 @@ tasks:
     labels: [domain]
     status: partial
     deps: [DET-02]
-    desc: "XRD/XPS/TDS 积分与单位、位错密度公式、热物性合理范围、工程单位体系提示。 已完成 v1（domains/materials.yaml）：位错密度与晶粒尺寸 δ≈1/D²、Scherrer 适用上限、相对密度 ≤100%、法拉第效率总和 ≤110%。"
+    desc: "XRD/XPS/TDS 积分与单位、位错密度公式、热物性合理范围、工程单位体系提示。 已完成 v1（domains/materials.yaml）：位错密度与晶粒尺寸 δ≈1/D²、Scherrer 适用上限、相对密度 ≤100%、法拉第效率总和 ≤110%。 6h 第 9 轮：材料包新增泊松比 ∈ (−1, 0.5]（文中写明 auxetic/各向异性/单晶等除外）与孔隙率 ∈ [0,100] %；正负测试；私有真实 PDF 0 误报"
     accept:
       - "每条规则有出处说明与 fixtures"
 
@@ -1111,7 +1111,7 @@ tasks:
     labels: [domain]
     status: partial
     deps: [DET-02]
-    desc: "保真度、g2、密钥率公式复算、过噪声预算、探测效率上限。 已完成 v1（domains/quantum.yaml）：g2(0)≥0、单光子源 g2(0)<0.5、保真度∈[0,1]、QBER≤50%、密钥率≤重复频率、干涉可见度≤100%。"
+    desc: "保真度、g2、密钥率公式复算、过噪声预算、探测效率上限。 已完成 v1（domains/quantum.yaml）：g2(0)≥0、单光子源 g2(0)<0.5、保真度∈[0,1]、QBER≤50%、密钥率≤重复频率、干涉可见度≤100%。 6h 第 9 轮：量子光学包新增四条——不可区分度 ∈ [0,1]、各类效率 ≤ 100 %、单光子纯度与 g(2)(0) 自洽（纯度 ≈ 1 − g(2)(0)，差 > 1 个百分点记 minor）、T2 ≤ 2·T1（Bloch 方程）；各有正负测试；私有约 45 篇真实 PDF 0 误报"
     accept:
       - "每条规则有出处说明与 fixtures"
 

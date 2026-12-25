@@ -22,6 +22,17 @@ rules:
     check: "fe_total_percent <= 110"
     note: "faradaic efficiencies of all products sum to ≤ 100 % (±10 % measurement error)"
     source: "charge balance"
+  poisson_ratio_bound:
+    inputs: [poisson_ratio]
+    check: "-1 < poisson_ratio <= 0.5"
+    unless: "auxetic|metamaterial|anisotropic|orthotropic|single crystal"
+    note: "for an isotropic material Poisson's ratio lies in (−1, 0.5]"
+    source: "positive-definite elastic energy (isotropic solids)"
+  porosity_bound:
+    inputs: [porosity_percent]
+    check: "0 <= porosity_percent <= 100"
+    note: "porosity is a volume fraction in [0, 100] %"
+    source: "definition"
 quantities:
   crystallite_size_m:
     describe: "crystallite size from XRD (Scherrer)"
@@ -37,3 +48,9 @@ quantities:
   fe_total_percent:
     describe: "sum of faradaic efficiencies of all products, percent"
     patterns: ["total (?:faradaic efficiency|FE)[^.]{0,30}?(?P<v>\\d+(?:\\.\\d+)?)\\s*%"]
+  poisson_ratio:
+    describe: "Poisson's ratio"
+    patterns: ["Poisson(?:'s|’s)? ratio[^.]{0,25}?(?:of|=|is|was)\\s*(?P<v>[-−]?0?\\.\\d+|[-−]?\\d\\.\\d+)"]
+  porosity_percent:
+    describe: "porosity in percent"
+    patterns: ["porosity (?:of|=|was|is)?\\s*(?P<v>[-−]?\\d+(?:\\.\\d+)?)\\s*%"]

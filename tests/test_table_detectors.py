@@ -216,3 +216,14 @@ def test_sd_row_matching_neither_is_found():
     run = execute(RecomputeDerived(), ctx(_sd_table("0.12")))
     sd = [f for f in run.findings if "standard" in f.expected]
     assert len(sd) == 1 and "sample" in sd[0].observed
+
+
+def test_new_video_metrics_have_domains():
+    assert metric_of("Ours / VMAF") == "VMAF" and metric_of("MS-SSIM") == "MS-SSIM"
+    assert metric_of("SSIM") == "SSIM"            # not taken for MS-SSIM
+    t = mk(["Seq", "Base / VMAF", "Ours / VMAF"],
+           [["s1", "80.1", "84.2"], ["s2", "82.0", "104.5"], ["s3", "85.3", "88.0"]])
+    run = execute(MetricDomain(), ctx(t))
+    assert run.n_candidates == 1 and "s2" in run.findings[0].anchors[0].locator
+    ok = mk(["Seq", "Base / LPIPS", "Ours / LPIPS"], [["s1", "0.21", "0.12"], ["s2", "0.25", "0.18"]])
+    assert execute(MetricDomain(), ctx(ok)).n_candidates == 0
