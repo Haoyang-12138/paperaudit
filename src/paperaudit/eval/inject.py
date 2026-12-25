@@ -28,9 +28,10 @@ METHODS = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta"]
 SETS = ["SetA", "SetB", "SetC", "SetD", "SetE"]
 METRICS = [("PSNR (dB)", (28.0, 38.0), 2), ("Acc. (%)", (60.0, 95.0), 2),
            ("BD-rate (%)", (-60.0, -5.0), 2), ("Error", (0.5, 9.5), 3)]
-TYPES = ("summary", "domain", "dup_row", "stats")
+TYPES = ("summary", "domain", "dup_row", "stats", "sd_row", "stat_test")
 EXPECTED = {"summary": "recompute.derived", "domain": "range.metric_domain",
-            "dup_row": "dup.table_rows", "stats": "stats.constraints"}
+            "dup_row": "dup.table_rows", "stats": "stats.constraints",
+            "sd_row": "recompute.derived", "stat_test": "consistency.stat_tests"}
 
 
 @dataclass
@@ -132,16 +133,60 @@ def _stats_table(rng: random.Random, kind: str, name: str, hard: bool = False) -
                   target_row, "Mean" if kind == "stats" else None)
 
 
+def _sd_table(rng: random.Random, kind: str, name: str, hard: bool = False) -> Sample:
+    """Repeated runs with an SD row under them; ``sd_row`` multiplies one SD so that it
+    matches neither the sample nor the population definition."""
+    runs = [f"Run{k}" for k in range(1, rng.randint(5, 9))]
+    cols = ["Error (um)", "Gain (dB)", "Drift (ppm)"][:rng.randint(2, 3)]
+    vals = [[rng.gauss(10 + 5 * c, 1 + c) for c in range(len(cols))] for _ in runs]
+    rows = [[r, *(_fmt(v, 2) for v in row)] for r, row in zip(runs, vals, strict=True)]
+    sds = []
+    for c in range(len(cols)):
+        xs = [float(_fmt(row[c], 2)) for row in vals]
+        m = sum(xs) / len(xs)
+        sds.append((sum((x - m) ** 2 for x in xs) / (len(xs) - 1)) ** 0.5)
+    target_col = None
+    if kind == "sd_row":
+        c = rng.randrange(len(cols))
+        sds[c] *= rng.uniform(1.6, 2.5)
+        target_col = cols[c]
+    rows.append(["SD", *(_fmt(v, 3) for v in sds)])
+    caption = "Table 1. Repeated synthetic runs and their standard deviation."
+    return Sample(name, kind, _table_ops(caption, ["Run", *cols], rows),
+                  "SD" if kind == "sd_row" else None, target_col)
+
+
+def _stat_text(rng: random.Random, kind: str, name: str, hard: bool = False) -> Sample:
+    """A results table plus one sentence reporting a t test; ``stat_test`` misreports p
+    (half of the time across 0.05)."""
+    from ..detectors.stats_text import p_value
+
+    base = _results_table(rng, "clean", name, hard)
+    df = rng.randint(8, 40)
+    t = round(rng.uniform(0.8, 4.0), 2)
+    p = p_value("t", t, df, None)
+    if kind == "stat_test":
+        if rng.random() < 0.5:
+            p = 0.01 if p >= 0.05 else 0.20          # significance reversed
+        else:
+            p = p * rng.uniform(0.15, 0.4)            # inconsistent, same side
+    sentence = f"Alpha and Beta differed, t({df}) = {t:.2f}, p = {p:.3f}."
+    ops = [op for op in base.ops if not (op[0] == "text" and op[2] == 60)]
+    ops.append(("text", 56, 60, sentence))
+    return Sample(name, kind, ops, None, None)
+
+
 def generate(n_per_type: int = 20, n_clean: int = 40, seed: int = 0,
              hard: bool = False) -> list[Sample]:
     rng = random.Random(seed)
     out = []
+    makers = {"stats": _stats_table, "sd_row": _sd_table, "stat_test": _stat_text}
     for i in range(n_clean):
-        make = _stats_table if i % 4 == 0 else _results_table
+        make = [_stats_table, _results_table, _sd_table, _stat_text, _results_table][i % 5]
         out.append(make(rng, "clean", f"clean-{i:03d}", hard))
     for kind in TYPES:
         for i in range(n_per_type):
-            make = _stats_table if kind == "stats" else _results_table
+            make = makers.get(kind, _results_table)
             out.append(make(rng, kind, f"{kind}-{i:03d}", hard))
     return out
 
