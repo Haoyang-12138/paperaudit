@@ -68,8 +68,20 @@ class Task:
 
     @property
     def id(self) -> str:
-        h = hashlib.sha256(f"{self.kind}\n{self.instructions}\n{self.context}".encode())
+        # the answer schema is part of the identity: a changed schema must not reuse an old
+        # answer written for another shape
+        schema = json.dumps(self.answer_model.model_json_schema(), sort_keys=True)
+        h = hashlib.sha256(f"{self.kind}\n{self.instructions}\n{self.context}\n{schema}"
+                           .encode())
         return f"{self.kind}-{h.hexdigest()[:10]}"
+
+    @property
+    def prompt_version(self) -> str:
+        """Hash of the fixed parts (system text, instructions, answer schema), without the
+        paper excerpt: equal for every task of one prompt version."""
+        system, _ = self.prompt()
+        schema = json.dumps(self.answer_model.model_json_schema(), sort_keys=True)
+        return _hash(system + "\n" + self.instructions + "\n" + schema)
 
     def schema(self) -> dict[str, Any]:
         s = self.answer_model.model_json_schema()
@@ -138,7 +150,7 @@ class TaskStore:
         path.write_text(json.dumps({
             "id": task.id, "kind": task.kind, "created_at": datetime.now(UTC).isoformat(),
             "system": system, "prompt": user, "schema": task.schema(), "meta": task.meta,
-            "prompt_version": _hash(system + "\n" + task.instructions),
+            "prompt_version": task.prompt_version,
             "images": task.images,
             "answer_to": str(self.answers / f"{task.id}.json"),
         }, ensure_ascii=False, indent=1), "utf-8")
@@ -212,5 +224,5 @@ class Resolver:
             return None
         answer, dropped = validate(task, data, source)
         self.log.append({"task": task.id, "kind": task.kind, "origin": origin,
-                         "dropped_unquoted": dropped})
+                         "prompt_version": task.prompt_version, "dropped_unquoted": dropped})
         return answer

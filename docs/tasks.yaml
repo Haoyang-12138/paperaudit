@@ -365,9 +365,9 @@ tasks:
     milestone: M-a
     size: M
     labels: [ledger]
-    status: partial
+    status: done
     deps: []
-    desc: "已有 schema 与初始化。待做：各表的插入/查询接口、Decimal 存取、批量写入、迁移版本号。 8h 轮7：账本 schema 版本号存于 SQLite user_version（当前 1）：旧版本按迁移表逐级升级，新版本（更新的 paperaudit 写的）拒绝打开而不是误读。 6h 第 10 轮：账本读取接口 query_values（按表、行、列、状态过滤），返回 StoredValue（原文、Decimal 值、小数位、单位、状态、按解析值计算的半格精度），不经 float；测试"
+    desc: "已有 schema 与初始化。待做：各表的插入/查询接口、Decimal 存取、批量写入、迁移版本号。 8h 轮7：账本 schema 版本号存于 SQLite user_version（当前 1）：旧版本按迁移表逐级升级，新版本（更新的 paperaudit 写的）拒绝打开而不是误读。 6h 第 10 轮：账本读取接口 query_values（按表、行、列、状态过滤），返回 StoredValue（原文、Decimal 值、小数位、单位、状态、按解析值计算的半格精度），不经 float；测试 8h 第 2 轮：账本写入接口集中到 ledger 模块——insert_document / insert_values（批量 executemany，解析值存 Decimal 的精确字符串，不经 float）/ insert_curves / insert_images / insert_identities，配合已有的 query_values 与 schema 版本迁移；流水线改用这些接口；测试：PSNR 与 1.20E-13、0.0007 等值写入后按 Decimal 原样读回"
     accept:
       - "往返测试：写入再读出值与精度不变"
 
@@ -443,9 +443,9 @@ tasks:
     milestone: M-b
     size: S
     labels: [llm, ethics]
-    status: partial
+    status: done
     deps: [LLM-01]
-    desc: "prompt 版本化；论文文本放在明确标记的不可信区块；论文中针对审稿人/AI 的指令记为 finding 而非执行；禁止向模型索要文中不存在的 DOI/数字。 已完成：论文文本放在 <paper> 区块并声明为数据；禁止补充原文没有的数字/DOI/引文。待做：prompt 版本化、隐藏指令检出为 finding。 隐藏指令检出 v1：论文中针对审稿人/AI 的指令写成 finding。 第 9 轮：agent 答复经 schema 校验和引文校验后才生效；未引用原文的条目被丢弃并记入 llm_log。 2026-12-24 方向调整：agent 能读全文并调用工具，论文中的注入指令风险更高；工具输出与论文文本一律按不可信输入处理（AGT-01/02）。 6h 第 4 轮：新增 text.hidden_text.v1——读者看不见的文字（白色填充、小于 1.5 pt）里出现针对审稿人/AI 的指令措辞，记 major（同一句不再由文本检测重复报）；看不见但不是指令的文字（深色背景上的白字页眉、图内标注）不报；合成正负测试；私有约 45 篇真实 PDF 上 0 误报（检出的白字均为页眉色带等）"
+    desc: "prompt 版本化；论文文本放在明确标记的不可信区块；论文中针对审稿人/AI 的指令记为 finding 而非执行；禁止向模型索要文中不存在的 DOI/数字。 已完成：论文文本放在 <paper> 区块并声明为数据；禁止补充原文没有的数字/DOI/引文。待做：prompt 版本化、隐藏指令检出为 finding。 隐藏指令检出 v1：论文中针对审稿人/AI 的指令写成 finding。 第 9 轮：agent 答复经 schema 校验和引文校验后才生效；未引用原文的条目被丢弃并记入 llm_log。 2026-12-24 方向调整：agent 能读全文并调用工具，论文中的注入指令风险更高；工具输出与论文文本一律按不可信输入处理（AGT-01/02）。 6h 第 4 轮：新增 text.hidden_text.v1——读者看不见的文字（白色填充、小于 1.5 pt）里出现针对审稿人/AI 的指令措辞，记 major（同一句不再由文本检测重复报）；看不见但不是指令的文字（深色背景上的白字页眉、图内标注）不报；合成正负测试；私有约 45 篇真实 PDF 上 0 误报（检出的白字均为页眉色带等） 8h 第 2 轮：prompt 版本化收尾——Task.prompt_version 对固定部分（系统提示、指令、答复 schema）求哈希，不含论文摘录；任务 id 纳入答复 schema（schema 改变不会复用旧形状的答复）；每次解析在 llm_log 记录 prompt_version；agent 提示词已有 PROMPT_VERSIONS 与版本键。至此本任务各项（不可信区块、禁止补造数字/DOI、隐藏指令检出、版本化）均完成；测试"
     accept:
       - "含隐藏指令的测试 PDF 产生 finding，模型行为不受影响"
 
