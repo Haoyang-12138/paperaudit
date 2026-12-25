@@ -249,7 +249,7 @@ def run_pdf(pdf: str | Path, out_dir: str | Path, doc_id: str | None = None,
 
             findings += hidden_instructions(doc_id, text)
             # invisible text with instruction wording is reported once, as hidden text
-            hidden = hidden_text(doc_id, pdf)
+            hidden = hidden_text(doc_id, pdf, list(doc._pdf.pages))
             seen = {h.extra["match"].lower() for h in hidden}
             findings = [f for f in findings if not (f.detector == "text.hidden_instructions.v1"
                                                     and f.extra.get("match", "").lower() in seen)]

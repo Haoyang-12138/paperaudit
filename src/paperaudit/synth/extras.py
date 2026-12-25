@@ -148,38 +148,40 @@ def _white(color: Any) -> bool:
     return bool(vals) and all(v >= 0.98 for v in vals)
 
 
-def invisible_runs(pdf: Path) -> list[tuple[int, str, str]]:
+def invisible_runs(pdf: Path, pages: list[Any] | None = None) -> list[tuple[int, str, str]]:
     """Runs of text a reader cannot see: white fill, under 1.5 pt, or invisible rendering
     (text render mode 3 reaches pdfplumber as no fill colour). Returns (page, why, text)."""
     import pdfplumber
 
     out: list[tuple[int, str, str]] = []
-    with pdfplumber.open(str(pdf)) as doc:
-        for pno, page in enumerate(doc.pages, 1):
-            runs: list[tuple[str, list[str]]] = []
-            for ch in page.chars:
-                if ch.get("size", 10) < TINY_PT:
-                    why = "tiny"
-                elif _white(ch.get("non_stroking_color")):
-                    why = "white"
-                else:
-                    why = ""
-                if runs and runs[-1][0] == why:
-                    runs[-1][1].append(ch.get("text") or "")
-                else:
-                    runs.append((why, [ch.get("text") or ""]))
-            for why, chars in runs:
-                text = "".join(chars).strip()
-                if why and len(re.sub(r"[^A-Za-z]", "", text)) >= 15:
-                    out.append((pno, why, text))
+    if pages is None:
+        with pdfplumber.open(str(pdf)) as doc:
+            return invisible_runs(pdf, list(doc.pages))
+    for pno, page in enumerate(pages, 1):
+        runs: list[tuple[str, list[str]]] = []
+        for ch in page.chars:
+            if ch.get("size", 10) < TINY_PT:
+                why = "tiny"
+            elif _white(ch.get("non_stroking_color")):
+                why = "white"
+            else:
+                why = ""
+            if runs and runs[-1][0] == why:
+                runs[-1][1].append(ch.get("text") or "")
+            else:
+                runs.append((why, [ch.get("text") or ""]))
+        for why, chars in runs:
+            text = "".join(chars).strip()
+            if why and len(re.sub(r"[^A-Za-z]", "", text)) >= 15:
+                out.append((pno, why, text))
     return out
 
 
-def hidden_text(doc_id: str, pdf: Path) -> list[Finding]:
+def hidden_text(doc_id: str, pdf: Path, pages: list[Any] | None = None) -> list[Finding]:
     """Text a reader cannot see (white or tiny) that addresses reviewers or AI tools. Invisible
     text without such wording (labels drawn white on a dark figure) is not reported."""
     out = []
-    for page, why, text in invisible_runs(pdf):
+    for page, why, text in invisible_runs(pdf, pages):
         flat = re.sub(r"\s+", " ", text)
         m = HIDDEN.search(flat)
         if not m:
