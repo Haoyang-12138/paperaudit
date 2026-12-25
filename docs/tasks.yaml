@@ -675,9 +675,9 @@ tasks:
     milestone: M-b
     size: M
     labels: [review, ui]
-    status: partial
+    status: done
     deps: [REV-03]
-    desc: "逐条查看 finding（含页面截图路径）：确认 / 误报 / 需原始数据 / 备注；决定持久化，重跑后保留。 已完成 v1：finding id 由检测器、锚点、观察值哈希而来，跨运行稳定；paperaudit review list / decide（confirmed / false_positive / needs_raw_data / note）写入 review_decision.jsonl，每次运行重新应用。待做：交互式逐条界面（UI-01）。 6h 第 10 轮：新增 paperaudit review walk——逐条显示待查发现（观察、预期、位置与原文、证据、已试无害解释、仍缺什么），按键 c 确认 / f 误报 / r 需原始数据 / n 备注 / s 跳过 / q 退出，可附备注，决定即时写入 review_decision.jsonl、下次运行生效；默认跳过已有决定的条目（--all 全部）；测试"
+    desc: "逐条查看 finding（含页面截图路径）：确认 / 误报 / 需原始数据 / 备注；决定持久化，重跑后保留。 已完成 v1：finding id 由检测器、锚点、观察值哈希而来，跨运行稳定；paperaudit review list / decide（confirmed / false_positive / needs_raw_data / note）写入 review_decision.jsonl，每次运行重新应用。待做：交互式逐条界面（UI-01）。 6h 第 10 轮：新增 paperaudit review walk——逐条显示待查发现（观察、预期、位置与原文、证据、已试无害解释、仍缺什么），按键 c 确认 / f 误报 / r 需原始数据 / n 备注 / s 跳过 / q 退出，可附备注，决定即时写入 review_decision.jsonl、下次运行生效；默认跳过已有决定的条目（--all 全部）；测试 8h 第 3 轮：人工分诊的交互式逐条界面已具备两种——命令行 review walk（6h 第 10 轮）与网页逐条决定（UI-01），决定写入 review_decisions 并在重跑时生效；至此本任务完成"
     accept:
       - "裁定写入 review_decision.jsonl"
 
@@ -942,9 +942,9 @@ tasks:
     milestone: M-d
     size: L
     labels: [ui]
-    status: partial
+    status: done
     deps: [REV-04, INV-04]
-    desc: "FastAPI + 轻量前端：案例概览、needs、作者确认、候选勾选、finding 分诊（页面截图高亮）。只监听本机。 已完成 v1（标准库 http.server，无新依赖，只监听 127.0.0.1）：paperaudit ui CASE：案例概览与 needs、逐条 finding（证据截图、决定按钮写入 review_decision.jsonl）、作者确认、候选勾选（超预算拒绝保存）。论文文本一律转义。待做：直接触发重跑、比对视图（UI-02）。 6h 第 16 轮：界面中可直接重跑——运行页“按已记录的决定重跑”按钮，POST /rerun/<run> 在后台以 agent off 重跑该次运行报告记录的 PDF（只接受位于案例目录内的 PDF；日志 logs/rerun.log）；所有 POST 拒绝来自其他来源（Origin 不符）的跨站表单；测试"
+    desc: "FastAPI + 轻量前端：案例概览、needs、作者确认、候选勾选、finding 分诊（页面截图高亮）。只监听本机。 已完成 v1（标准库 http.server，无新依赖，只监听 127.0.0.1）：paperaudit ui CASE：案例概览与 needs、逐条 finding（证据截图、决定按钮写入 review_decision.jsonl）、作者确认、候选勾选（超预算拒绝保存）。论文文本一律转义。待做：直接触发重跑、比对视图（UI-02）。 6h 第 16 轮：界面中可直接重跑——运行页“按已记录的决定重跑”按钮，POST /rerun/<run> 在后台以 agent off 重跑该次运行报告记录的 PDF（只接受位于案例目录内的 PDF；日志 logs/rerun.log）；所有 POST 拒绝来自其他来源（Origin 不符）的跨站表单；测试 8h 第 3 轮：本地界面待做两项（直接触发重跑、比对视图）均已完成（6h 第 16 轮重跑按钮，第 11 轮与本轮比对视图）；界面覆盖案例运行列表、逐条发现与决定、证据截图、候选论文勾选、重跑；跨站 POST 拒绝"
     accept:
       - "完整走完一个案例无需命令行"
 
@@ -953,9 +953,9 @@ tasks:
     milestone: M-d
     size: M
     labels: [ui]
-    status: partial
+    status: done
     deps: [UI-01]
-    desc: "曲线叠加、图片闪烁/滑动/差分对比、表格并排。 已完成 v1：曲线重复 finding 在网页中以 SVG 叠加两条曲线（共享对数/线性轴），重合的 x 点放大显示；图片类沿用证据截图并排。待做：图片闪烁/差分、表格并排。 6h 第 11 轮：有两张及以上证据截图的发现，在逐条界面中增加比对区——并排、闪烁（鼠标悬停交替显示）、服务器计算的像素差分 |A−B|（放大 4 倍，黑 = 相同）；路径限制在案例目录内；测试"
+    desc: "曲线叠加、图片闪烁/滑动/差分对比、表格并排。 已完成 v1：曲线重复 finding 在网页中以 SVG 叠加两条曲线（共享对数/线性轴），重合的 x 点放大显示；图片类沿用证据截图并排。待做：图片闪烁/差分、表格并排。 6h 第 11 轮：有两张及以上证据截图的发现，在逐条界面中增加比对区——并排、闪烁（鼠标悬停交替显示）、服务器计算的像素差分 |A−B|（放大 4 倍，黑 = 相同）；路径限制在案例目录内；测试 8h 第 3 轮：表格并排——发现指向两行及以上表格行时（重复行、部分匹配等），在逐条界面里把这些行排在同一表头下，所有行都相同的格标黄（重复发现关心的正是这些），不同的格不标；读自本次运行的 tables.json；至此曲线叠加、图片并排/闪烁/差分、表格并排均已完成；测试"
     accept:
       - "任意两个指纹命中可并排查看"
 

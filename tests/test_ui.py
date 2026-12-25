@@ -110,3 +110,19 @@ def test_cross_site_post_rejected(tmp_path):
         assert "cannot re-run" in body
     finally:
         srv.shutdown()
+
+
+def test_table_rows_side_by_side(tmp_path):
+    from paperaudit.ui import table_rows_block
+
+    run = tmp_path / "work" / "main"
+    run.mkdir(parents=True)
+    t = {"id": "Table 1", "columns": ["Method", "PSNR", "SSIM"],
+         "rows": [{"key": "A", "cells": [{"raw": "A"}, {"raw": "33.14"}, {"raw": "0.912"}]},
+                  {"key": "B", "cells": [{"raw": "B"}, {"raw": "33.14"}, {"raw": "0.915"}]}]}
+    (run / "tables.json").write_text(json.dumps([t]))
+    html = table_rows_block(run, [{"locator": "Table 1, row 'A', col 'PSNR'"},
+                                  {"locator": "Table 1, row 'B', col 'PSNR'"}])
+    assert "Table 1 · A" in html and "Table 1 · B" in html
+    assert '<td class="same">33.14</td>' in html and '<td class="diff">0.912</td>' in html
+    assert table_rows_block(run, [{"locator": "Fig. 2"}]) == ""

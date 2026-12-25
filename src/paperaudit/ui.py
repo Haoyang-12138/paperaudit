@@ -36,7 +36,8 @@ color:#222}a{color:#0b57d0}table{border-collapse:collapse;width:100%}td,th{borde
 padding:10px 12px;margin:10px 0}.sev-critical{border-left:5px solid #b00}.sev-major{border-left:5px
 solid #e67700}.sev-minor{border-left:5px solid #999}.muted{color:#777}img{max-width:100%;
 border:1px solid #eee;margin:4px 0}button{margin-right:6px}pre{white-space:pre-wrap;background:#f6f6f6;
-padding:8px}.side{display:flex;gap:8px;flex-wrap:wrap}.side img{max-width:49%}
+padding:8px}table.rows{border-collapse:collapse;margin:6px 0}table.rows td,table.rows th{border:1px solid #ccc;padding:2px 6px;font-size:12px}table.rows td.same{background:#fde68a}
+.side{display:flex;gap:8px;flex-wrap:wrap}.side img{max-width:49%}
 .flicker{position:relative;display:inline-block}.flicker img{display:block;max-width:100%}
 .flicker img.b{position:absolute;top:0;left:0;visibility:hidden}.flicker.alt img.b{visibility:visible}
 """
@@ -156,6 +157,7 @@ def run_page(case: Path, name: str) -> bytes:
         anchors = "<br>".join(f"{e(a.get('locator'))}"
                               + (f' <span class=muted>“{e(a.get("verbatim", "")[:200])}”</span>'
                                  if a.get("verbatim") else "") for a in f.get("anchors", []))
+        imgs = table_rows_block(run, f.get("anchors", [])) + imgs
         review = (f.get("human_review") or {}).get("decision")
         if str(f.get("detector", "")).startswith(("dup.curves", "corpus")):
             ids = [m.group(1) for a in f.get("anchors", [])
@@ -220,6 +222,45 @@ def start_rerun(case: Path, run: Path) -> str:
     log = (run / "logs" / "rerun.log").open("w", encoding="utf-8")
     subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     return "re-run started; reload this page when it finishes (log: logs/rerun.log)"
+
+
+ROW_LOC = re.compile(r"^(.*?), row (['\"])(.*?)\2")
+
+
+def table_rows_block(run: Path, anchors: list[dict[str, Any]]) -> str:
+    """The table rows a finding points at, side by side under a shared header, with cells
+    that differ between the rows marked (equal cells are what a repeat finding is about)."""
+    tp = run / "tables.json"
+    if not tp.exists():
+        return ""
+    try:
+        data = json.loads(tp.read_text("utf-8"))
+    except ValueError:
+        return ""
+    tables = {t.get("id"): t for t in (data if isinstance(data, list) else data.get("tables", []))}
+    picked: list[tuple[str, dict[str, Any], dict[str, Any]]] = []
+    for a in anchors:
+        m = ROW_LOC.match(str(a.get("locator", "")))
+        t = tables.get(m.group(1)) if m else None
+        if not (m and t):
+            continue
+        row = next((r for r in t.get("rows", []) if r.get("key") == m.group(3)), None)
+        if row is not None and all(row is not q for _, _, q in picked):
+            picked.append((m.group(1), t, row))
+    if len(picked) < 2:
+        return ""
+    width = max(len(r.get("cells", [])) for _, _, r in picked)
+    head = picked[0][1].get("columns", [])
+    raws = [[str(c.get("raw", "")) for c in r.get("cells", [])] + [""] * width for _, _, r in picked]
+    body = ""
+    for (tid, _, r), cells in zip(picked, raws, strict=True):
+        tds = "".join(
+            f'<td class="{"same" if all(len(o) > j and o[j] == cells[j] for o in raws) else "diff"}">'
+            f"{e(cells[j])}</td>" for j in range(1, width))
+        body += f"<tr><th>{e(tid)} · {e(r.get('key'))}</th>{tds}</tr>"
+    hdr = "".join(f"<th>{e(h)}</th>" for h in list(head)[1:width])
+    return (f'<table class=rows><tr><th></th>{hdr}</tr>{body}</table>'
+            '<p class=muted>shaded: equal in every row shown</p>')
 
 
 def compare_block(run: str, fid: str, a: str, b: str) -> str:
