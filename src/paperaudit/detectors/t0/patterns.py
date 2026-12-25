@@ -368,6 +368,26 @@ def _direction_vectors(t: Any) -> tuple[list[tuple[float, float, float]] | None,
     return (tvecs, 1) if tvecs else (None, 0)
 
 
+CONTROL_RUNS = 20
+CONTROL_WEAK = 2
+
+
+def _shuffled_control(pts: list[tuple[float, float]], unit: float) -> int:
+    """Within-paper control: pair each x with the y of another row (a fixed set of
+    permutations) and count how often the polar-grid test still passes."""
+    import random
+
+    rng = random.Random(0)
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    n = 0
+    for _ in range(CONTROL_RUNS):
+        perm = ys[:]
+        rng.shuffle(perm)
+        if polar_grid(list(zip(xs, perm, strict=True)), unit):
+            n += 1
+    return n
+
+
 @register
 class PatternGrid:
     id = "pattern.grid.v1"
@@ -396,7 +416,10 @@ class PatternGrid:
                 tested += 1
                 hit = polar_grid(pts, min(units)) if pts and units else None
                 if hit:
-                    findings.append(self._finding(ctx, t, cx, hit[1]))
+                    ctrl = _shuffled_control(pts, min(units))
+                    findings.append(self._finding(
+                        ctx, t, cx, hit[1] + f"; control: {ctrl} of {CONTROL_RUNS} re-pairings "
+                        "of the same x and y values lie on a polar grid", control=ctrl))
             vectors, anchor_col = _direction_vectors(t)
             if vectors is not None:
                 tested += 1
@@ -410,6 +433,8 @@ class PatternGrid:
                     worst = max(worst, abs(theta * 1000 - round(theta * 1000)) / 1000)
                 if len(angles) >= 8 and worst < 5e-6:
                     p = (2 * worst / 1e-3) ** len(angles)
+                    # no re-pairing control here: vectors of similar tilt keep their angle
+                    # when components are swapped between rows, so such a control is not null
                     findings.append(self._finding(
                         ctx, t, anchor_col, f"tilt angles arccos(n/|v|) of {len(angles)} "
                         f"vectors all within {worst:.1e}° of a 0.001° grid (chance ≈ {p:.0e} "
@@ -418,14 +443,24 @@ class PatternGrid:
                         "tables with x/y columns (≥8 rows) or direction vectors l/m/n as columns "
                         "or as rows (≥8 vectors)")
 
-    def _finding(self, ctx: DetectorContext, t: Any, col: int, what: str) -> Any:
+    def _finding(self, ctx: DetectorContext, t: Any, col: int, what: str,
+                 control: int = 0) -> Any:
         r0 = t.rows[0]
+        # the same numbers re-combined land on a grid too: the regularity comes from how the
+        # values are printed, not from the geometry — reported, but not as a major signal
+        weak = control >= CONTROL_WEAK
         return new_finding(
-            ctx.doc_id, self.id, category=Category.statistical_anomaly, severity=Severity.major,
+            ctx.doc_id, self.id, category=Category.statistical_anomaly,
+            severity=Severity.minor if weak else Severity.major,
             intent_tags=[IntentTag.G], anchors=[cell_anchor(ctx.doc_id, t, r0, r0.cells[col])],
             observed=f"{t.id}: {what}",
             expected="measured or fitted values scatter around nominal positions",
             benign_explanations_tried=[("not excluded: the table may list nominal (design) "
-                                       "values rather than measurements")],
+                                       "values rather than measurements"),
+                                       ("control: the same values re-paired across rows "
+                                        + ("also fall on a grid, so the printing format may "
+                                           "explain it" if weak else
+                                           "do not fall on a grid, so the regularity is in the "
+                                           "geometry of the rows"))],
             missing=["are these measured values? raw images / fit outputs"],
         )
