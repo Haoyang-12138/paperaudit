@@ -49,3 +49,10 @@ def test_derived_needs_wording_and_a_match():
     # wording, but no pair of printed values gives it
     wrong = "As Table 2 shows, our method reduces the RMSE by 44.0% relative to the base model."
     assert {f.extra["number"] for f in apply("D", wrong, _base(), [])} == {"44.0%"}
+
+
+def test_flattened_table_of_pairs_is_not_prose():
+    values = [val("Table 2, row 'LS', col 'l'", "1.378731")]
+    body = ("Method Angle ( ◦ ) 0.1 0.5 (0.079, 0.611) LS 1 (0.128, 1.112) Rotation 0.5 "
+            "(0.225, 1.008) Proposed 0.5 (0.085, 0.594) method 1 (0.122, 1.083) see Table 2.")
+    assert apply("D", body, values, []) == []
