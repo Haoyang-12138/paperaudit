@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ...models import Anchor, Category, DetectorRun, Severity, Tier
+from ...models import Anchor, Category, DetectorRun, Severity, Status, Tier
 from ..base import DetectorContext, register
 from ..tablekit import make_run, new_finding
 
@@ -37,9 +37,15 @@ class DupImagesIntra:
         for p in pairs:
             a, b = by_id[p.a], by_id[p.b]
             transformed = p.orientation != "identity"
+            # panels of one figure that look alike but are not pixel copies are usually one
+            # object at successive processing steps (a dilation or filtering series)
+            series = (not p.exact and not transformed and a.figure_id is not None
+                      and a.figure_id == b.figure_id)
             findings.append(new_finding(
                 ctx.doc_id, self.id, category=Category.data_reuse,
-                severity=Severity.major if (p.exact or transformed) else Severity.minor,
+                status=Status.explained_benign if series else Status.candidate,
+                severity=(Severity.info if series else
+                          Severity.major if (p.exact or transformed) else Severity.minor),
                 anchors=[Anchor(doc_id=ctx.doc_id, page=a.page, bbox=a.bbox,
                                 locator=f"{a.figure_id or 'image'} {a.id}", verbatim=""),
                          Anchor(doc_id=ctx.doc_id, page=b.page, bbox=b.bbox,
@@ -49,7 +55,9 @@ class DupImagesIntra:
                              f"match within {p.distance}/64 hash bits"
                              + (f" after {p.orientation}" if transformed else ""))),
                 expected="different samples/conditions give different images",
-                benign_explanations_tried=["logos, decorative and chart-like images excluded"],
+                benign_explanations_tried=["logos, decorative and chart-like images excluded"]
+                + ([("near-identical (not pixel-identical) panels of one figure: one object at "
+                     "successive steps")] if series else []),
                 missing=["is the repeat stated (same sample shown twice)? compare the captions",
                          "inspect both images side by side"],
                 extra={"distance": p.distance, "orientation": p.orientation, "exact": p.exact},

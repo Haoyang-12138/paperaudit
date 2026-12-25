@@ -320,6 +320,44 @@ def _polar_grid_at(xy: list[tuple[float, float]], unit: float, cx: float, cy: fl
     return None
 
 
+_L, _M, _N = (re.compile(rf"^\s*{c}\s*\d?\s*$", re.IGNORECASE) for c in "lmn")
+
+
+def _direction_vectors(t: Any) -> tuple[list[tuple[float, float, float]] | None, int]:
+    """Direction vectors (l, m, n) of a table: three columns headed l/m/n (one vector per row),
+    or — transposed — rows labelled l, m, n in that order (one vector per value column; the
+    label may sit in the row key or the first cell). None when the table has neither."""
+    cl, cm, cn = _col(t, r"^l\d?\b"), _col(t, r"^m\d?\b"), _col(t, r"^n\d?\b")
+    if cl and cm and cn:
+        vecs = []
+        for r in t.rows:
+            v = [r.cells[k].value if k < len(r.cells) else None for k in (cl, cm, cn)]
+            if all(x is not None for x in v):
+                vecs.append(tuple(float(x) for x in v if x is not None))
+        return vecs, cl          # type: ignore[return-value]
+
+    def label(r: Any) -> str:
+        if r.key and any(p.match(r.key) for p in (_L, _M, _N)):
+            return str(r.key)
+        first = next((c for c in r.cells[1:] if c.status not in ("empty",) and c.raw.strip()),
+                     None)
+        return first.raw if first is not None and first.value is None else str(r.key or "")
+
+    rows = t.rows
+    tvecs: list[tuple[float, float, float]] = []
+    for i in range(len(rows) - 2):
+        if not (_L.match(label(rows[i])) and _M.match(label(rows[i + 1]))
+                and _N.match(label(rows[i + 2]))):
+            continue
+        trio = rows[i:i + 3]
+        width = min(len(r.cells) for r in trio)
+        for j in range(1, width):
+            v = [r.cells[j].value for r in trio]
+            if all(x is not None for x in v):
+                tvecs.append((float(v[0]), float(v[1]), float(v[2])))   # type: ignore[arg-type]
+    return (tvecs, 1) if tvecs else (None, 0)
+
+
 @register
 class PatternGrid:
     id = "pattern.grid.v1"
@@ -348,28 +386,26 @@ class PatternGrid:
                 hit = polar_grid(pts, 10.0 ** -max(decs)) if pts else None
                 if hit:
                     findings.append(self._finding(ctx, t, cx, hit[1]))
-            cl, cm, cn = _col(t, r"^l\d?\b"), _col(t, r"^m\d?\b"), _col(t, r"^n\d?\b")
-            if cl and cm and cn:
+            vectors, anchor_col = _direction_vectors(t)
+            if vectors is not None:
+                tested += 1
                 angles, worst = [], 0.0
-                for r in t.rows:
-                    v = [r.cells[k].value for k in (cl, cm, cn)]
-                    if any(x is None for x in v):
-                        continue
-                    l_, m_, n_ = (float(x) for x in v if x is not None)
+                for l_, m_, n_ in vectors:
                     norm = math.sqrt(l_ * l_ + m_ * m_ + n_ * n_)
-                    if not 0.99 < norm < 1.01:
-                        continue
+                    if norm == 0:
+                        continue          # vectors may be scaled (×1000): only direction counts
                     theta = math.degrees(math.acos(max(-1.0, min(1.0, n_ / norm))))
                     angles.append(theta)
                     worst = max(worst, abs(theta * 1000 - round(theta * 1000)) / 1000)
-                tested += 1
                 if len(angles) >= 8 and worst < 5e-6:
                     p = (2 * worst / 1e-3) ** len(angles)
                     findings.append(self._finding(
-                        ctx, t, cl, f"tilt angles arccos(n) of {len(angles)} vectors all within "
-                        f"{worst:.1e}° of a 0.001° grid (chance ≈ {p:.0e} for fitted values)"))
+                        ctx, t, anchor_col, f"tilt angles arccos(n/|v|) of {len(angles)} "
+                        f"vectors all within {worst:.1e}° of a 0.001° grid (chance ≈ {p:.0e} "
+                        "for fitted values)"))
         return make_run(self, ctx.doc_id, tested, findings,
-                        "tables with x/y columns or direction cosines l/m/n, ≥8 rows")
+                        "tables with x/y columns (≥8 rows) or direction vectors l/m/n as columns "
+                        "or as rows (≥8 vectors)")
 
     def _finding(self, ctx: DetectorContext, t: Any, col: int, what: str) -> Any:
         r0 = t.rows[0]

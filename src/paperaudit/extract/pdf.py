@@ -66,6 +66,9 @@ def bbox_to_pixels(bbox: BBox, dpi: int) -> tuple[int, int, int, int]:
     return (round(x0 * s), round(top * s), round(x1 * s), round(bottom * s))
 
 
+OVERPRINT_PT = 8.0   # same image stream redrawn this close: one placement (over-printed page)
+
+
 @dataclass(frozen=True)
 class Word:
     text: str
@@ -247,12 +250,17 @@ class PdfDocument:
             for c in p.chars
         ]
 
-    def image_objects(self, page: int) -> list[ImageObject]:
-        """Image placements on a page; ``stream_sha256`` hashes the raw (encoded) stream bytes."""
+    def image_objects(self, page: int, overprint: bool = False) -> list[ImageObject]:
+        """Image placements on a page; ``stream_sha256`` hashes the raw (encoded) stream bytes.
+
+        Some PDFs draw a page's content several times with a small offset (a review copy over-
+        printed two or three times; the text layer then reads "SSSeennssoorrss"). The same image
+        stream drawn again within a few points of an earlier placement is the same placement
+        and is dropped, unless ``overprint`` asks for every drawing."""
         from pdfminer.psexceptions import PSException
 
         p = self._page(page)
-        out = []
+        out: list[ImageObject] = []
         for im in p.images:
             stream = im.get("stream")
             try:
@@ -260,6 +268,13 @@ class PdfDocument:
             except (PSException, ValueError, TypeError, OSError):
                 raw = None  # a malformed stream must not abort extraction
             src = im.get("srcsize") or (None, None)
+            box = (float(im["x0"]), float(im["top"]), float(im["x1"]), float(im["bottom"]))
+            digest = hashlib.sha256(raw).hexdigest() if raw else None
+            if not overprint and digest and any(
+                    o.stream_sha256 == digest
+                    and max(abs(a - b) for a, b in zip(o.bbox, box, strict=True)) <= OVERPRINT_PT
+                    for o in out):
+                continue
             out.append(ImageObject(
                 page=page,
                 bbox=(float(im["x0"]), float(im["top"]), float(im["x1"]), float(im["bottom"])),
@@ -312,19 +327,40 @@ class PdfDocument:
         _, pdfium = _require_backends()
         doc = pdfium.PdfDocument(str(self.path))
         try:
-            # images inside form XObjects report local bounds, so match by pixel size
-            best = None
-            for obj in doc[page - 1].get_objects(filter=[pdfium.raw.FPDF_PAGEOBJ_IMAGE],
-                                                 max_depth=3):
+            # match by pixel size; several images of one size on a page (a grid of sample
+            # photos) are told apart by position, else by their order in the content stream.
+            # Taking the first same-size object decoded one image's pixels for all of them, so
+            # different photos looked identical.
+            pg = doc[page - 1]
+            height = pg.get_height()
+            want = (image.src_width, image.src_height)
+            cands = []
+            for obj in pg.get_objects(filter=[pdfium.raw.FPDF_PAGEOBJ_IMAGE], max_depth=3):
                 try:
                     size = tuple(obj.get_px_size())
                 except Exception:       # noqa: BLE001, S112 - undecodable object
                     continue
-                if size == (image.src_width, image.src_height):
-                    best = obj
-                    break
-            if best is None:
+                if size == want:
+                    cands.append(obj)
+            if not cands:
                 return None
+            best = cands[0]
+            if len(cands) > 1:
+                def dist(obj: Any) -> float:
+                    try:
+                        left, bottom, right, top = obj.get_pos()
+                    except Exception:   # noqa: BLE001 - no position: unusable for matching
+                        return float("inf")
+                    box = (left, height - top, right, height - bottom)
+                    return sum(abs(a - b) for a, b in zip(box, image.bbox, strict=True))
+                near = sorted(cands, key=dist)
+                if dist(near[0]) < 4.0 and (len(near) == 1 or dist(near[1]) >= 4.0):
+                    best = near[0]
+                else:           # form XObjects report local bounds: use the stream order
+                    same = [o for o in self.image_objects(page, overprint=True)
+                            if (o.src_width, o.src_height) == want]
+                    k = next((i for i, o in enumerate(same) if o.bbox == image.bbox), 0)
+                    best = cands[min(k, len(cands) - 1)]
             try:
                 pil = best.get_bitmap(render=False).to_pil().convert("RGB")
             except Exception:       # noqa: BLE001 - undecodable filter: skip the image

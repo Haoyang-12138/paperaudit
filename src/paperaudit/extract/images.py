@@ -98,6 +98,9 @@ def oriented(img: Any) -> dict[str, Any]:
     }
 
 
+OVERPRINT_BITS = 6   # perceptual-hash distance for a re-encoded over-print copy
+
+
 def hamming(a: int, b: int) -> int:
     return (a ^ b).bit_count()
 
@@ -169,6 +172,27 @@ def extract_images(pdf_path: str | Path, located: list[Located] | None = None) -
                 records.append(rec)
     finally:
         doc.close()
+
+    # An over-printed page (a review copy drawn two or three times, a few points apart) repeats
+    # each image at almost the same place: one placement, not a reuse.
+    from .pdf import OVERPRINT_PT
+
+    for i, r in enumerate(records):
+        if not r.pixel_sha256 or r.role != "content":
+            continue
+        for q in records[:i]:
+            if q.page != r.page or q.role == "overprint" or not q.pixel_sha256:
+                continue
+            close = max(abs(a - b) for a, b in zip(q.bbox, r.bbox, strict=True)) <= OVERPRINT_PT
+            # the copies may be re-encoded at another pixel size: same place, same picture
+            same = q.pixel_sha256 == r.pixel_sha256 or (
+                "identity" in q.phash and "identity" in r.phash
+                and hamming(q.phash["identity"], r.phash["identity"]) <= OVERPRINT_BITS)
+            if close and same:
+                r.role = "overprint"
+                r.notes.append(f"the same image drawn again over image {q.index} "
+                               "(over-printed page)")
+                break
 
     # A logo repeats the same pixels at the same place on most pages. The same pixels at
     # different places or sizes are a possible figure reuse and must stay "content".

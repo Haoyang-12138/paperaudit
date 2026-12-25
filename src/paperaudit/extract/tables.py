@@ -314,8 +314,37 @@ def _rule_header_end(rows: list[Line], rules: list[float]) -> int | None:
     return None
 
 
+_DEC_HEAD = re.compile(r"^[-+−]?\d+\.(\d{3}\s?)+$")     # 1.378 (a group may follow)
+_GROUP = re.compile(r"^\d{3}$")
+
+
+def join_digit_groups(words: list[Word]) -> list[Word]:
+    """Thin-space digit grouping ('1.378 731', '999.999 049'; SI/IOP style) is one number.
+    A three-digit word right after a number whose decimals come in groups of three, with a gap
+    far smaller than a column gap (< 0.4 of the font size), is joined to it; without that, the
+    two parts were read as two numbers, sometimes in two columns."""
+    from dataclasses import replace
+
+    out: list[Word] = []
+    for w in sorted(words, key=lambda w: (w.page, round(w.bbox[1]), w.bbox[0])):
+        if out:
+            prev = out[-1]
+            size = prev.size or w.size or 10.0
+            same_line = prev.page == w.page and abs(prev.bbox[1] - w.bbox[1]) < 0.4 * size
+            gap = w.bbox[0] - prev.bbox[2]
+            if same_line and 0 <= gap < 0.4 * size and _DEC_HEAD.match(prev.text) and \
+                    _GROUP.match(w.text):
+                out[-1] = replace(prev, text=prev.text + w.text,
+                                  bbox=(prev.bbox[0], min(prev.bbox[1], w.bbox[1]),
+                                        w.bbox[2], max(prev.bbox[3], w.bbox[3])))
+                continue
+        out.append(w)
+    return out
+
+
 def build_table(words: list[Word], table_id: str, caption: str, page: int,
                 min_gap: float | None = None, rules: list[float] | None = None) -> Table:
+    words = join_digit_groups(words)
     rows = group_lines(words)
     sizes = [w.size for w in words if w.size]
     size = sorted(sizes)[len(sizes) // 2] if sizes else 10.0
@@ -571,6 +600,13 @@ def extract_tables(layout: DocumentLayout, located: list[Located],
             continue
         if loc.continued and prev is None:
             part.notes.append("continuation without a preceding part")
+        if any(t.id == tid for t in tables):
+            # the same label located twice and not merged as a continuation: keep both, under
+            # distinct ids, so their values cannot collide (one duplicate used to abort the
+            # whole run with a ledger key error)
+            k = 2 + sum(1 for t in tables if t.id.startswith(f"{tid} [part"))
+            part.id = f"{tid} [part {k}]"
+            part.notes.append(f"a second table labelled {tid!r}; kept separately")
         tables.append(part)
         by_label.setdefault(tid, part)
     return tables
