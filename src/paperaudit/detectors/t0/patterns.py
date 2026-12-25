@@ -9,6 +9,11 @@ pattern.sequence — repeated measurements that move in a deterministic saw-toot
     estimated by a seeded Monte-Carlo (20 000 draws); p < 0.001 is reported.
     Not applied to monotone runs or runs that vary by more than 10 % (trends, sweeps).
 
+pattern.sequence (alternation) — the same runs of ≥ 10 numbered repeats: values that switch
+    above/below their median more often than any of 20 000 random orderings of the same values
+    would (permutation runs test, p < 0.001). Minor: an alternating set-up (two sensors, two
+    sweep directions) is the benign reading.
+
 pattern.sequence (endpoints) — the first or last point of a property sampled along a monotone
     axis (a column against the axis column to its left, ≥ 6 points) that sits far off the trend
     of the others: its residual from a line fitted to the remaining points exceeds 8× their
@@ -47,6 +52,40 @@ INDEX_KEY = re.compile(r"^\s*(?:(?:no\.?|run|trial|test|#|meas\w*)\s*)?(\d{1,3})
 
 def _steps(values: list[Decimal], unit: Decimal) -> list[int]:
     return [round((b - a) / unit) for a, b in itertools.pairwise(values)]
+
+
+def _runs(values: list[Decimal]) -> int | None:
+    """Runs above/below the median (ties to the median dropped)."""
+    srt = sorted(values)
+    n = len(srt)
+    med = srt[n // 2] if n % 2 else (srt[n // 2 - 1] + srt[n // 2]) / 2
+    signs = [v > med for v in values if v != med]
+    if len(signs) < 8:
+        return None
+    return 1 + sum(a != b for a, b in itertools.pairwise(signs))
+
+
+def alternation_p(values: list[Decimal], seed: int = 0, sims: int = SIMS) -> float | None:
+    """Permutation p-value of at least as many runs above/below the median as observed:
+    independent repeats in random order alternate this often only by chance. Distribution-free
+    (the values themselves are shuffled), so rounding and skew need no model."""
+    import random
+
+    obs = _runs(values)
+    if obs is None or len(values) < ALT_MIN:
+        return None
+    rng = random.Random(seed)
+    vals = list(values)
+    hits = 0
+    for _ in range(sims):
+        rng.shuffle(vals)
+        r = _runs(vals)
+        if r is not None and r >= obs:
+            hits += 1
+    return (hits + 1) / (sims + 1)
+
+
+ALT_MIN = 10
 
 
 def sawtooth_p(values: list[Decimal], unit: Decimal, seed: int = 0) -> float | None:
@@ -145,6 +184,22 @@ class PatternSequence:
                 unit = min(units)
                 p = sawtooth_p([x.value for x in cells], unit)
                 tested += 1
+                alt = alternation_p([x.value for x in cells])
+                if alt is not None and alt < P_SEQ and (p is None or p >= P_SEQ):
+                    findings.append(new_finding(
+                        ctx.doc_id, self.id, category=Category.statistical_anomaly,
+                        severity=Severity.minor, intent_tags=[IntentTag.G],
+                        anchors=[cell_anchor(ctx.doc_id, t, rows[0], cells[0])],
+                        observed=(f"{t.id}, column {t.columns[c]!r}: {len(cells)} repeats "
+                                  f"alternate above/below their median {_runs([x.value for x in cells])} "
+                                  f"times (permutation p = {alt:.1g})"),
+                        expected="independent repeats in measurement order do not alternate "
+                                 "regularly around their median",
+                        benign_explanations_tried=[("a distribution-free permutation test on "
+                                                   "the printed values")],
+                        missing=[("the order in which the repeats were measured; an "
+                                 "alternating set-up (two sensors, two directions) explains it")],
+                        extra={"test": "runs_above_median"}))
                 if p is not None and p < P_SEQ:
                     steps = _steps([x.value for x in cells], unit)
                     findings.append(self._finding(ctx, t.id + f", column {t.columns[c]!r}",
