@@ -43,7 +43,10 @@ def _prose(s: str) -> bool:
     """Not a caption or flattened table body: captions start with their label, table text is
     mostly numbers."""
     toks = s.split()
-    nums = sum(bool(re.fullmatch(r"[-+−]?[\d.,]+(E[-+]?\d+)?%?", t, re.IGNORECASE)) for t in toks)
+    # brackets and separators around numbers ("(0.079," in a flattened table of pairs) do
+    # not make them words
+    nums = sum(bool(re.fullmatch(r"[-+−]?[\d.,]+(E[-+]?\d+)?%?",
+                                 t.strip("()[]{};:,"), re.IGNORECASE)) for t in toks)
     caption_like = bool(CAPTION_START.match(s)) and not CITING_START.match(s)
     return not caption_like and len(toks) >= 5 and nums <= 0.3 * len(toks)
 

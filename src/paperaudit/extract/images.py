@@ -29,6 +29,10 @@ ORIENTATIONS = ("identity", "rot90", "rot180", "rot270", "flip_h", "flip_v", "tr
 MARGIN_BAND = 0.10
 LOGO_MAX_AREA = 0.03          # of the page area
 TINY_PX = 16
+GLYPH_PT = 18.0               # placed narrower than this and small in area: a typeset glyph
+GLYPH_AREA_PT2 = 600.0        # (inline maths set as images: brackets, matrix entries)
+STRIP_PT = 3.0                # placed thinner than this: a strip of a sliced figure
+STRIP_ASPECT = 8.0            # or thin (< 12 pt) and this elongated: a slice of a figure
 REPEAT_PAGE_FRACTION = 0.5
 
 
@@ -165,8 +169,17 @@ def extract_images(pdf_path: str | Path, located: list[Located] | None = None) -
                 rec.hint = _hint(rec.features)
                 area = (bbox[2] - bbox[0]) * (bbox[3] - bbox[1]) / (width * height)
                 in_margin = bbox[3] < MARGIN_BAND * height or bbox[1] > (1 - MARGIN_BAND) * height
+                pw, ph = bbox[2] - bbox[0], bbox[3] - bbox[1]
                 if min(rec.px_width, rec.px_height) < TINY_PX:
                     rec.role = "decorative"
+                elif min(pw, ph) < STRIP_PT or (min(pw, ph) < 12 and
+                                                max(pw, ph) >= STRIP_ASPECT * min(pw, ph)):
+                    rec.role = "strip"
+                    rec.notes.append("a thin strip of a sliced figure; strips are not compared")
+                elif min(pw, ph) < GLYPH_PT and pw * ph < GLYPH_AREA_PT2:
+                    rec.role = "glyph"
+                    rec.notes.append("a small inline image (typeset maths or a symbol), not a "
+                                     "figure")
                 elif in_margin and area < LOGO_MAX_AREA:
                     rec.role = "logo"
                 records.append(rec)

@@ -75,3 +75,20 @@ def test_overprinted_image_records_are_not_compared(tmp_path: Path) -> None:
     recs = extract_images(pdf)
     assert [r.role for r in recs].count("overprint") == 2
     assert similar_pairs(recs) == []
+
+
+def test_inline_glyphs_and_strips_are_not_figures(tmp_path: Path) -> None:
+    from paperaudit.extract.images import extract_images
+
+    pdf = tmp_path / "glyph.pdf"
+    c = canvas.Canvas(str(pdf), pagesize=(600, 400))
+    glyph = ImageReader(Image.fromarray(np.full((200, 40, 3), 30, dtype=np.uint8)))
+    for x in (40, 80):
+        c.drawImage(glyph, x, 300, width=5, height=24)        # an inline bracket, twice
+    strip = ImageReader(_photo(3).resize((300, 30)))
+    c.drawImage(strip, 40, 200, width=100, height=1.2)       # a strip of a sliced figure
+    c.drawImage(ImageReader(_photo(5).resize((400, 25))), 40, 150, width=136, height=8.5)
+    c.drawImage(ImageReader(_photo(4)), 300, 100, width=140, height=120)
+    c.save()
+    roles = sorted(r.role for r in extract_images(pdf))
+    assert roles == ["content", "glyph", "glyph", "strip", "strip"]
