@@ -266,8 +266,10 @@ def _region(page: PageLayout, graphics: list[Graphic], kind: str, column: int | 
         rules = [x.bbox for x in graphics if x.kind != "image"
                  and lo - 1 <= x.bbox[1] and x.bbox[3] <= hi + 1
                  and (x.bbox[2] - x.bbox[0]) > 0.15 * width and (x.bbox[3] - x.bbox[1]) < 2.0]
-        t = [ln.bbox for ln in others if lo - 1 <= ln.bbox[1] and ln.bbox[3] <= hi + 1
-             and not is_prose(ln, width, body_size)]
+        # a line counts by its middle: the last table row's tall glyphs may reach past the
+        # first prose line's top
+        t = [ln.bbox for ln in others if lo - 1 <= ln.bbox[1]
+             and (ln.bbox[1] + ln.bbox[3]) / 2 <= hi + 1 and not is_prose(ln, width, body_size)]
         return g, rules, t
 
     order = ("up", "down") if kind in ("figure", "scheme") else ("down", "up")

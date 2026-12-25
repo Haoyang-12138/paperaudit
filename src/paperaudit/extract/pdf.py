@@ -112,17 +112,23 @@ def _repeated_layers(pts: list[tuple[str, float, float]]) -> set[tuple[str, floa
 RUN_K = 40           # characters per shingle
 RUN_MIN = 200        # a repeated run shorter than this is ordinary repetition
 RUN_NEAR_PT = 12.0   # median distance between a reprinted glyph and its original
+RUN_REFLOW_MIN = 600  # a verbatim run this long is a copy wherever it lies
 
 
-def _repeated_runs(pts: list[tuple[str, float, float]]) -> set[tuple[str, float, float]]:
+def _repeated_runs(pts: list[tuple[str, float, float]],
+                   style: list[tuple[float, str]] | None = None) -> set[tuple[str, float, float]]:
     """Text drawn again later in the content stream over the text it repeats, at a slightly
     different scale (a review copy whose body was re-set on top of the typeset page): runs of
     ≥ ``RUN_MIN`` characters, in stream order and ignoring spaces, that already occurred
     earlier on the page and lie within ``RUN_NEAR_PT`` (median) of that earlier occurrence.
     Returns the keys of the later glyphs. A phrase recurring elsewhere on the page (a
     reference list) is far from its first occurrence and is kept."""
-    owner = [k for k, (t, _, _) in enumerate(pts) for _ in t]   # character → glyph
-    text = "".join(t for t, _, _ in pts)
+    import unicodedata
+
+    # compare ligature-free text: one layer may set "fi" as a ligature and the other not
+    norm = [unicodedata.normalize("NFKC", t) for t, _, _ in pts]
+    owner = [k for k, t in enumerate(norm) for _ in t]   # character → glyph
+    text = "".join(norm)
     n = len(text)
     if n < 2 * RUN_MIN:
         return set()
@@ -135,6 +141,21 @@ def _repeated_runs(pts: list[tuple[str, float, float]]) -> set[tuple[str, float,
             first[g] = i
         elif i - j >= RUN_K:
             twin[i] = j
+    # a short break in a repeated run (a glyph the two layers set differently) does not end
+    # it: bridge gaps shorter than one shingle when the twins on both sides line up
+    k = 0
+    while k < n:
+        if twin[k] >= 0:
+            gi = k + 1
+            while gi < n and twin[gi] < 0 and gi - k <= RUN_K:
+                gi += 1
+            if k + 1 < gi < n and twin[gi] >= 0 and gi - k <= RUN_K \
+                    and abs((gi - twin[gi]) - (k - twin[k])) <= 3:
+                for m in range(k + 1, gi):
+                    twin[m] = twin[k] + (m - k)
+            k = gi
+        else:
+            k += 1
     drop: set[tuple[str, float, float]] = set()
     pairs: list[tuple[tuple[str, float, float], tuple[str, float, float]]] = []
     i = 0
@@ -151,7 +172,14 @@ def _repeated_runs(pts: list[tuple[str, float, float]]) -> set[tuple[str, float,
             a, b = pts[owner[k]], pts[owner[twin[k]]]
             offs.append(max(abs(a[1] - b[1]), abs(a[2] - b[2])))
         offs.sort()
-        if end - i >= RUN_MIN and offs[len(offs) // 2] <= RUN_NEAR_PT:
+        # a copy lies over its original; a re-set copy may also be reflowed (other line
+        # breaks), which moves it further: then only a much longer run counts
+        near = offs[len(offs) // 2] <= RUN_NEAR_PT
+        # far away, only a copy set in another size or font (a second text layer) counts:
+        # a page may legitimately repeat a long passage in its own style
+        restyled = style is not None and sum(
+            style[owner[k]] != style[owner[twin[k]]] for k in range(i, j)) * 2 > (j - i)
+        if (end - i >= RUN_MIN and near) or (end - i >= RUN_REFLOW_MIN and restyled):
             drop |= {(t, round(x, 2), round(y, 2))
                      for t, x, y in (pts[owner[k]] for k in range(i, end))}
             pairs += [(pts[owner[twin[k]]], pts[owner[k]]) for k in range(i, j)]
@@ -350,7 +378,9 @@ def overprint_copies(chars: list[dict[str, Any]]) -> set[tuple[str, float, float
                         votes[(round(dx * 2) / 2, round(dy * 2) / 2)] += 1
     offs = [v for v, n in votes.items() if n >= OVERPRINT_TEXT_FRACTION * len(pts)]
     if not offs:
-        return (_repeated_layers(pts) or _repeated_runs(pts)) | _scaled_regions(chars)
+        style = [(round(float(c.get("size") or 0), 2), str(c.get("fontname") or ""))
+                 for c in chars if (c.get("text") or "").strip()]
+        return (_repeated_layers(pts) or _repeated_runs(pts, style)) | _scaled_regions(chars)
     # keep the layer drawn first; a glyph is a copy if a kept glyph sits at one of the offsets
     kept: dict[tuple[str, int, int], list[tuple[float, float]]] = {}
     drop: set[tuple[str, float, float]] = set()

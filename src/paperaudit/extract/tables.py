@@ -529,8 +529,10 @@ def _words_in(region: BBox, words: list[Word], exclude: BBox | None) -> list[Wor
     x0, top, x1, bottom = region
     out = []
     for w in words:
-        if not (x0 - 1 <= w.bbox[0] and w.bbox[2] <= x1 + 1 and top - 1 <= w.bbox[1]
-                and w.bbox[3] <= bottom + 1):
+        # vertically, the word's middle decides: a last row whose tall glyphs (degree signs,
+        # brackets) poke below the closing rule used to be cut off
+        mid = (w.bbox[1] + w.bbox[3]) / 2
+        if not (x0 - 1 <= w.bbox[0] and w.bbox[2] <= x1 + 1 and top - 1 <= mid <= bottom + 1):
             continue
         if exclude and exclude[1] - 1 <= w.bbox[1] and w.bbox[3] <= exclude[3] + 1:
             continue

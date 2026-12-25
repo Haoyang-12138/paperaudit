@@ -68,3 +68,18 @@ def test_reset_body_over_the_page_is_dropped() -> None:
     drop = _repeated_runs(first + again)
     assert {(t, round(x, 2), round(y, 2)) for t, x, y in again} <= drop
     assert not drop & {(t, round(x, 2), round(y, 2)) for t, x, y in first}
+
+
+def test_reflowed_second_layer_needs_another_style() -> None:
+    import random
+
+    rng = random.Random(2)
+    body = "".join(rng.choice("abcdefghijklmnopqrstuvwxyz") for _ in range(700))
+    first = [(ch, 50 + (k % 80) * 5.0, 100 + (k // 80) * 12.0) for k, ch in enumerate(body)]
+    # the same text re-set with other line breaks further down the page
+    again = [(ch, 50 + (k % 70) * 5.5, 300 + (k // 70) * 12.0) for k, ch in enumerate(body)]
+    same = [(10.0, "Body")] * (len(first) + len(again))
+    other = [(10.0, "Body")] * len(first) + [(9.96, "Other")] * len(again)
+    assert _repeated_runs(first + again, same) == set()          # one style: kept
+    drop = _repeated_runs(first + again, other)                  # a second layer: dropped
+    assert {(t, round(x, 2), round(y, 2)) for t, x, y in again} <= drop
