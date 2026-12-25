@@ -24,8 +24,9 @@ from ...models import Category, DetectorRun, Severity, Tier
 from ..base import DetectorContext, register
 from ..tablekit import Interval, cell_anchor, cell_interval, gap, make_run, new_finding
 
-CUE = re.compile(r"improv|gain|reduc|change|diff|delta|Δ|ratio|speed-?up|saving|"
-                 r"increase|decrease|relative", re.IGNORECASE)
+# whole words: "ratio" used to match inside "Duration", "diff" inside "different"
+CUE = re.compile(r"\b(improv\w*|gains?|reduc\w*|changes?|diff\.?|difference|delta|ratios?|"
+                 r"speed-?ups?|savings?|increases?|decreases?|relative)\b|Δ", re.IGNORECASE)
 MIN_FIT = 2 / 3
 MIN_ROWS = 3
 
