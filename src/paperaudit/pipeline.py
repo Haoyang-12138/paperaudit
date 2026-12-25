@@ -42,7 +42,15 @@ from .extract.layout import analyze_document
 from .extract.pdf import PdfDocument, bbox_to_pixels
 from .extract.table_values import all_table_values
 from .extract.tables import Table, extract_tables
-from .ledger import insert_identities, insert_images, open_ledger
+from .ledger import (
+    insert_curves,
+    insert_document,
+    insert_identities,
+    insert_images,
+    insert_values,
+    open_ledger,
+    split_locator,
+)
 from .llm.tasks import Resolver
 from .models import Anchor, Category, DetectorRun, Finding, LedgerValue, Severity, Status
 from .review import adjudicate
@@ -376,28 +384,9 @@ def _write_ledger(path: Path, doc_id: str, sha: str, pdf: Path, tables: list[Tab
     conn = open_ledger(path)
     try:
         now = datetime.now(UTC).isoformat()
-        conn.execute("INSERT INTO documents (id, role, sha256, source_url, access_status, title, "
-                     "added_at) VALUES (?, 'main', ?, ?, 'inbox', ?, ?)",
-                     (doc_id, sha, str(pdf), pdf.stem, now))
-        rows = []
-        for v in values:
-            table_id, row_key, col_key = _split_locator(v.anchor.locator)
-            rows.append((v.value_id, doc_id, v.anchor.page, json.dumps(v.anchor.bbox), v.raw,
-                         None if v.parsed is None else str(v.parsed), v.decimals, v.unit,
-                         table_id, row_key, col_key, v.method, v.dataset, v.metric,
-                         None if v.is_own_method is None else int(v.is_own_method),
-                         v.data_nature.value, "pdf_table_v1", v.extraction_status))
-        conn.executemany(
-            'INSERT INTO "values" (id, doc_id, page, bbox_json, raw, parsed, decimals, unit, '
-            "table_id, row_key, col_key, method, dataset, metric, is_own_method, data_nature, "
-            "extraction_method, status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
-        conn.executemany(
-            "INSERT INTO curves (id, doc_id, figure, panel, label, x_scale, y_scale, points_json, "
-            "source, px_resolution_json, status) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-            [(f"{doc_id}:{c.id}", doc_id, c.figure, str(c.panel), c.kind, c.x_scale, c.y_scale,
-              json.dumps(c.points if c.points is not None else c.pts_pdf),
-              str((c.style or {}).get("source", "vector")),
-              json.dumps({"x": c.x_res, "y": c.y_res}), c.status) for c in curves or []])
+        insert_document(conn, doc_id, sha, str(pdf), pdf.stem, now)
+        insert_values(conn, doc_id, list(values))
+        insert_curves(conn, doc_id, list(curves or []))
         insert_images(conn, doc_id, images or [])
         insert_identities(conn, doc_id, identities or [])
         conn.commit()
@@ -419,13 +408,7 @@ def _unique_ids(items: list[Any]) -> None:
             it.id = f"{it.id}#{k + 1}"
 
 
-def _split_locator(locator: str) -> tuple[str | None, str | None, str | None]:
-    # "Table 3, row 'Ours', col 'PSNR'"
-    import re
-    m = re.match(r"^(.*?), row (['\"])(.*)\2, col (['\"])(.*)\4$", locator)
-    if not m:
-        return None, None, None
-    return m.group(1), m.group(3), m.group(5)
+_split_locator = split_locator
 
 
 # ───────────────────────────── evidence ─────────────────────────────

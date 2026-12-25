@@ -39,6 +39,61 @@ def open_ledger(path: str | Path) -> sqlite3.Connection:
 
 # ───────────────────────── insert / query API (LED-01/02) ─────────────────────────
 
+def split_locator(locator: str) -> tuple[str | None, str | None, str | None]:
+    """'Table 3, row 'Ours', col 'PSNR'' → ('Table 3', 'Ours', 'PSNR')."""
+    import re
+
+    m = re.match(r"^(.*?), row (['\"])(.*)\2, col (['\"])(.*)\4$", locator)
+    if not m:
+        return None, None, None
+    return m.group(1), m.group(3), m.group(5)
+
+
+def insert_document(conn: sqlite3.Connection, doc_id: str, sha: str, source: str, title: str,
+                    added_at: str, role: str = "main") -> None:
+    conn.execute("INSERT INTO documents (id, role, sha256, source_url, access_status, title, "
+                 "added_at) VALUES (?, ?, ?, ?, 'inbox', ?, ?)",
+                 (doc_id, role, sha, source, title, added_at))
+
+
+def insert_values(conn: sqlite3.Connection, doc_id: str, values: list[object]) -> int:
+    """Batch-write ledger values. The parsed value is stored as the Decimal's exact string
+    (never a float), next to the raw text and its decimals, so it reads back unchanged."""
+    import json
+
+    rows = []
+    for v in values:
+        a = v.anchor  # type: ignore[attr-defined]
+        table_id, row_key, col_key = split_locator(a.locator)
+        parsed = v.parsed  # type: ignore[attr-defined]
+        own = v.is_own_method  # type: ignore[attr-defined]
+        rows.append((v.value_id, doc_id, a.page, json.dumps(a.bbox), v.raw,  # type: ignore[attr-defined]
+                     None if parsed is None else str(parsed), v.decimals, v.unit,  # type: ignore[attr-defined]
+                     table_id, row_key, col_key, v.method, v.dataset, v.metric,  # type: ignore[attr-defined]
+                     None if own is None else int(own), v.data_nature.value,  # type: ignore[attr-defined]
+                     "pdf_table_v1", v.extraction_status))  # type: ignore[attr-defined]
+    conn.executemany(
+        'INSERT INTO "values" (id, doc_id, page, bbox_json, raw, parsed, decimals, unit, '
+        "table_id, row_key, col_key, method, dataset, metric, is_own_method, data_nature, "
+        "extraction_method, status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+    return len(rows)
+
+
+def insert_curves(conn: sqlite3.Connection, doc_id: str, curves: list[object]) -> int:
+    import json
+
+    rows = [(f"{doc_id}:{c.id}", doc_id, c.figure, str(c.panel), c.kind,  # type: ignore[attr-defined]
+             c.x_scale, c.y_scale,  # type: ignore[attr-defined]
+             json.dumps(c.points if c.points is not None else c.pts_pdf),  # type: ignore[attr-defined]
+             str((c.style or {}).get("source", "vector")),  # type: ignore[attr-defined]
+             json.dumps({"x": c.x_res, "y": c.y_res}), c.status)  # type: ignore[attr-defined]
+            for c in curves]
+    conn.executemany(
+        "INSERT INTO curves (id, doc_id, figure, panel, label, x_scale, y_scale, points_json, "
+        "source, px_resolution_json, status) VALUES (?,?,?,?,?,?,?,?,?,?,?)", rows)
+    return len(rows)
+
+
 def insert_images(conn: sqlite3.Connection, doc_id: str, images: list[object]) -> int:
     rows = []
     for im in images:
