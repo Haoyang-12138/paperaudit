@@ -9,6 +9,12 @@ pattern.sequence — repeated measurements that move in a deterministic saw-toot
     estimated by a seeded Monte-Carlo (20 000 draws); p < 0.001 is reported.
     Not applied to monotone runs or runs that vary by more than 10 % (trends, sweeps).
 
+pattern.sequence (endpoints) — the first or last point of a property sampled along a monotone
+    axis (a column against the axis column to its left, ≥ 6 points) that sits far off the trend
+    of the others: its residual from a line fitted to the remaining points exceeds 8× their
+    scatter (and the printed precision) and 15 % of their level. Minor and open: a real change
+    at the end of a range (start-up transient, phase change) is the benign reading.
+
 pattern.grid — positions or angles that sit on an exact grid.
     Example shape: "measured" centres that lie exactly on two radii at a fixed angular step,
     or fitted axis vectors whose tilt angles all fall on a 0.001° grid. Checked here:
@@ -26,6 +32,7 @@ import re
 from decimal import Decimal
 from typing import Any
 
+from ...extract.numparse import parse_number
 from ...models import Category, DetectorRun, IntentTag, Severity, Tier
 from ..base import DetectorContext, register
 from ..tablekit import cell_anchor, make_run, new_finding
@@ -66,6 +73,45 @@ def sawtooth_p(values: list[Decimal], unit: Decimal, seed: int = 0) -> float | N
     small = np.where(negs, d, np.inf).min(axis=1)
     ok = (count >= len(neg)) & ((big - small) <= spread)
     return float((ok.sum() + 1) / (SIMS + 1))
+
+
+END_K = 8.0          # endpoint residual / scatter of the rest
+END_REL = 0.15       # endpoint residual / level of the rest
+END_MIN = 6
+TOTAL_KEY = re.compile(r"\b(total|sum|overall|average|avg|mean|all)\b", re.IGNORECASE)
+
+
+def endpoint_outlier(xs: list[float], ys: list[float], half: float, rel: float = END_REL
+                     ) -> tuple[int, float, float, float] | None:
+    """(index, value, predicted, scatter) for an endpoint far off the line through the rest."""
+    import numpy as np
+
+    n = len(xs)
+    if n < END_MIN:
+        return None
+    for i in (0, n - 1):
+        rx = np.array([x for j, x in enumerate(xs) if j != i])
+        ry = np.array([y for j, y in enumerate(ys) if j != i])
+        if np.ptp(rx) == 0:
+            return None
+        b, a = np.polyfit(rx, ry, 1)
+        resid = ry - (a + b * rx)
+        scatter = float(np.sqrt((resid ** 2).sum() / (len(rx) - 2)))
+        pred = float(a + b * xs[i])
+        r = abs(ys[i] - pred)
+        level = float(np.median(np.abs(ry)))
+        if r > END_K * max(scatter, half) and (rel == 0 or (level and r > rel * level)):
+            return i, ys[i], pred, scatter
+    return None
+
+
+def _base(header: str) -> str:
+    return re.sub(r"\s*\[\d+\]\s*$", "", str(header)).strip().lower()
+
+
+def _monotone(vals: list[float]) -> bool:
+    d = [b - a for a, b in itertools.pairwise(vals)]
+    return bool(d) and (all(x > 0 for x in d) or all(x < 0 for x in d))
 
 
 @register
@@ -122,8 +168,91 @@ class PatternSequence:
                     doc_id=ctx.doc_id, page=cv.page,
                     bbox=(min(xs_pdf), min(ys_pdf), max(xs_pdf), max(ys_pdf)),
                     locator=cv.id, verbatim="")], read_from_figure=True))
-        return make_run(self, ctx.doc_id, tested, findings,
-                        "runs of ≥8 repeats: table rows numbered 1…n, evenly spaced markers")
+        e_tested, e_findings = self._endpoints(ctx)
+        return make_run(self, ctx.doc_id, tested + e_tested, findings + e_findings,
+                        "runs of ≥8 repeats: table rows numbered 1…n, evenly spaced markers; "
+                        "endpoints of ≥6-point columns against a monotone axis column")
+
+    def _endpoints(self, ctx: DetectorContext) -> tuple[int, list[Any]]:
+        tested, findings = 0, []
+        for t in ctx.tables:
+            if t.status != "ok" or len(t.rows) < END_MIN:
+                continue
+            ncol = len(t.columns)
+
+            def col(c: int, t: Any = t) -> list[tuple[Any, Any]]:
+                return [(r, r.cells[c]) for r in t.rows if c < len(r.cells)
+                        and r.cells[c].status == "ok" and r.cells[c].value is not None]
+
+            for c in range(1, ncol):
+                vals = col(c)
+                if len(vals) < END_MIN:
+                    continue
+                axis = None
+                for a in range(c - 1, -1, -1):      # nearest monotone column to the left
+                    if a:
+                        ax = {id(r): float(x.value) for r, x in col(a)}
+                    else:        # the row keys themselves (e.g. temperatures)
+                        ax = {}
+                        for r in t.rows:
+                            pk = parse_number(r.key) if r.key else None
+                            if pk is not None and pk.status == "ok" and pk.value is not None \
+                                    and pk.unit is None:
+                                ax[id(r)] = float(pk.value)
+                    pts = [(ax[id(r)], float(x.value), x) for r, x in vals if id(r) in ax]
+                    axv = [p[0] for p in pts]
+                    # rows numbered 1…n are a list, not a sampled axis
+                    if len(pts) != len(vals) or not axv:
+                        continue
+                    index_like = all(v == int(v) for v in axv) and \
+                        [int(v) for v in axv] == list(range(int(axv[0]), int(axv[0]) + len(axv)))
+                    if len(pts) == len(vals) and _monotone(axv) and not index_like:
+                        axis = (a, pts)
+                        break
+                if axis is None:
+                    continue
+                a, pts = axis
+                xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+                base = _base(t.columns[c])
+                if sum(_base(h) == base for h in t.columns) > 1:
+                    continue        # a repeated axis column (T, T [2] …): a grid, not a property
+                # half a unit in the last printed place, in the value's own units (1.2E-05 →
+                # 5E-08), from the coarsest printed value
+                exps = [p[2].value.as_tuple().exponent for p in pts]
+                half = max(0.5 * 10.0 ** e for e in exps if isinstance(e, int)) if exps else 0.0
+                tested += 1
+                hit = endpoint_outlier(xs, ys, half)
+                if hit is None:
+                    continue
+                if all(y > 0 for y in ys):
+                    # growth that is exponential along the axis (run times, rates) is a straight
+                    # line in log space: an endpoint must be off the trend there too
+                    lg = endpoint_outlier(xs, [math.log(y) for y in ys], 0.0, rel=0)
+                    if lg is None or lg[0] != hit[0]:
+                        continue
+                i, _v, pred, sc = hit
+                row, cell = vals[i]
+                rest = [y for j, y in enumerate(ys) if j != i]
+                if TOTAL_KEY.search(row.key) or abs(ys[i] - sum(rest)) <= 0.01 * abs(ys[i]) or \
+                        abs(ys[i] - sum(rest) / len(rest)) <= half:
+                    continue        # a total or mean row
+                findings.append(new_finding(
+                    ctx.doc_id, self.id, category=Category.statistical_anomaly,
+                    severity=Severity.minor,
+                    anchors=[cell_anchor(ctx.doc_id, t, row, cell)],
+                    observed=(f"{t.id}, column {t.columns[c]!r}: the {'first' if i == 0 else 'last'}"
+                              f" point {cell.raw} (at {t.columns[a] if a else 'row'} "
+                              f"{xs[i]:g}) is off the trend of the other {len(xs) - 1} points "
+                              f"(line through them predicts {pred:.4g}; their scatter {sc:.2g})"),
+                    expected="a property sampled along an axis follows the trend of its "
+                             "neighbours within their scatter",
+                    benign_explanations_tried=["printed precision of the column"],
+                    missing=[("is there a physical change at the end of the range (start-up "
+                              "transient, phase change)?"),
+                             "source of this point (measured, cited, extrapolated)?"],
+                    extra={"column": t.columns[c], "index": i},
+                ))
+        return tested, findings
 
     def _finding(self, ctx: DetectorContext, where: str, steps: list[int], p: float,
                  anchors: list[Any], read_from_figure: bool = False) -> Any:

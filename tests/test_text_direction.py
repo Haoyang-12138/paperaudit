@@ -68,3 +68,24 @@ def test_uncertain_cell_is_not_tested() -> None:
     t.rows[1].cells[1].status = "extraction_uncertain"
     assert apply("D", "In Table 1, Proposed has a higher error than Baseline overall.",
                  [t]) == ([], 0)
+
+
+ONE = _table([("Baseline", ["0.42"]), ("Proposed", ["0.31"])], ["Method", "Error (mm)"])
+
+
+def test_reviewer_negatives_are_not_tested() -> None:
+    for text in ("In Table 1, Proposed does not have a higher error than Baseline overall.",
+                 "In Table 2, Proposed has a higher error than Baseline overall.",
+                 "In Fig. 2, Proposed has a higher error than Baseline overall.",
+                 "In Table 1, Proposed has a higher speed than Baseline overall.",
+                 "If Proposed had a higher error than Baseline in Table 1, it would fail."):
+        assert apply("D", text, [ONE]) == ([], 0), text
+
+
+def test_single_table_controls() -> None:
+    f, n = apply("D", "In Table 1, Proposed has a higher error than Baseline overall.", [ONE])
+    assert n == 1 and len(f) == 1
+    f, n = apply("D", "Proposed has a higher error than Baseline in our runs overall.", [ONE])
+    assert n == 1 and len(f) == 1        # no source cited, one table: checked
+    f, n = apply("D", "In Table 1, Proposed has a lower error than Baseline overall.", [ONE])
+    assert n == 1 and f == []

@@ -5,8 +5,12 @@ claim the table can check. The detector flags it only when everything is unambig
 
 * the sentence names exactly one row of the table before the comparative word and exactly one
   after "than";
-* it cites that table (or the paper has a single extracted table);
-* the column is named in the sentence, or the table has a single numeric column;
+* it cites that table, or cites no source at all and the paper has a single extracted table
+  (a sentence citing a table or figure that was not extracted is never checked against another);
+* the column it compares is named in the sentence ("higher speed" with no speed column is not
+  checked against an error column);
+* the comparison is asserted, not negated or conditional ("does not have a higher …", "if …",
+  "whether …" are not checked);
 * both cells were read with status ok, and the printed values contradict the stated direction
   beyond their printed precision, both as signed values and as magnitudes (negative numbers
   such as rate savings make "larger" ambiguous, so a contradiction only under one reading is
@@ -31,6 +35,9 @@ HIGHER = {"higher", "larger", "greater", "more", "increased"}
 COMPARE = re.compile(r"\b(" + "|".join(sorted(LOWER | HIGHER)) + r")\b(?P<mid>[^.;]{0,60}?)"
                      r"\bthan\b", re.IGNORECASE)
 UNIT_TAIL = re.compile(r"\s*\([^)]*\)\s*$")
+NEGATED = re.compile(r"\b(not|no|never|neither|nor|without|cannot|hardly|barely|if|whether|"
+                     r"unless|would|could|might|may|expected|assum\w*|suppos\w*)\b|n't",
+                     re.IGNORECASE)
 
 
 def _sentences(text: str) -> list[str]:
@@ -72,22 +79,26 @@ def apply(doc_id: str, text: str, tables: list[Any]) -> tuple[list[Finding], int
         cited = {_source_key(m.group(1), m.group(2)) for m in REF.finditer(s)}
         for t in tables:
             tid = re.sub(r"\s+", " ", str(t.id))
-            if tid not in cited and len(tables) > 1:
+            if cited and tid not in cited:
+                continue        # it names another source: never substitute this one
+            if not cited and len(tables) > 1:
                 continue
             for m in COMPARE.finditer(s):
+                if NEGATED.search(s[: m.start()]):
+                    continue        # negated, conditional or hypothetical: not an assertion
                 left = _mentions([r.key for r in t.rows], s[: m.start()])
                 after = s[m.end():]
                 right = _mentions([r.key for r in t.rows], re.split(r"[,;]", after, maxsplit=1)[0])
                 if len(left) != 1 or len(right) != 1 or left[0] == right[0]:
                     continue
                 labels = {j: UNIT_TAIL.sub("", str(t.columns[j])) for j in _numeric_columns(t)}
-                named = [j for j, lab in labels.items() if _mentions([lab], s)]
-                if len(named) == 1:
-                    col = named[0]
-                elif not named and len(labels) == 1:
-                    col = next(iter(labels))
-                else:
+                # the compared quantity is the one named between the comparative and "than"
+                # (or right before the comparative); it must be a column of this table
+                metric_zone = s[max(0, m.start() - 40): m.end()]
+                named = [j for j, lab in labels.items() if _mentions([lab], metric_zone)]
+                if len(named) != 1:
                     continue
+                col = named[0]
                 ra = next(r for r in t.rows if r.key == left[0])
                 rb = next(r for r in t.rows if r.key == right[0])
                 if col >= len(ra.cells) or col >= len(rb.cells):
