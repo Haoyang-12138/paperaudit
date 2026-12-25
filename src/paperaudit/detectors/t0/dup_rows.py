@@ -127,6 +127,9 @@ class DupTableRows:
                              + "[n]')?",
                              "do the two rows describe the same sample/configuration?"],
                 ))
+        p_tested, p_findings = self._partial_rows(ctx)
+        tested += p_tested
+        findings += p_findings
         row_blk_tested, row_blk_findings, covered = self._row_blocks(ctx)
         # one root cause: row pairs inside a duplicated block are reported once, by the block
         findings = [f for f in findings
@@ -142,6 +145,46 @@ class DupTableRows:
                         "identical rows (informative together); columns with ≥4; runs of ≥3 "
                         "consecutive identical cells in two columns; same-header columns of "
                         "tables whose captions name different samples/conditions")
+
+    def _partial_rows(self, ctx: DetectorContext) -> tuple[int, list[Any]]:
+        """Two rows of one table equal in every column where both print a number, on ≥3
+        informative cells, one of them with extra numbers the other leaves blank (a value
+        printed once per group, a column added): the exact-row check misses these."""
+        tested, findings = 0, []
+        for t in ctx.tables:
+            if t.status != "ok":
+                continue
+            vecs = [(r, {j: _clean(c.raw) for j, c in enumerate(r.cells) if j
+                         and c.status == "ok" and c.value is not None}) for r in t.rows]
+            for i, (r1, v1) in enumerate(vecs):
+                for r2, v2 in vecs[i + 1:]:
+                    if v1 == v2 or not v1 or not v2:
+                        continue        # exact repeats are reported by the main check
+                    common = sorted(set(v1) & set(v2))
+                    if len(common) < 3 or any(v1[j] != v2[j] for j in common):
+                        continue
+                    if not informative([v1[j] for j in common]):
+                        continue
+                    tested += 1
+                    same = _label(r1.key) == _label(r2.key)
+                    extra = sorted((set(v1) | set(v2)) - set(common))
+                    findings.append(new_finding(
+                        ctx.doc_id, self.id, category=Category.data_reuse,
+                        status=Status.explained_benign if same else Status.candidate,
+                        severity=Severity.info if same else Severity.minor,
+                        anchors=[cell_anchor(ctx.doc_id, t, r, r.cells[0]) for r in (r1, r2)],
+                        observed=(f"{t.id} rows {r1.key!r} and {r2.key!r} are identical in all "
+                                  f"{len(common)} columns where both print a number "
+                                  f"({' '.join(v1[j] for j in common)}); "
+                                  f"{len(extra)} column(s) filled in only one of them"),
+                        expected="different rows report different measurements",
+                        benign_explanations_tried=(
+                            ["same configuration (label matches)"] if same else
+                            ["not excluded: one run shared by two rows under different labels"]),
+                        missing=["do the two rows describe the same sample/configuration?"],
+                        extra={"partial": True, "common": len(common)},
+                    ))
+        return tested, findings
 
     def _row_blocks(self, ctx: DetectorContext
                     ) -> tuple[int, list[Any], set[frozenset[str]]]:
