@@ -147,3 +147,18 @@ def test_repeated_curve_ids_get_suffixes() -> None:
     items = [NS(id="Fig. 3:c0"), NS(id="Fig. 3:c1"), NS(id="Fig. 3:c0"), NS(id="Fig. 3:c0")]
     _unique_ids(items)
     assert [i.id for i in items] == ["Fig. 3:c0", "Fig. 3:c1", "Fig. 3:c0#2", "Fig. 3:c0#3"]
+
+
+def test_text_redrawn_as_scaled_copy_keeps_one_layer(tmp_path: Path) -> None:
+    pdf = tmp_path / "scaled.pdf"
+    c = canvas.Canvas(str(pdf), pagesize=(600, 400))
+    lines = [f"Row {i}: the fitted short axis is {1.9 + i / 10:.4f} mm for hole {i}"
+             for i in range(8)]
+    for scale, size in ((1.0, 10), (0.9, 9)):
+        c.setFont("Helvetica", size)
+        for i, ln in enumerate(lines):
+            c.drawString(40 * scale + 20, 380 - 18 * i * scale, ln)
+    c.save()
+    with PdfDocument(pdf) as doc:
+        text = " ".join(w.text for w in doc.words(1))
+    assert text.count("Row 3:") == 1

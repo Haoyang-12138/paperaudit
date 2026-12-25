@@ -34,12 +34,23 @@
 - Benchmarks: `bench sets` (and `--hard`), `bench agent` (verification battery, escalation
   routing, group level), api-mode dry runs with a scripted provider.
 
+- `pattern.formula_fit`: measured columns that lie exactly on a line or parabola of their
+  axis column within printed rounding (computed/nominal headers are benign).
+- Image roles by placed size and position: `glyph` (inline maths images), `strip` (slices of
+  a sliced figure), `overprint` (an image redrawn on an over-printed page), `page_spill` (a
+  copy placed at the same position on the neighbouring page); none is compared. Repeated
+  images are reported as one group per root cause.
+
 ### Changed
 - Language models no longer only propose: agents investigate, and deterministic code verifies
   every piece of evidence they report (rules.yaml caps severity; no misconduct verdicts).
 - Round settings (1500, 0.2500) are no longer rare numbers in cross-paper matching.
 
 ### Fixed
+- Found on real papers: same-size images decoded to the first one's pixels; over-printed
+  review copies (text and images drawn two or three times) produced hundreds of findings;
+  thin-space digit groups (`1.378 731`) split numbers; duplicated table or figure labels
+  aborted a run on the ledger key; flattened tables of number pairs passed as prose.
 - Defects found by an independent blind run: image self-comparison, polar grids off the origin,
   agreement counted as support, quotes with lost spaces.
 - Stale agent passes are rerun when inputs, prompts or tool code change (content-based keys).
