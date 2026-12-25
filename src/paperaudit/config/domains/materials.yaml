@@ -33,6 +33,17 @@ rules:
     check: "0 <= porosity_percent <= 100"
     note: "porosity is a volume fraction in [0, 100] %"
     source: "definition"
+  thermal_conductivity_bound:
+    inputs: [thermal_conductivity_wmk]
+    check: "0 < thermal_conductivity_wmk <= 3500"
+    unless: "graphene|nanotube|CNT|boron arsenide|isotop"
+    note: "no bulk material conducts heat much better than diamond (about 2000–3000 W m⁻¹ K⁻¹)"
+    source: "diamond, the highest bulk thermal conductivity"
+  density_bound:
+    inputs: [density_g_cm3]
+    check: "0 < density_g_cm3 <= 22.7"
+    note: "no material at ambient pressure is denser than osmium (22.59 g cm⁻³)"
+    source: "osmium density"
 quantities:
   crystallite_size_m:
     describe: "crystallite size from XRD (Scherrer)"
@@ -54,3 +65,9 @@ quantities:
   porosity_percent:
     describe: "porosity in percent"
     patterns: ["porosity (?:of|=|was|is)?\\s*(?P<v>[-−]?\\d+(?:\\.\\d+)?)\\s*%"]
+  thermal_conductivity_wmk:
+    describe: "thermal conductivity in W/(m·K)"
+    patterns: ["thermal conductivity (?:of|is|was|=|reaches|reached)?\\s*(?P<v>NUM)\\s*W\\s*(?:/|·)?\\s*\\(?m\\s*(?:·|\\s)?\\s*K\\)?"]
+  density_g_cm3:
+    describe: "mass density in g/cm³"
+    patterns: ["density (?:of|is|was|=)?\\s*(?P<v>NUM)\\s*g\\s*/?\\s*cm\\s*(?:3|³|-3|−3)"]

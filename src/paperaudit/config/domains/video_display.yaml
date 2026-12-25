@@ -17,6 +17,20 @@ rules:
     severity: minor
     note: "multi-view displays share one panel: per-view resolution × views ≤ panel pixels"
     source: "counting"
+  latency_vs_frame_period:
+    inputs: [latency_ms, frame_rate_hz]
+    check: "latency_ms >= 1000.0/frame_rate_hz*0.98"
+    unless: "per[- ]line|scan[- ]?line|sub[- ]frame|slice|rolling|motion[- ]to[- ]photon|prediction"
+    severity: minor
+    note: "a frame-based pipeline cannot deliver a frame with less end-to-end latency than one frame period"
+    source: "frame period = 1/frame rate"
+  frame_rate_vs_refresh:
+    inputs: [frame_rate_hz, refresh_rate_hz]
+    check: "frame_rate_hz <= 1.02*refresh_rate_hz"
+    unless: "render|encod|decod|captur|internal"
+    severity: minor
+    note: "a display cannot show more distinct frames per second than its refresh rate"
+    source: "counting"
 quantities:
   n_rd_points:
     describe: "number of QP / rate points used for the BD computation"
@@ -31,3 +45,13 @@ quantities:
     describe: "pixels per view (width × height), dimensionless"
   panel_pixels:
     describe: "total pixels of the display panel (width × height), dimensionless"
+  latency_ms:
+    describe: "end-to-end (glass-to-glass / display) latency"
+    patterns: ["(?:end[- ]to[- ]end|glass[- ]to[- ]glass|display|system|total) latency (?:of|is|was|=)?\\s*(?P<v>NUM)\\s*(?P<u>ms|µs|us|s)\\b"]
+    units: {ms: 1.0, "µs": 1.0e-3, us: 1.0e-3, s: 1000.0}
+  frame_rate_hz:
+    describe: "frame rate"
+    patterns: ["(?P<v>NUM)\\s*(?:fps|frames per second|frames/s)\\b", "frame rate (?:of|is|=)?\\s*(?P<v>NUM)\\s*(?:Hz|fps)"]
+  refresh_rate_hz:
+    describe: "display refresh rate"
+    patterns: ["refresh rate (?:of|is|=)?\\s*(?P<v>NUM)\\s*Hz"]

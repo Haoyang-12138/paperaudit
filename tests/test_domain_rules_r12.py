@@ -38,3 +38,36 @@ def test_violations_are_found(text: str, rule: str) -> None:
 ])
 def test_consistent_or_explained_text_passes(text: str) -> None:
     assert _rules(text) == set()
+
+
+R13 = ("latency_vs_frame_period", "frame_rate_vs_refresh", "thermal_conductivity_bound",
+       "density_bound")
+
+
+def _r13(text: str) -> set[str]:
+    run = execute(PhysicsBounds(), DetectorContext(doc_id="D", available={"text"}, text=text))
+    return {r for f in run.findings for r in R13 if r in f.observed}
+
+
+@pytest.mark.parametrize("text,rule", [
+    ("The system runs at 60 fps with an end-to-end latency of 9.5 ms.",
+     "latency_vs_frame_period"),
+    ("The panel shows 240 fps although its refresh rate is 120 Hz.", "frame_rate_vs_refresh"),
+    ("The sintered ceramic reaches a thermal conductivity of 5200 W/(m·K).",
+     "thermal_conductivity_bound"),
+    ("The alloy has a density of 24.1 g/cm3 after pressing.", "density_bound"),
+])
+def test_r13_violations(text: str, rule: str) -> None:
+    assert rule in _r13(text)
+
+
+@pytest.mark.parametrize("text", [
+    "The system runs at 60 fps with an end-to-end latency of 35 ms.",
+    "With per-line scan-out the display latency of 4 ms at 60 fps is possible.",
+    "The panel shows 120 fps at a refresh rate of 120 Hz.",
+    "The ceramic reaches a thermal conductivity of 180 W/(m·K).",
+    "Suspended graphene reaches a thermal conductivity of 5000 W/(m·K).",
+    "The alloy has a density of 7.85 g/cm3.",
+])
+def test_r13_consistent(text: str) -> None:
+    assert _r13(text) == set()
