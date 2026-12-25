@@ -70,6 +70,7 @@ def prompt_version(text: str) -> str:
 PROMPT_VERSIONS = {"deep": prompt_version(DEEP), "screen": prompt_version(SCREEN)}
 
 SCREEN_TOOLS = {"list_papers", "paper_info", "read_page", "render_page", "find_text",
+                "invisible_text",
                 "get_table", "get_curve"}
 
 ACTION_SCHEMA: dict[str, Any] = {

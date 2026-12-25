@@ -136,6 +136,69 @@ def hidden_instructions(doc_id: str, text: str) -> list[Finding]:
     return out
 
 
+TINY_PT = 1.5
+
+
+def _white(color: Any) -> bool:
+    if not isinstance(color, (list, tuple)) or not color:
+        return False
+    vals = [float(v) for v in color if isinstance(v, (int, float))]
+    if len(vals) == 4:                       # CMYK: no ink
+        return all(v <= 0.02 for v in vals)
+    return bool(vals) and all(v >= 0.98 for v in vals)
+
+
+def invisible_runs(pdf: Path) -> list[tuple[int, str, str]]:
+    """Runs of text a reader cannot see: white fill, under 1.5 pt, or invisible rendering
+    (text render mode 3 reaches pdfplumber as no fill colour). Returns (page, why, text)."""
+    import pdfplumber
+
+    out: list[tuple[int, str, str]] = []
+    with pdfplumber.open(str(pdf)) as doc:
+        for pno, page in enumerate(doc.pages, 1):
+            runs: list[tuple[str, list[str]]] = []
+            for ch in page.chars:
+                if ch.get("size", 10) < TINY_PT:
+                    why = "tiny"
+                elif _white(ch.get("non_stroking_color")):
+                    why = "white"
+                else:
+                    why = ""
+                if runs and runs[-1][0] == why:
+                    runs[-1][1].append(ch.get("text") or "")
+                else:
+                    runs.append((why, [ch.get("text") or ""]))
+            for why, chars in runs:
+                text = "".join(chars).strip()
+                if why and len(re.sub(r"[^A-Za-z]", "", text)) >= 15:
+                    out.append((pno, why, text))
+    return out
+
+
+def hidden_text(doc_id: str, pdf: Path) -> list[Finding]:
+    """Text a reader cannot see (white or tiny) that addresses reviewers or AI tools. Invisible
+    text without such wording (labels drawn white on a dark figure) is not reported."""
+    out = []
+    for page, why, text in invisible_runs(pdf):
+        flat = re.sub(r"\s+", " ", text)
+        m = HIDDEN.search(flat)
+        if not m:
+            continue
+        out.append(Finding(
+            finding_id=f"F-{uuid.uuid4().hex[:8]}", doc_id=doc_id, category=Category.other,
+            status=Status.candidate, severity=Severity.major,
+            detector="text.hidden_text.v1",
+            anchors=[Anchor(doc_id=doc_id, page=page, locator=f"page {page}, {why} text",
+                            verbatim=flat[:300])],
+            observed=(f"text a reader cannot see ({'white' if why == 'white' else 'under 1.5 pt'})"
+                      f" addresses reviewers/AI tools: “{m.group(0)}”"),
+            expected="a paper does not hide instructions for its reviewers or AI tools",
+            benign_explanations_tried=["only invisible text with instruction wording is reported"],
+            missing=["confirm on the page render that the text is invisible"],
+            extra={"match": m.group(0), "how": why}))
+    return out
+
+
 def stop_reasons(edges_path: Path, clean_streak: int = 5,
                  outcomes_path: Path | None = None) -> list[str]:
     """INV-05 stop rules from expansion_edge.jsonl outcomes.
