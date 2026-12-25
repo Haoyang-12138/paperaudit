@@ -232,7 +232,10 @@ class RunStatistics:
 
 # ── DOM-01: TDEV = τ · MDEV / √3 ──
 
-TAU = re.compile(r"^\s*(τ|tau|averaging time|integration time|gate time)\b", re.IGNORECASE)
+# "t (s)": τ often comes out as a plain t when the font has no Greek glyph; only next to MDEV
+# and TDEV columns is it taken as the averaging time
+TAU = re.compile(r"^\s*(τ|tau|averaging time|integration time|gate time|t(?=\s*[(\[]\s*[mµμ]?s\b))",
+                 re.IGNORECASE)
 MDEV = re.compile(r"\b(MDEV|MADEV|mod(?:ified)?\.? ?(?:Allan|ADEV|σ))\b", re.IGNORECASE)
 TDEV = re.compile(r"\b(TDEV|time deviation|σ_?x)\b", re.IGNORECASE)
 TOL = 0.02
@@ -276,6 +279,9 @@ class TdevMdev:
                 good = [iv for iv in ivs if iv is not None and iv[0] > 0]
                 if len(good) < 3:
                     continue
+                # τ is a chosen setting, not a measurement: "1 s" means exactly 1 s, not 0.5–1.5
+                tau = (good[0][0] + good[0][1]) / 2
+                good[0] = (tau, tau)
                 (tl, th), (ml, mh), (dl, dh) = [(float(a), float(b)) for a, b in good]
                 pred_lo, pred_hi = tl * ml / SQRT3, th * mh / SQRT3
                 ratios.append((r, cells, dl / pred_hi, dh / pred_lo))

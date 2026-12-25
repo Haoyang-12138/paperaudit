@@ -95,3 +95,19 @@ def test_agent_check_identity_tool(tmp_path) -> None:  # type: ignore[no-untyped
                  values={"best": "0.12", "mean": "0.80", "worst": "0.55", "std": "0.11"})
     assert rs["consistent"] is False and "mean lies outside" in rs["problems"][0]
     assert "error" in tb.call("check_identity", kind="f1", values={"p": "<0.5", "r": "1"})
+
+
+def test_power_law_column_is_not_an_endpoint_outlier() -> None:
+    from paperaudit.detectors.t0.patterns import PatternSequence
+
+    rows = [[str(10 ** k), f"{4.9e-13 * (10 ** k) ** -0.7:.2e}"] for k in range(7)]
+    r = execute(PatternSequence(), ctx(mk(["t (s)", "MDEV"], rows)))
+    assert [f for f in r.findings if "last point" in f.observed or "first point" in f.observed
+            ] == []
+
+
+def test_tdev_with_plain_t_header() -> None:
+    rows = [_row(1, 2.1e-12), _row(10, 7.4e-13), _row(100, 3.0e-13, bad=1.6),
+            _row(1000, 1.6e-13)]
+    r = execute(TdevMdev(), ctx(mk(["t (s)", "MDEV", "TDEV (ps)"], rows)))
+    assert r.n_tested == 4 and len(r.findings) == 1

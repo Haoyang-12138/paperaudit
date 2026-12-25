@@ -233,6 +233,13 @@ class PatternSequence:
                     lg = endpoint_outlier(xs, [math.log(y) for y in ys], 0.0, rel=0)
                     if lg is None or lg[0] != hit[0]:
                         continue
+                    if all(x > 0 for x in xs):
+                        # a power law (Allan deviation against τ = 1, 10, 100 …) is straight
+                        # in log–log
+                        ll = endpoint_outlier([math.log(x) for x in xs],
+                                              [math.log(y) for y in ys], 0.0, rel=0)
+                        if ll is None or ll[0] != hit[0]:
+                            continue
                 i, _v, pred, sc = hit
                 row, cell = vals[i]
                 rest = [y for j, y in enumerate(ys) if j != i]

@@ -46,6 +46,17 @@
   a sliced figure), `overprint` (an image redrawn on an over-printed page), `page_spill` (a
   copy placed at the same position on the neighbouring page); none is compared. Repeated
   images are reported as one group per root cause.
+- Identities checked within printed precision: `domain.run_statistics` (mean/median between
+  best and worst, std ≥ 0, zero std exactly when best = worst, average-rank rows summing to
+  k(k+1)/2), `domain.tdev_mdev` (TDEV = τ·MDEV/√3 up to one unit factor), `recompute.f1_dice`
+  (F1 = 2PR/(P+R), Dice = 2J/(1+J); averaged scores skipped); a `check_identity` agent tool.
+- Code audit reads R and MATLAB; Python leakage inside cross-validation loops.
+- Author-year reference lists and citations ("Surname et al. (2020)") for the provenance hop.
+- `review walk` (one finding at a time), `REPORT.zh.md`, a compare view (side by side,
+  flicker, pixel difference) and a re-run button in `paperaudit ui`; `costs` over a folder of
+  runs with notes for detectors that never ran; `CORPUS.md` lists checks that ran on no paper.
+- `bench inject`: 10 error types (adds SD rows, statistical tests, change columns, exact-fit
+  series, F1, run summaries).
 
 ### Changed
 - Language models no longer only propose: agents investigate, and deterministic code verifies
@@ -59,6 +70,10 @@
   aborted a run on the ledger key; flattened tables of number pairs passed as prose.
 - Defects found by an independent blind run: image self-comparison, polar grids off the origin,
   agreement counted as support, quotes with lost spaces.
+- Numbers in scientific notation: text numbers got a last-place unit of 1e-10 from counting
+  characters (so `9.4 × 10^-13` matched any small value), p values like `3 × 10^-4` were not
+  matched at all, and grid/sequence detectors ignored the exponent of a cell's unit.
+- UI POSTs from another origin are refused.
 - Stale agent passes are rerun when inputs, prompts or tool code change (content-based keys).
 
 ## [0.1.0] - 2026-12-18
