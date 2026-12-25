@@ -61,3 +61,15 @@ def test_descriptive_statistics_mean_column_is_not_a_row_summary() -> None:
     rows2 = [["A", "1.0", "2.0", "3.0", "2.5"], ["B", "2.0", "2.0", "2.0", "2.0"]]
     r2 = execute(RecomputeDerived(), ctx(mk(["M", "Run 1", "Run 2", "Run 3", "Mean"], rows2)))
     assert len(r2.findings) == 1
+
+
+def test_polar_grid_control_by_re_pairing() -> None:
+    import math
+
+    from paperaudit.detectors.t0.patterns import _shuffled_control, polar_grid
+
+    pts = [(100 + r * math.cos(math.radians(45 * k + 10)), 50 + r * math.sin(math.radians(45 * k + 10)))
+           for r in (8.0, 18.0) for k in range(8)]
+    pts = [(round(x, 4), round(y, 4)) for x, y in pts]
+    assert polar_grid(pts, 1e-4)
+    assert _shuffled_control(pts, 1e-4) == 0   # the geometry, not the format, makes the grid
