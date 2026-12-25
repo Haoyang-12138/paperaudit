@@ -18,8 +18,8 @@ def _rules(text: str) -> set[str]:
 @pytest.mark.parametrize("text,rule", [
     ("The time-interval counter resolution is 20 ps. The link shows 1.2 ps RMS jitter.",
      "rms_vs_quantisation"),
-    ("The dataset contains 1000 images. 700 images are used for training, 200 images are used "
-     "for validation and 300 images are used for testing.", "split_sum"),
+    (("The dataset contains 1000 images. 700 images are used for training, 200 images are used "
+     "for validation and 300 images are used for testing."), "split_sum"),
     ("The dataset contains 1000 images. 1200 images are used for training.",
      "train_split_size"),
     ("The sifted key rate is 12 kbps and the secret key rate reaches 15 kbps.", "key_vs_sifted"),
