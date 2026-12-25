@@ -85,6 +85,13 @@ class DupImagesIntra:
         used: set[tuple[int, int]] = set()     # (page, object index): each placement once
         with PdfDocument(pdf) as doc:
             for r in pool:
+                if getattr(r, "parts", None):          # a figure reassembled from strips
+                    from ...extract.images import composite_array
+
+                    arr = composite_array(pdf, r)
+                    if arr is not None:
+                        arrays.append((r.id, r.figure_id, r.page, arr))
+                    continue
                 im, key = _placement(doc.image_objects(r.page), r, used)
                 arr = doc.image_array(r.page, im) if im is not None else None
                 if arr is not None and key is not None:

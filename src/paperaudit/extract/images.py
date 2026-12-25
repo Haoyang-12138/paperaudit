@@ -50,6 +50,7 @@ class ImageRecord:
     features: dict[str, float] = field(default_factory=dict)
     figure_id: str | None = None
     notes: list[str] = field(default_factory=list)
+    parts: list[int] = field(default_factory=list)   # strip indices of a reassembled figure
 
     @property
     def id(self) -> str:
@@ -132,6 +133,136 @@ def _hint(f: dict[str, float]) -> str:
     return "unknown"
 
 
+ABUT_PT = 1.5          # strips closer than this (or overlapping by less) touch
+ALIGN_PT = 2.0         # and share both edges of the other axis within this
+MIN_PARTS = 3
+COMPOSITE_BASE = 10000
+COMPOSITE_MIN_PT = 20.0
+
+
+def _runs(strips: list[ImageRecord]) -> list[list[ImageRecord]]:
+    """Chains of strips that tile one rectangle: horizontal bands stacked top to bottom, or
+    vertical bands side by side, each touching the next and aligned on the other axis."""
+    out: list[list[ImageRecord]] = []
+    for axis in (1, 0):                      # 1: stacked bands (y), 0: side-by-side (x)
+        other = 1 - axis
+        rest = sorted(strips, key=lambda r: r.bbox[axis])
+        used: set[int] = set()
+        for i, r in enumerate(rest):
+            if i in used:
+                continue
+            chain, last = [r], r
+            for j in range(i + 1, len(rest)):
+                q = rest[j]
+                if j in used:
+                    continue
+                touch = abs(q.bbox[axis] - last.bbox[axis + 2]) <= ABUT_PT
+                aligned = (abs(q.bbox[other] - last.bbox[other]) <= ALIGN_PT
+                           and abs(q.bbox[other + 2] - last.bbox[other + 2]) <= ALIGN_PT)
+                if touch and aligned:
+                    chain.append(q)
+                    used.add(j)
+                    last = q
+            if len(chain) >= MIN_PARTS:
+                used.add(i)
+                out.append(chain)
+        strips = [r for r in strips if not any(r is c for ch in out for c in ch)]
+    return out
+
+
+def _stitch(objs: list[Any], parts: list[int], axis: int) -> Any:
+    """Paste the strips' native bitmaps edge to edge (axis 1: stacked, 0: side by side)."""
+    import pypdfium2 as pdfium
+    from PIL import Image
+
+    bitmaps = []
+    for i in parts:
+        try:
+            bitmaps.append(objs[i].get_bitmap(render=False).to_pil().convert("RGB"))
+        except (pdfium.PdfiumError, OSError, ValueError, IndexError):
+            return None
+    if axis == 1:
+        w = max(b.size[0] for b in bitmaps)
+        bitmaps = [b if b.size[0] == w else b.resize((w, max(1, round(b.size[1] * w / b.size[0]))))
+                   for b in bitmaps]
+        img = Image.new("RGB", (w, sum(b.size[1] for b in bitmaps)))
+        y = 0
+        for b in bitmaps:
+            img.paste(b, (0, y))
+            y += b.size[1]
+        return img
+    h = max(b.size[1] for b in bitmaps)
+    bitmaps = [b if b.size[1] == h else b.resize((max(1, round(b.size[0] * h / b.size[1])), h))
+               for b in bitmaps]
+    img = Image.new("RGB", (sum(b.size[0] for b in bitmaps), h))
+    x = 0
+    for b in bitmaps:
+        img.paste(b, (x, 0))
+        x += b.size[0]
+    return img
+
+
+def composite_array(pdf_path: str | Path, rec: ImageRecord) -> Any:
+    """RGB pixels (numpy uint8) of a reassembled figure, stitched again from its strips."""
+    import pypdfium2 as pdfium
+    import pypdfium2.raw as pdfium_c
+
+    if not rec.parts:
+        return None
+    axis = 1 if any("stacked" in n for n in rec.notes) else 0
+    doc = pdfium.PdfDocument(str(pdf_path))
+    try:
+        objs = list(doc[rec.page - 1].get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_IMAGE,)))
+        img = _stitch(objs, rec.parts, axis)
+    finally:
+        doc.close()
+    return None if img is None else np.asarray(img)
+
+
+def _reassemble(pdf_path: str | Path, records: list[ImageRecord]) -> list[ImageRecord]:
+    """Figures sliced into strips (some producers emit a photo as dozens of 1-pt bands) are
+    stitched back from the strips' own pixels, so the figure can be hashed and compared like
+    any other image. The strips keep their role; the composite gets ``parts``."""
+    import pypdfium2 as pdfium
+    import pypdfium2.raw as pdfium_c
+
+    by_page: dict[int, list[ImageRecord]] = defaultdict(list)
+    for r in records:
+        if r.role == "strip" and r.pixel_sha256:
+            by_page[r.page].append(r)
+    if not by_page:
+        return []
+    out: list[ImageRecord] = []
+    doc = pdfium.PdfDocument(str(pdf_path))
+    try:
+        for pno, strips in sorted(by_page.items()):
+            objs = list(doc[pno - 1].get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_IMAGE,)))
+            k = 0
+            for chain in _runs(strips):
+                axis = 1 if chain[0].bbox[3] <= chain[1].bbox[1] + ABUT_PT else 0
+                bbox = (min(r.bbox[0] for r in chain), min(r.bbox[1] for r in chain),
+                        max(r.bbox[2] for r in chain), max(r.bbox[3] for r in chain))
+                if min(bbox[2] - bbox[0], bbox[3] - bbox[1]) < COMPOSITE_MIN_PT:
+                    continue    # still a thin band once joined: a colour bar or a rule
+                img = _stitch(objs, [r.index for r in chain], axis)
+                if img is None:
+                    continue
+
+                rec = ImageRecord(page=pno, index=COMPOSITE_BASE + k, bbox=bbox,
+                                  px_width=img.size[0], px_height=img.size[1],
+                                  pixel_sha256=pixel_digest(img),
+                                  phash={o: phash(v) for o, v in oriented(img).items()},
+                                  features=features(img), parts=[r.index for r in chain])
+                rec.hint = _hint(rec.features)
+                rec.notes.append(f"reassembled from {len(chain)} strips "
+                                 f"({'stacked' if axis == 1 else 'side by side'})")
+                out.append(rec)
+                k += 1
+    finally:
+        doc.close()
+    return out
+
+
 def _slot(bbox: BBox, tol: float = 5.0) -> tuple[int, int, int, int]:
     """Position bucket used to recognise an image placed at the same spot on many pages."""
     x0, y0, x1, y1 = bbox
@@ -170,10 +301,17 @@ def extract_images(pdf_path: str | Path, located: list[Located] | None = None) -
                 area = (bbox[2] - bbox[0]) * (bbox[3] - bbox[1]) / (width * height)
                 in_margin = bbox[3] < MARGIN_BAND * height or bbox[1] > (1 - MARGIN_BAND) * height
                 pw, ph = bbox[2] - bbox[0], bbox[3] - bbox[1]
-                if min(rec.px_width, rec.px_height) < TINY_PX:
+                thin = min(pw, ph) < STRIP_PT or (min(pw, ph) < 12 and
+                                                  max(pw, ph) >= STRIP_ASPECT * min(pw, ph))
+                if thin and max(pw, ph) >= 20 and max(rec.px_width, rec.px_height) >= TINY_PX:
+                    # a band of a sliced figure is few pixels thick but long: tested before the
+                    # tiny rule, else the bands are dropped as decoration and never reassembled
+                    rec.role = "strip"
+                    rec.notes.append("a thin strip of a sliced figure; compared once "
+                                     "reassembled with its neighbours")
+                elif min(rec.px_width, rec.px_height) < TINY_PX:
                     rec.role = "decorative"
-                elif min(pw, ph) < STRIP_PT or (min(pw, ph) < 12 and
-                                                max(pw, ph) >= STRIP_ASPECT * min(pw, ph)):
+                elif thin:
                     rec.role = "strip"
                     rec.notes.append("a thin strip of a sliced figure; strips are not compared")
                 elif min(pw, ph) < GLYPH_PT and pw * ph < GLYPH_AREA_PT2:
@@ -185,6 +323,8 @@ def extract_images(pdf_path: str | Path, located: list[Located] | None = None) -
                 records.append(rec)
     finally:
         doc.close()
+
+    records.extend(_reassemble(pdf_path, records))
 
     # An over-printed page (a review copy drawn two or three times, a few points apart) repeats
     # each image at almost the same place: one placement, not a reuse.
