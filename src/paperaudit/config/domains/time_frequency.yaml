@@ -11,6 +11,20 @@ rules:
     unless: "unwrap"
     note: "time excursions near half a carrier period suggest phase wrapping"
     source: "phase measured modulo 2 pi"
+  rms_vs_quantisation:
+    inputs: [time_deviation_rms_s, counter_resolution_s]
+    check: "time_deviation_rms_s >= counter_resolution_s / 3.4642"
+    unless: "interpolat|averag|dither|sub-?resolution|vernier"
+    severity: minor
+    note: "a single-shot measurement quantised in steps Δ has an RMS error of at least Δ/√12 unless averaging or interpolation is stated"
+    source: "uniform quantisation noise Δ/√12"
+  mdev_vs_adev:
+    inputs: [mdev, adev]
+    check: "mdev <= 1.02*adev"
+    unless: "flicker|random walk|different (?:averaging|τ)"
+    severity: minor
+    note: "for the usual noise types MDEV(τ) does not exceed ADEV(τ) at the same τ (ratio 0.5–1)"
+    source: "MVAR/AVAR ratio for power-law noise"
 quantities:
   time_deviation_rms_s:
     patterns: ["(?P<v>NUM)\\s*(?P<u>fs|ps|ns)\\s*(?:\\(?RMS\\)?|root[- ]mean[- ]square)",
@@ -24,3 +38,10 @@ quantities:
   carrier_hz:
     patterns: ["(?P<v>NUM)\\s*(?P<u>GHz|MHz|kHz)\\s*(?:carrier|signal|reference)"]
     units: {GHz: 1.0e9, MHz: 1.0e6, kHz: 1.0e3}
+  counter_resolution_s:
+    describe: "single-shot resolution of the time-interval counter or TDC"
+    patterns: ["(?:single[- ]shot |time[- ]interval |TDC |counter )resolution (?:of|=|is)?\\s*(?P<v>NUM)\\s*(?P<u>fs|ps|ns)"]
+    units: {fs: 1.0e-15, ps: 1.0e-12, ns: 1.0e-9}
+  mdev:
+    describe: "modified Allan deviation value"
+    patterns: ["(?:modified Allan deviation|MDEV|MADEV)[^.]{0,40}?(?P<v>NUM)"]
