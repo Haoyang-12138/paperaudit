@@ -29,12 +29,13 @@ SETS = ["SetA", "SetB", "SetC", "SetD", "SetE"]
 METRICS = [("PSNR (dB)", (28.0, 38.0), 2), ("Acc. (%)", (60.0, 95.0), 2),
            ("BD-rate (%)", (-60.0, -5.0), 2), ("Error", (0.5, 9.5), 3)]
 TYPES = ("summary", "domain", "dup_row", "stats", "sd_row", "stat_test", "change_col",
-         "formula", "f1", "run_stats")
+         "formula", "f1", "run_stats", "tdev")
 EXPECTED = {"summary": "recompute.derived", "domain": "range.metric_domain",
             "dup_row": "dup.table_rows", "stats": "stats.constraints",
             "sd_row": "recompute.derived", "stat_test": "consistency.stat_tests",
             "change_col": "recompute.change_columns", "formula": "pattern.formula_fit",
-            "f1": "recompute.f1_dice", "run_stats": "domain.run_statistics"}
+            "f1": "recompute.f1_dice", "run_stats": "domain.run_statistics",
+            "tdev": "domain.tdev_mdev"}
 
 
 @dataclass
@@ -250,16 +251,34 @@ def _runs_table(rng: random.Random, kind: str, name: str, hard: bool = False) ->
                                          rows), target, None)
 
 
+def _tdev_table(rng: random.Random, kind: str, name: str, hard: bool = False) -> Sample:
+    """τ, MDEV and TDEV (ps) of a synthetic link; ``tdev`` scales one TDEV by 1.3–2.5."""
+    taus = [10 ** k for k in range(rng.randint(5, 7))]
+    bad = rng.randrange(len(taus)) if kind == "tdev" else -1
+    m0, slope = rng.uniform(1, 9) * 10 ** -rng.randint(11, 13), rng.uniform(-0.9, -0.3)
+    rows, target = [], None
+    for k, tau in enumerate(taus):
+        mdev = m0 * tau ** slope
+        tdev = tau * mdev / 3 ** 0.5 * 1e12
+        if k == bad:
+            tdev *= rng.choice([rng.uniform(1.3, 2.5), 1 / rng.uniform(1.3, 2.5)])
+            target = str(tau)
+        rows.append([str(tau), f"{mdev:.2e}", f"{tdev:.3g}"])
+    caption = "Table 1. Modified Allan deviation and time deviation of the synthetic link."
+    return Sample(name, kind, _table_ops(caption, ["τ (s)", "MDEV", "TDEV (ps)"], rows),
+                  target, None)
+
+
 def generate(n_per_type: int = 20, n_clean: int = 40, seed: int = 0,
              hard: bool = False) -> list[Sample]:
     rng = random.Random(seed)
     out = []
     makers = {"stats": _stats_table, "sd_row": _sd_table, "stat_test": _stat_text,
               "change_col": _change_table, "formula": _series_table, "f1": _prf_table,
-              "run_stats": _runs_table}
+              "run_stats": _runs_table, "tdev": _tdev_table}
     for i in range(n_clean):
         make = [_stats_table, _results_table, _sd_table, _stat_text, _results_table,
-                _change_table, _series_table, _prf_table, _runs_table][i % 9]
+                _change_table, _series_table, _prf_table, _runs_table, _tdev_table][i % 10]
         out.append(make(rng, "clean", f"clean-{i:03d}", hard))
     for kind in TYPES:
         for i in range(n_per_type):

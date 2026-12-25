@@ -279,10 +279,18 @@ with nothing open, listed as negative results together with how deeply they were
   says so). A p value outside the range the rounded statistic allows is minor; a reversed
   significance at 0.05 is major. Rows labelled SD are checked against the sample and the
   population standard deviation of the rows above them.
+* **Identities between printed values.** Some quantities fix others: F1 = 2PR/(P+R) and
+  Dice = 2·IoU/(1+IoU) for one confusion matrix (averaged scores are skipped, since they do not
+  obey these), TDEV = τ·MDEV/√3 (one unit factor shared by the table), and a run summary's
+  mean lies between its best and worst, with a zero standard deviation exactly when best =
+  worst. Average-rank rows of k methods sum to k(k+1)/2. All of these are checked within the
+  printed precision, scientific notation included; agents can run the same checks with
+  `check_identity`.
 * **Hidden text.** Text a reader cannot see (white, or under 1.5 pt) is listed for agents
   (`invisible_text`), and reported when it addresses reviewers or AI tools.
 * **Comparing evidence.** In `paperaudit ui`, a finding with two evidence crops has a compare
-  view: side by side, flicker (hover to alternate) and a pixel difference.
+  view: side by side, flicker (hover to alternate) and a pixel difference. The run page has a
+  re-run button that audits the same PDF again (agent off) so your decisions take effect.
 * **Images that are not compared.** Inline maths set as small images, slices of a figure cut
   into strips, copies drawn again on an over-printed page and copies placed on a neighbouring
   page are recorded with their role (`glyph`, `strip`, `overprint`, `page_spill`) and left out
@@ -308,6 +316,11 @@ with nothing open, listed as negative results together with how deeply they were
 * `paperaudit evalset blind MANIFEST OUT --salt S` and `paperaudit evalset score RUNS KEY` run a
   blind evaluation on papers not used to design rules, reporting false positives on known-negative
   papers, the share of candidates reviewers confirmed, and time per paper.
+
+* `paperaudit bench inject [--hard]` plants one known error in each synthetic paper (ten
+  types) next to clean papers and reports detection and false positives.
+* `paperaudit costs RUNS_OR_FOLDER` lists per-detector time, candidates and review outcomes, and
+  notes detectors that never ran (with the logged reason): their silence is not a pass.
 
 ## 9. Architecture in brief
 
