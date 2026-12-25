@@ -53,3 +53,22 @@ def test_shared_data_author_year() -> None:
     assert set(got) == {"Alder2019", "Birch2020b"}
     assert shared_data_refs("The same link as in [4] was used.") == {
         "4": "The same link as in [4] was used."}
+
+
+def test_doi_broken_across_lines() -> None:
+    from paperaudit.provenance.references import doi_in
+
+    assert doi_in("J. Electrochem. 54 (2024) https://doi.org/10.1007/s10800- 024-02177-x.") \
+        == "10.1007/s10800-024-02177-x"
+    assert doi_in("doi: 10.1016/S0013- 4686(01)00527-8. Accessed 2020") \
+        == "10.1016/S0013-4686(01)00527-8"
+    assert doi_in("doi: 10.1000/abc.def. Nature Commun. 3") == "10.1000/abc.def"
+    assert doi_in("no identifier here") is None
+
+
+def test_known_dois_include_joined_line_breaks() -> None:
+    from paperaudit.synth.extras import known_dois, unknown_dois
+
+    known = known_dois("see https://doi.org/10.1007/s10800-\n024-02177-x for details")
+    assert "10.1007/s10800-024-02177-x" in known
+    assert unknown_dois("Reference: 10.1007/s10800-024-02177-x.", known) == []

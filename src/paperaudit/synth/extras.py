@@ -28,8 +28,12 @@ def known_dois(*sources: str | Path) -> set[str]:
                      if s.is_dir() else [])
         else:
             texts = [s]
+        from ..provenance.references import dois_in
+
         for t in texts:
             out |= {d.rstrip(".,;)").lower() for d in DOI.findall(t)}
+            # a DOI broken at a line end is known in its joined form too
+            out |= {d.lower() for d in dois_in(t)}
     return out
 
 

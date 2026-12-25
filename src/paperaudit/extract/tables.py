@@ -740,7 +740,27 @@ def extract_tables(layout: DocumentLayout, located: list[Located],
             part.notes.append(f"a second table labelled {tid!r}; kept separately")
         tables.append(part)
         by_label.setdefault(tid, part)
+    _document_decimal_comma(tables)
     return tables
+
+
+def _document_decimal_comma(tables: list[Table]) -> None:
+    """A document whose other tables write decimals with commas makes "1,234" ambiguous in a
+    table that only has three-digit comma groups (1.234 or 1234?): those cells are marked
+    extraction_uncertain instead of being read as thousands."""
+    from .numparse import DECIMAL_COMMA
+
+    if not any(any("decimal commas" in n for n in t.notes) for t in tables):
+        return
+    for t in tables:
+        if any("decimal commas" in n for n in t.notes):
+            continue
+        for r in t.rows:
+            for c in r.cells[1:]:
+                if c.status == "ok" and c.raw and DECIMAL_COMMA.match(c.raw.strip()):
+                    c.status = "extraction_uncertain"
+                    c.notes.append("other tables of this document use decimal commas: "
+                                   "'1,234' may mean 1.234")
 
 
 def _append_continuation(prev: Table, part: Table) -> None:
