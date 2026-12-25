@@ -44,3 +44,18 @@ def test_ids_decisions_roots_and_refuter(tmp_path):
     assert "CONTESTED" in avg.extra["flags"] and avg.extra["require_human"]
     report = (out / "report" / "REPORT.md").read_text("utf-8")
     assert "**1 favour the authors**" in report and "Human decisions applied: 1" in report
+
+
+def test_direction_summary_lists_both_directions():
+    from paperaudit.detectors.tablekit import new_finding
+    from paperaudit.models import Anchor, IntentTag
+    from paperaudit.review.triage import RootCause, direction_summary
+
+    def f(tag):
+        return new_finding("D", "x", anchors=[Anchor(doc_id="D", locator="t", verbatim="")],
+                           observed="o", expected="e", intent_tags=[tag] if tag else [])
+
+    roots = [RootCause("a", [f(IntentTag.D)]), RootCause("b", [f(IntentTag.D_neg)]),
+             RootCause("c", [f(IntentTag.D), f(IntentTag.D_neg)]), RootCause("d", [f(None)])]
+    assert direction_summary(roots) == {"favours": 1, "against": 1, "mixed": 1, "unknown": 1,
+                                        "benign_evidence": 0}

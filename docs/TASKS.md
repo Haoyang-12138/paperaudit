@@ -3,7 +3,7 @@
 > 本文件由 `scripts/gen_tasks_md.py` 从 `docs/tasks.yaml` 生成，请勿手改。
 > 修改任务请编辑 `docs/tasks.yaml`，然后重新生成。
 
-共 113 项：✅ 已完成 32 · 🟡 部分完成 81 · ⬜ 未开始 0
+共 113 项：✅ 已完成 34 · 🟡 部分完成 79 · ⬜ 未开始 0
 
 规模：S ≤ 1 天 · M 2–4 天 · L ≥ 1 周
 
@@ -13,7 +13,7 @@
 |---|---|---:|---:|
 | M0 基础设施 | 仓库、CI、协作规范、私有回归测试框架就绪 | 9 | 7 |
 | M-a 获取与抽取 | 能把一篇论文可靠地变成带锚点的账本数据；抽取准确率有基准 | 21 | 9 |
-| M-b 单篇深审 | 对一篇论文端到端跑出 findings 与报告（api 与 agent-hosted 两种模式）。2026-12-24 起：本里程碑的检测器与 LLM 任务同时作为 M-g 中 agent 的底线检查和工具 | 34 | 12 |
+| M-b 单篇深审 | 对一篇论文端到端跑出 findings 与报告（api 与 agent-hosted 两种模式）。2026-12-24 起：本里程碑的检测器与 LLM 任务同时作为 M-g 中 agent 的底线检查和工具 | 34 | 14 |
 | M-c 溯源与跨文档 | 单跳溯源 + 手动指定论文集的跨文档指纹比对 + P 维度判定 | 15 | 1 |
 | M-d 扩展调查与界面 | 人工把关的作者/课题组扩展；本地 Web 界面 | 8 | 1 |
 | M-g Agent 调查与组内全面审计 | 由 agent 主导调查（每篇底线 + agent 初筛 → 有疑点再深挖），代码核验证据；组里每篇论文都查内部问题，并做组层面综合（见 HANDOVER.md 2.1） | 10 | 0 |
@@ -428,7 +428,7 @@ pdfplumber 的 curves/lines/rects 读矢量路径；坐标轴与刻度文字定�
 | 🟡 | [UND-01](#und-01) | Claim card | M | LLM-01, LLM-03, LLM-04 | understand |
 | 🟡 | [UND-02](#und-02) | 表格与曲线语义标注 | M | UND-01, LED-02 | understand |
 | 🟡 | [UND-03](#und-03) | 实验身份抽取 | M | UND-02 | understand |
-| 🟡 | [UND-04](#und-04) | 指标本体检查 | S | UND-02 | understand, domain |
+| ✅ | [UND-04](#und-04) | 指标本体检查 | S | UND-02 | understand, domain |
 | ✅ | [DET-00](#det-00) | range.metric_domain | S | — | detector |
 | 🟡 | [DET-01](#det-01) | recompute.derived：派生量重算 | M | UND-02 | detector |
 | 🟡 | [DET-02](#det-02) | physics.bounds：物理与资源约束引擎 | M | UND-02 | detector, domain |
@@ -447,7 +447,7 @@ pdfplumber 的 curves/lines/rects 读矢量路径；坐标轴与刻度文字定�
 | ✅ | [REV-03](#rev-03) | Adjudicator：规则引擎 | M | — | review |
 | 🟡 | [REV-04](#rev-04) | 人工分诊 CLI | M | REV-03 | review, ui |
 | 🟡 | [SYN-01](#syn-01) | Root cause 合并 | M | REV-03 | synthesis |
-| 🟡 | [SYN-02](#syn-02) | 意图维度与方向统计 | M | SYN-01 | synthesis |
+| ✅ | [SYN-02](#syn-02) | 意图维度与方向统计 | M | SYN-01 | synthesis |
 | 🟡 | [SYN-03](#syn-03) | REPORT.md 与 report.json | M | SYN-02 | synthesis, docs |
 | ✅ | [SYN-04](#syn-04) | 证据包 | M | SYN-03, LED-03 | synthesis |
 | ✅ | [SYN-05](#syn-05) | 索取原始数据信件草稿 | S | SYN-03 | synthesis, ethics, good-first-issue |
@@ -549,9 +549,9 @@ sample / material / instrument / distance / temperature / date / run，写入 id
 
 ### UND-04
 
-**指标本体检查** （🟡 partial · 规模 S）
+**指标本体检查** （✅ done · 规模 S）
 
-同名不同义的指标（如 mIoU 与类别平均准确率）；与 metrics.yaml 对齐。 已完成 v1（metric.ontology）：表头指标与图注/引用句中可混淆指标（IoU vs 准确率、PSNR 变体、ADEV vs MDEV/TDEV、mAP vs AP50）同时出现时提示。
+同名不同义的指标（如 mIoU 与类别平均准确率）；与 metrics.yaml 对齐。 已完成 v1（metric.ontology）：表头指标与图注/引用句中可混淆指标（IoU vs 准确率、PSNR 变体、ADEV vs MDEV/TDEV、mAP vs AP50）同时出现时提示。 6h 第 6 轮：验收已满足——指标混用（如 mIoU 与类别平均准确率）作为 metric.ontology 提示而非数值矛盾，见 tests/test_benchmarks.py::test_metric_ontology
 
 验收标准：
 
@@ -658,7 +658,7 @@ min ≤ mean ≤ max；标准差上界的一组不等式（样本/总体两种�
 
 **dup.curves_intra：同文曲线两两比对** （🟡 partial · 规模 M）
 
-公共网格重采样后逐点比较；阳性对照（同一数据合法画两次）与阴性对照；报告吻合点数。 已完成 v1：已标定矢量曲线两两比对（按 x 匹配，容差 1.5 个 PDF 点的分辨率，≥90% 且 ≥5 点吻合）；同一面板内线与其标记不比。私有 39 篇 375 对，0 误报。 v2：位图数字化曲线也参与比对；标记曲线的局部吻合（在共同 x 上，扣除两面板标定的公共偏移后 ≥4 个不同值的点重合，且其余点明显分开——逐渐收敛的曲线不算），并以同文其他标记曲线对为阴性对照报告最大偶然重合数；整条曲线在标定偏移内一致也算整体复制。待做：时间平移/缩放后的复制、跨文档（FP-02）。
+公共网格重采样后逐点比较；阳性对照（同一数据合法画两次）与阴性对照；报告吻合点数。 已完成 v1：已标定矢量曲线两两比对（按 x 匹配，容差 1.5 个 PDF 点的分辨率，≥90% 且 ≥5 点吻合）；同一面板内线与其标记不比。私有 39 篇 375 对，0 误报。 v2：位图数字化曲线也参与比对；标记曲线的局部吻合（在共同 x 上，扣除两面板标定的公共偏移后 ≥4 个不同值的点重合，且其余点明显分开——逐渐收敛的曲线不算），并以同文其他标记曲线对为阴性对照报告最大偶然重合数；整条曲线在标定偏移内一致也算整体复制。待做：时间平移/缩放后的复制、跨文档（FP-02）。 6h 第 6 轮：同文曲线的缩放复制——共享 x 位置 ≥10 处、y_b = k·y_a + c（k ≠ 1）且残差不超过绘图分辨率的 1.5 倍、并且曲线本身有噪声（二阶差分中位数 > 3 倍分辨率；光滑曲线可能本来就成比例，排除）时记 minor（单位换算/归一化为良性解释）；y 范围不必重叠；已按整条或部分匹配报告的对不重复；测试
 
 验收标准：
 
@@ -774,9 +774,9 @@ rules.yaml 中每条规则对应一个具名函数（不用 eval）；版本戳�
 
 ### SYN-02
 
-**意图维度与方向统计** （🟡 partial · 规模 M）
+**意图维度与方向统计** （✅ done · 规模 M）
 
-D / D- / P / G / R / E 标签；按 root cause 统计有利与不利于作者的数量；不做显著性检验。 已完成 v1：按 root cause 统计有利/不利/混合/未知，并单列“正文证据显示是排印错误”的根因；报告“是否故意”一节保持空白。 2026-12-24 方向调整：意图维度与方向统计扩展到组层面：跨论文、跨学生的复现与方向（AGT-07）。
+D / D- / P / G / R / E 标签；按 root cause 统计有利与不利于作者的数量；不做显著性检验。 已完成 v1：按 root cause 统计有利/不利/混合/未知，并单列“正文证据显示是排印错误”的根因；报告“是否故意”一节保持空白。 2026-12-24 方向调整：意图维度与方向统计扩展到组层面：跨论文、跨学生的复现与方向（AGT-07）。 6h 第 6 轮：验收已满足——REPORT.md 的“按根因的方向”一节与 report.json 同时列出有利、不利、混合、未知四类（组层面同样统计，见 AGT-07）；新增 test_direction_summary_lists_both_directions
 
 验收标准：
 

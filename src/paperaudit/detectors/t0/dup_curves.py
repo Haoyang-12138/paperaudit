@@ -258,6 +258,11 @@ class DupCurvesIntra:
                         extra={"shift": r.shift, "offset": r.offset,
                                "residual_corr": r.residual_corr, "controls": r.controls}))
         tested += n_shift
+        reported = {frozenset((f.anchors[0].locator, f.anchors[1].locator)) for f in findings
+                    if len(f.anchors) >= 2}
+        n_scaled, scaled = self._scaled_copies(ctx, curves, reported)
+        tested += n_scaled
+        findings += scaled
         for a, b, pm in partial:
             xs = ", ".join(f"{x:.3g}" for x in pm["x"])
             findings.append(new_finding(
@@ -278,7 +283,68 @@ class DupCurvesIntra:
             ))
         return make_run(self, ctx.doc_id, tested, findings,
                         "pairs of calibrated curves (vector or digitised raster) with ≥5 "
-                        "points: whole-curve matches, and partial matches split from the rest")
+                        "points: whole-curve matches, and partial matches split from the rest; "
+                        "rescaled copies of noisy curves (≥10 shared x)")
+
+    def _scaled_copies(self, ctx: DetectorContext, curves: list[Any],
+                       reported: set[frozenset[str]]) -> tuple[int, list[Any]]:
+        tested, out = 0, []
+        for i, a in enumerate(curves):
+            for b in curves[i + 1:]:
+                # y ranges need not overlap (that is the point of a rescaled copy)
+                if _expected_pair(a, b) or a.x_scale != b.x_scale or a.y_scale != b.y_scale:
+                    continue
+                key = frozenset((_anchor(ctx.doc_id, a).locator, _anchor(ctx.doc_id, b).locator))
+                if key in reported:
+                    continue
+                tested += 1
+                m = scaled_copy(a, b)
+                if m is None:
+                    continue
+                out.append(new_finding(
+                    ctx.doc_id, self.id, category=Category.data_reuse, severity=Severity.minor,
+                    anchors=[_anchor(ctx.doc_id, a), _anchor(ctx.doc_id, b)],
+                    observed=(f"{b.id} equals {m['k']:.4g} × {a.id} + {m['c']:.4g} at all "
+                              f"{m['n']} shared x positions (largest residual "
+                              f"{m['max_resid']:.3g}, within plot resolution), noise included"),
+                    expected="two measured series do not share their noise point for point",
+                    benign_explanations_tried=[("smooth (noise-free) curves excluded: a "
+                                                "proportional physical relation is possible"),
+                                               BENIGN],
+                    missing=["is one series the other in different units or normalised?",
+                             "compare both panels on the page render"],
+                    extra=m,
+                ))
+        return tested, out
+
+
+SCALED_MIN = 10
+
+
+def scaled_copy(a: Any, b: Any) -> dict[str, float] | None:
+    """b = k·a + c point for point on the shared x positions (k ≠ 1), exact to the plotting
+    resolution, for curves that are not smooth (their second differences exceed the
+    resolution: noise, which a proportional physical relation would not reproduce)."""
+    import numpy as np
+
+    pts = aligned(a, b)
+    if len(pts) < SCALED_MIN or a.y_scale == "log" or b.y_scale == "log":
+        return None
+    ya = np.array([p[1] for p in pts])
+    yb = np.array([p[2] for p in pts])
+    if np.ptp(ya) == 0:
+        return None
+    k, c = np.polyfit(ya, yb, 1)
+    if abs(k - 1) < 0.02 or abs(k) < 1e-9:
+        return None
+    resid = np.abs(yb - (k * ya + c))
+    res_b = max(float(b.y_res or 0), abs(k) * float(a.y_res or 0))
+    if res_b <= 0 or resid.max() > 1.5 * res_b:
+        return None
+    rough = np.abs(np.diff(ya, 2))
+    if float(np.median(rough)) <= 3 * float(a.y_res or 0):
+        return None            # smooth curves may simply be proportional
+    return {"k": float(k), "c": float(c), "n": len(pts), "max_resid": float(resid.max())}
 
 
 def _coincidences(a: Any, b: Any) -> int:
