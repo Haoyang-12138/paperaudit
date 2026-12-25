@@ -24,7 +24,9 @@ from typing import Any
 from ..models import Anchor, Category, Finding, Severity, Status
 
 NUM = r"[-−]?\d*\.?\d+"
-P = r"p\s*(?P<rel>[=<>≤≥]|<=|>=)\s*(?P<p>0?\.\d+|1(?:\.0+)?)"
+SCI_P = (r"\d(?:\.\d+)?\s*(?:[×x·]\s*10\s*\^?\s*[−-]\s*\d+|[eE]\s*[−-]\s*\d+)"
+         r"|10\s*\^?\s*[−-]\s*\d+")
+P = (r"p\s*(?P<rel>[=<>≤≥]|<=|>=)\s*(?P<p>" + SCI_P + r"|0?\.\d+(?!\d)|1(?:\.0+)?(?!\d|\.\d))")
 PATTERNS = {
     "t": re.compile(rf"\bt\s*\(\s*(?P<d1>\d+(?:\.\d+)?)\s*\)\s*=\s*(?P<v>{NUM})\s*,\s*{P}", re.IGNORECASE),
     "F": re.compile(rf"\bF\s*\(\s*(?P<d1>\d+)\s*,\s*(?P<d2>\d+(?:\.\d+)?)\s*\)\s*=\s*"
@@ -133,6 +135,21 @@ def _half(raw: str) -> float:
     return 0.5 * 10 ** -dec
 
 
+def _p_reported(raw: str) -> tuple[float, float]:
+    """Reported p and half its last-place unit; scientific notation ('3 × 10^-4', '2.1e-5',
+    '10−6') through the number parser, so the unit is 10^-5 for '3 × 10^-4', not 1."""
+    if not re.search(r"10\s*\^?\s*[−-]|[eE]\s*[−-]", raw):
+        return float(raw), _half(raw)
+    from ..extract.numparse import parse_number
+
+    norm = re.sub(r"^10", "1 × 10", raw.strip()) if raw.strip().startswith("10") else raw
+    pn = parse_number(norm.replace("·", "×"))
+    iv = pn.interval() if pn.value is not None else None
+    if pn.value is None or iv is None:
+        raise ValueError(raw)
+    return float(pn.value), float(iv[1] - iv[0]) / 2
+
+
 def _p_range(kind: str, raw: str, d1: float | None, d2: float | None,
              tails: int) -> tuple[float, float]:
     v = abs(float(raw.replace("−", "-")))
@@ -147,8 +164,7 @@ def check(kind: str, m: re.Match[str], tails: int) -> dict[str, Any] | None:
     d2 = float(m.group("d2")) if "d2" in m.groupdict() and m.group("d2") else None
     lo, hi = _p_range(kind, m.group("v"), d1, d2, tails)
     rel = m.group("rel").replace("<=", "≤").replace(">=", "≥")
-    pr = float(m.group("p"))
-    ph = _half(m.group("p"))
+    pr, ph = _p_reported(m.group("p"))
     if rel == "=":
         ok = not (hi < pr - ph or lo > pr + ph)
         claimed_sig, actual_sig = pr < 0.05, hi < 0.05
@@ -174,8 +190,11 @@ def apply(doc_id: str, text: str) -> tuple[list[Finding], int]:
         for m in pat.finditer(flat):
             ctx = flat[max(0, m.start() - 200): m.end() + 60]
             tails = 1 if ONE_TAILED.search(ctx) and kind in ("t", "r", "z") else 2
+            try:
+                r = check(kind, m, tails)
+            except ValueError:      # a value the parser cannot read: not tested
+                continue
             tested += 1
-            r = check(kind, m, tails)
             if r is None:
                 continue
             what = m.group(0)

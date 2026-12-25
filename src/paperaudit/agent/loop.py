@@ -46,7 +46,8 @@ Useful checks, not a script: summary rows and stated improvements against the ro
 summarise (compute); numbers in the text against the tables and figures they cite; the same
 values or curves elsewhere in the group (search_value, search_curve) and what each paper says
 they are (get_identity); reported statistical tests against their statistic and degrees of
-freedom (recompute_test); text a reader cannot see (invisible_text). When a cross-paper match is undetermined because a paper states the
+freedom (recompute_test); F1, Dice, TDEV and best/mean/worst summaries against their
+own inputs (check_identity); text a reader cannot see (invisible_text). When a cross-paper match is undetermined because a paper states the
 item's identity only in words the rules cannot read (a sample code, a data set, a set-up),
 record it with record_identity, quoting the sentence that names the figure or table. Ask for
 missing material (SI, raw data) with request_file rather than guessing.

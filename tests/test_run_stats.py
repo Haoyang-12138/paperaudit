@@ -69,3 +69,29 @@ def test_tdev_row_off() -> None:
             _row(1000, 1.6e-13)]
     n, f = _td(rows)
     assert n == 4 and len(f) == 1 and "'" in f[0] and "1.6" in f[0]
+
+
+def test_cell_unit_includes_exponent() -> None:
+    from decimal import Decimal
+
+    from paperaudit.detectors.tablekit import cell_unit
+
+    t = mk(["k", "a", "b"], [["r", "2.1E-13", "12.50"]])
+    a, b = t.rows[0].cells[1], t.rows[0].cells[2]
+    assert cell_unit(a) == Decimal("1E-14") and cell_unit(b) == Decimal("0.01")
+
+
+def test_agent_check_identity_tool(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from paperaudit.agent.tools import Toolbox
+
+    tb = Toolbox({}, tmp_path / "inv" / "log.jsonl")
+    assert tb.call("check_identity", kind="f1",
+                   values={"p": "0.80", "r": "0.60", "f1": "0.69"})["consistent"] is True
+    assert tb.call("check_identity", kind="f1",
+                   values={"p": "0.70", "r": "0.65", "f1": "0.74"})["consistent"] is False
+    assert tb.call("check_identity", kind="dice",
+                   values={"iou": "60.0", "dice": "80.0"})["consistent"] is False
+    rs = tb.call("check_identity", kind="run_stats",
+                 values={"best": "0.12", "mean": "0.80", "worst": "0.55", "std": "0.11"})
+    assert rs["consistent"] is False and "mean lies outside" in rs["problems"][0]
+    assert "error" in tb.call("check_identity", kind="f1", values={"p": "<0.5", "r": "1"})

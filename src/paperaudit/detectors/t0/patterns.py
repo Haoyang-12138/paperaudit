@@ -35,7 +35,7 @@ from typing import Any
 from ...extract.numparse import parse_number
 from ...models import Category, DetectorRun, IntentTag, Severity, Tier
 from ..base import DetectorContext, register
-from ..tablekit import cell_anchor, make_run, new_finding
+from ..tablekit import cell_anchor, cell_unit, make_run, new_finding
 
 SIMS = 20000
 P_SEQ = 1e-3
@@ -139,7 +139,10 @@ class PatternSequence:
                 if len(cells) != len(rows) or any(x.status != "ok" or x.value is None
                                                   or x.decimals is None for x in cells):
                     continue
-                unit = Decimal(10) ** -max(x.decimals for x in cells if x.decimals is not None)
+                units = [u for u in (cell_unit(x) for x in cells) if u is not None]
+                if len(units) != len(cells):
+                    continue
+                unit = min(units)
                 p = sawtooth_p([x.value for x in cells], unit)
                 tested += 1
                 if p is not None and p < P_SEQ:
@@ -375,15 +378,16 @@ class PatternGrid:
                 continue
             cx, cy = _col(t, r"^x\b"), _col(t, r"^y\b")
             if cx and cy:
-                pts, decs = [], []
+                pts, units = [], []
                 for r in t.rows:
                     a, b = r.cells[cx], r.cells[cy]
                     if a.value is not None and b.value is not None and a.status == b.status \
                             == "ok":
                         pts.append((float(a.value), float(b.value)))
-                        decs += [a.decimals or 0, b.decimals or 0]
+                        units += [float(u) for u in (cell_unit(a), cell_unit(b))
+                                  if u is not None]
                 tested += 1
-                hit = polar_grid(pts, 10.0 ** -max(decs)) if pts else None
+                hit = polar_grid(pts, min(units)) if pts and units else None
                 if hit:
                     findings.append(self._finding(ctx, t, cx, hit[1]))
             vectors, anchor_col = _direction_vectors(t)
