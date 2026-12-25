@@ -10,6 +10,46 @@ from pathlib import Path
 from typing import Any
 
 
+def expand(paths: list[Path]) -> list[Path]:
+    """A run directory, or a folder holding many runs (any depth): every directory with a
+    ``logs/audit_run.jsonl`` or a ``findings.json``."""
+    out: list[Path] = []
+    for p in paths:
+        if (p / "logs" / "audit_run.jsonl").exists() or (p / "findings.json").exists():
+            out.append(p)
+            continue
+        found = {q.parent.parent for q in p.rglob("logs/audit_run.jsonl")}
+        found |= {q.parent for q in p.rglob("findings.json")}
+        out.extend(sorted(found))
+    return list(dict.fromkeys(out))
+
+
+MIN_RUNS = 5        # below this, say nothing about a detector
+MIN_REVIEWS = 3
+NOISY_FP = 0.5      # share of reviewed candidates called false positive
+SLOW_S = 5.0        # seconds per run
+
+
+def advice(stats: dict[str, dict[str, Any]]) -> list[str]:
+    """Plain-text hints for moving detectors between tiers. Fixed thresholds, no model."""
+    out = []
+    for det, s in sorted(stats.items()):
+        runs = s.get("runs", 0) or 0
+        conf, fp = s.get("review_confirmed", 0), s.get("review_false_positive", 0)
+        if runs >= MIN_RUNS and s.get("not_run", 0) == runs:
+            out.append(f"{det}: never ran in {runs:.0f} runs — prerequisites never met; "
+                       "check what it needs before relying on its silence")
+        elif runs >= MIN_RUNS and s.get("tested", 0) == 0 and s.get("candidates", 0) == 0:
+            out.append(f"{det}: ran {runs:.0f} times but tested 0 records")
+        if conf + fp >= MIN_REVIEWS and fp / (conf + fp) >= NOISY_FP:
+            out.append(f"{det}: {fp:.0f} of {conf + fp:.0f} reviewed candidates were false "
+                       "positives — tighten it or lower its default severity")
+        if runs >= MIN_RUNS and s.get("seconds", 0) / runs >= SLOW_S:
+            out.append(f"{det}: {s['seconds'] / runs:.1f} s per run — candidate for a later "
+                       "tier or for running only on escalated papers")
+    return out
+
+
 def collect(run_dirs: list[Path]) -> dict[str, dict[str, Any]]:
     stats: dict[str, dict[str, Any]] = defaultdict(lambda: defaultdict(float))
     for d in run_dirs:

@@ -28,10 +28,12 @@ METHODS = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta"]
 SETS = ["SetA", "SetB", "SetC", "SetD", "SetE"]
 METRICS = [("PSNR (dB)", (28.0, 38.0), 2), ("Acc. (%)", (60.0, 95.0), 2),
            ("BD-rate (%)", (-60.0, -5.0), 2), ("Error", (0.5, 9.5), 3)]
-TYPES = ("summary", "domain", "dup_row", "stats", "sd_row", "stat_test")
+TYPES = ("summary", "domain", "dup_row", "stats", "sd_row", "stat_test", "change_col",
+         "formula")
 EXPECTED = {"summary": "recompute.derived", "domain": "range.metric_domain",
             "dup_row": "dup.table_rows", "stats": "stats.constraints",
-            "sd_row": "recompute.derived", "stat_test": "consistency.stat_tests"}
+            "sd_row": "recompute.derived", "stat_test": "consistency.stat_tests",
+            "change_col": "recompute.change_columns", "formula": "pattern.formula_fit"}
 
 
 @dataclass
@@ -176,13 +178,47 @@ def _stat_text(rng: random.Random, kind: str, name: str, hard: bool = False) -> 
     return Sample(name, kind, ops, None, None)
 
 
+def _change_table(rng: random.Random, kind: str, name: str, hard: bool = False) -> Sample:
+    """Baseline, proposed and an improvement (%) column; ``change_col`` misprints one row."""
+    cases = [f"Case{k}" for k in range(1, rng.randint(5, 8))]
+    rows, target = [], None
+    bad = rng.randrange(len(cases)) if kind == "change_col" else -1
+    for k, c in enumerate(cases):
+        base = round(rng.uniform(20, 80), 2)
+        new = round(base * rng.uniform(0.55, 0.9), 2)
+        imp = (base - new) / base * 100
+        if k == bad:
+            imp += rng.choice([-1, 1]) * rng.uniform(4, 9)
+            target = c
+        rows.append([c, _fmt(base, 2), _fmt(new, 2), _fmt(imp, 2)])
+    caption = "Table 1. Run time of the synthetic solver before and after the change."
+    header = ["Case", "Baseline (s)", "Ours (s)", "Improvement (%)"]
+    return Sample(name, kind, _table_ops(caption, header, rows), target, None)
+
+
+def _series_table(rng: random.Random, kind: str, name: str, hard: bool = False) -> Sample:
+    """A property measured along a temperature axis; ``formula`` writes values that lie exactly
+    on a line (as if computed), the clean version adds measurement scatter."""
+    temps = [20 + 40 * k for k in range(rng.randint(6, 9))]
+    a, b = rng.uniform(1.0, 3.0), rng.uniform(0.004, 0.02)
+    noise = 0.0 if kind == "formula" else rng.uniform(0.02, 0.05)
+    vals = [a + b * t + rng.gauss(0, noise) for t in temps]
+    rows = [[f"S{k + 1}", str(t), _fmt(v, 4)] for k, (t, v) in enumerate(zip(temps, vals,
+                                                                            strict=True))]
+    caption = "Table 1. Resistance of the synthetic samples versus temperature."
+    return Sample(name, kind, _table_ops(caption, ["Sample", "T (K)", "R (Ohm)"], rows),
+                  None, None)
+
+
 def generate(n_per_type: int = 20, n_clean: int = 40, seed: int = 0,
              hard: bool = False) -> list[Sample]:
     rng = random.Random(seed)
     out = []
-    makers = {"stats": _stats_table, "sd_row": _sd_table, "stat_test": _stat_text}
+    makers = {"stats": _stats_table, "sd_row": _sd_table, "stat_test": _stat_text,
+              "change_col": _change_table, "formula": _series_table}
     for i in range(n_clean):
-        make = [_stats_table, _results_table, _sd_table, _stat_text, _results_table][i % 5]
+        make = [_stats_table, _results_table, _sd_table, _stat_text, _results_table,
+                _change_table, _series_table][i % 7]
         out.append(make(rng, "clean", f"clean-{i:03d}", hard))
     for kind in TYPES:
         for i in range(n_per_type):
