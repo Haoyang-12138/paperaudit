@@ -51,3 +51,25 @@ def test_panel_crop_reuse_is_found():
     tested, ms = panel_matches(imgs)
     assert tested == 3 and len(ms) == 1
     assert {ms[0]["a"].image_id, ms[0]["b"].image_id} == {"img1"} and ms[0]["scale"] != 1.0
+
+
+def test_repeated_image_pairs_are_one_group() -> None:
+    from paperaudit.detectors.t0.dup_images import merge_groups
+    from paperaudit.detectors.tablekit import new_finding
+    from paperaudit.models import Anchor, Category, Severity, Status
+
+    def pair(a: str, b: str, sev: Severity, status: Status = Status.candidate) -> object:
+        return new_finding("D", "dup.images_intra.v1", category=Category.data_reuse,
+                           status=status, severity=sev,
+                           anchors=[Anchor(doc_id="D", locator=f"Fig. 1 {a}", verbatim=""),
+                                    Anchor(doc_id="D", locator=f"Fig. 1 {b}", verbatim="")],
+                           observed=f"{a} and {b}", expected="x")
+
+    fs = [pair("p1-img0", "p1-img1", Severity.minor), pair("p1-img1", "p1-img2", Severity.major),
+          pair("p1-img0", "p1-img2[0,1]", Severity.minor), pair("p3-img5", "p4-img1", Severity.minor),
+          pair("p2-img0", "p2-img1", Severity.info, Status.explained_benign)]
+    out = merge_groups("D", "dup.images_intra.v1", fs)
+    groups = [f for f in out if f.extra.get("images")]
+    assert len(out) == 3 and len(groups) == 1
+    g = groups[0]
+    assert g.extra["images"] == ["p1-img0", "p1-img1", "p1-img2"] and g.severity == Severity.major

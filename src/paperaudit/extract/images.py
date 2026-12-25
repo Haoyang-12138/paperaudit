@@ -207,6 +207,20 @@ def extract_images(pdf_path: str | Path, located: list[Located] | None = None) -
                                "(over-printed page)")
                 break
 
+    # Some producers also place (clipped, invisible) copies of a neighbouring page's images at
+    # the same position: identical pixels at the same place on adjacent pages are one image.
+    for i, r in enumerate(records):
+        if not r.pixel_sha256 or r.role != "content":
+            continue
+        for q in records[:i]:
+            if q.pixel_sha256 == r.pixel_sha256 and abs(q.page - r.page) == 1 \
+                    and q.role == "content" \
+                    and max(abs(a - b) for a, b in zip(q.bbox, r.bbox, strict=True)) <= OVERPRINT_PT:
+                r.role = "page_spill"
+                r.notes.append(f"identical to image {q.index} of page {q.page} at the same "
+                               "position (a copy placed on the neighbouring page)")
+                break
+
     # A logo repeats the same pixels at the same place on most pages. The same pixels at
     # different places or sizes are a possible figure reuse and must stay "content".
     pages_by_slot: dict[tuple[str, tuple[int, int, int, int]], set[int]] = defaultdict(set)

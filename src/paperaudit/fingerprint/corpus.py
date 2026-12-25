@@ -306,7 +306,7 @@ def _images(p: Paper) -> list[tuple[str, int | None, str | None, int | None]]:
             pages_of[r[2]].add(r[1] or 0)
     out = []
     for iid, page, sha, ph, role, bbox_json in rows:
-        if (role or "") in ("chart_like", "logo", "decorative", "glyph", "strip", "overprint"):
+        if (role or "") in ("chart_like", "logo", "decorative", "glyph", "strip", "overprint", "page_spill"):
             continue
         try:
             x0, y0, x1, y1 = (float(v) for v in _json.loads(bbox_json or "[]"))

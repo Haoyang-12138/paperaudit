@@ -9,6 +9,7 @@ the finding lists that as the explanation to check. Panel-level (cropped) reuse 
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from ...models import Anchor, Category, DetectorRun, Severity, Status, Tier
@@ -63,6 +64,7 @@ class DupImagesIntra:
                 extra={"distance": p.distance, "orientation": p.orientation, "exact": p.exact},
             ))
         p_tested, p_note = self._panels(ctx, pool, findings, {(p.a, p.b) for p in pairs})
+        findings = merge_groups(ctx.doc_id, self.id, findings)
         return make_run(self, ctx.doc_id, n * (n - 1) // 2 + p_tested, findings,
                         f"{n} experimental-looking whole images compared pairwise "
                         f"(8 orientations); {p_note}")
@@ -116,6 +118,63 @@ class DupImagesIntra:
                 extra={k: v for k, v in m.items() if k not in ("a", "b")},
             ))
         return tested, f"{tested} panel pairs compared (ORB + RANSAC)"
+
+
+SEV_RANK = {Severity.info: 0, Severity.minor: 1, Severity.major: 2, Severity.critical: 3}
+
+
+def _image_of(anchor: Any) -> str:
+    """The image an anchor points at ('Fig. 2 p3-img1[0,1]' → 'p3-img1')."""
+    return re.sub(r"\[.*\]$", "", anchor.locator.split()[-1])
+
+
+def merge_groups(doc_id: str, detector: str, findings: list[Any]) -> list[Any]:
+    """One root cause per group of repeated images: open pair findings that share images are
+    merged into one finding listing every image and pair (six copies of one picture used to
+    give fifteen findings). Benign (explained) pairs stay as they are."""
+    open_f = [f for f in findings if f.status == Status.candidate]
+    rest = [f for f in findings if f.status != Status.candidate]
+    parent: dict[str, str] = {}
+
+    def find(x: str) -> str:
+        while parent.setdefault(x, x) != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for f in open_f:
+        a, b = (_image_of(an) for an in f.anchors[:2])
+        parent[find(a)] = find(b)
+    groups: dict[str, list[Any]] = {}
+    for f in open_f:
+        groups.setdefault(find(_image_of(f.anchors[0])), []).append(f)
+    out = list(rest)
+    for members in groups.values():
+        if len(members) == 1:
+            out.append(members[0])
+            continue
+        images = sorted({_image_of(an) for f in members for an in f.anchors[:2]},
+                        key=lambda x: [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", x)])
+        top = max(members, key=lambda f: SEV_RANK.get(f.severity, 0))
+        seen: set[str] = set()
+        anchors = []
+        for f in members:
+            for an in f.anchors[:2]:
+                if _image_of(an) not in seen:
+                    seen.add(_image_of(an))
+                    anchors.append(an)
+        out.append(new_finding(
+            doc_id, detector, category=Category.data_reuse, status=Status.candidate,
+            severity=top.severity, anchors=anchors[:12],
+            observed=(f"{len(images)} images form one group of repeats ({len(members)} pairs): "
+                      + ", ".join(images[:12]) + (" …" if len(images) > 12 else "")
+                      + f"; strongest pair: {top.observed}"),
+            expected=top.expected,
+            benign_explanations_tried=top.benign_explanations_tried,
+            missing=top.missing,
+            extra={"images": images, "pairs": [f.observed for f in members]},
+        ))
+    return out
 
 
 def _placement(objs: list[Any], r: Any, used: set[tuple[int, int]]) -> tuple[Any, Any]:

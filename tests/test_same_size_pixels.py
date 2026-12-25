@@ -92,3 +92,58 @@ def test_inline_glyphs_and_strips_are_not_figures(tmp_path: Path) -> None:
     c.save()
     roles = sorted(r.role for r in extract_images(pdf))
     assert roles == ["content", "glyph", "glyph", "strip", "strip"]
+
+
+def test_same_image_same_place_on_adjacent_pages_is_one(tmp_path: Path) -> None:
+    from paperaudit.extract.images import extract_images
+
+    pdf = tmp_path / "spill.pdf"
+    c = canvas.Canvas(str(pdf), pagesize=(600, 400))
+    img = ImageReader(_photo(11))
+    c.drawImage(img, 100, 100, width=140, height=120)
+    c.showPage()
+    c.drawImage(img, 100, 100, width=140, height=120)          # spilled copy
+    c.drawImage(img, 350, 100, width=140, height=120)          # really reused elsewhere
+    for _ in range(4):                                         # a longer document
+        c.showPage()
+        c.drawString(100, 300, "text")
+    c.save()
+    roles = [r.role for r in extract_images(pdf)]
+    assert roles.count("page_spill") == 1 and roles.count("content") == 2
+
+
+def _text_pdf(path: Path, offsets: list[tuple[float, float]]) -> None:
+    c = canvas.Canvas(str(path), pagesize=(600, 400))
+    lines = ["The center fitting error of the generated defect ellipse is small",
+             "Small hole and large hole results agree with the nominal values",
+             "Table 1 lists the fitted parameters for each type of ellipse"]
+    for dx, dy in offsets:
+        for i, ln in enumerate(lines):
+            c.drawString(40 + dx, 350 - 20 * i + dy, ln)
+    c.save()
+
+
+def test_text_printed_three_times_with_offset_keeps_one_layer(tmp_path: Path) -> None:
+    pdf = tmp_path / "triple.pdf"
+    _text_pdf(pdf, [(0, 0), (-3, 1.5), (-3, 2.5)])
+    with PdfDocument(pdf) as doc:
+        text = " ".join(w.text for w in doc.words(1))
+    assert "The center fitting error" in text and "The The" not in text
+
+
+def test_normal_text_is_untouched(tmp_path: Path) -> None:
+    pdf = tmp_path / "single.pdf"
+    _text_pdf(pdf, [(0, 0)])
+    with PdfDocument(pdf) as doc:
+        text = " ".join(w.text for w in doc.words(1))
+    assert text.startswith("The center fitting error") and "agree with the nominal" in text
+
+
+def test_repeated_curve_ids_get_suffixes() -> None:
+    from types import SimpleNamespace as NS
+
+    from paperaudit.pipeline import _unique_ids
+
+    items = [NS(id="Fig. 3:c0"), NS(id="Fig. 3:c1"), NS(id="Fig. 3:c0"), NS(id="Fig. 3:c0")]
+    _unique_ids(items)
+    assert [i.id for i in items] == ["Fig. 3:c0", "Fig. 3:c1", "Fig. 3:c0#2", "Fig. 3:c0#3"]
