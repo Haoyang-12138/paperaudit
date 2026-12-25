@@ -384,7 +384,7 @@ pdfplumber 的 curves/lines/rects 读矢量路径；坐标轴与刻度文字定�
 
 **账本读写层** （🟡 partial · 规模 M）
 
-已有 schema 与初始化。待做：各表的插入/查询接口、Decimal 存取、批量写入、迁移版本号。 8h 轮7：账本 schema 版本号存于 SQLite user_version（当前 1）：旧版本按迁移表逐级升级，新版本（更新的 paperaudit 写的）拒绝打开而不是误读。
+已有 schema 与初始化。待做：各表的插入/查询接口、Decimal 存取、批量写入、迁移版本号。 8h 轮7：账本 schema 版本号存于 SQLite user_version（当前 1）：旧版本按迁移表逐级升级，新版本（更新的 paperaudit 写的）拒绝打开而不是误读。 6h 第 10 轮：账本读取接口 query_values（按表、行、列、状态过滤），返回 StoredValue（原文、Decimal 值、小数位、单位、状态、按解析值计算的半格精度），不经 float；测试
 
 验收标准：
 
@@ -752,7 +752,7 @@ rules.yaml 中每条规则对应一个具名函数（不用 eval）；版本戳�
 
 **人工分诊 CLI** （🟡 partial · 规模 M）
 
-逐条查看 finding（含页面截图路径）：确认 / 误报 / 需原始数据 / 备注；决定持久化，重跑后保留。 已完成 v1：finding id 由检测器、锚点、观察值哈希而来，跨运行稳定；paperaudit review list / decide（confirmed / false_positive / needs_raw_data / note）写入 review_decision.jsonl，每次运行重新应用。待做：交互式逐条界面（UI-01）。
+逐条查看 finding（含页面截图路径）：确认 / 误报 / 需原始数据 / 备注；决定持久化，重跑后保留。 已完成 v1：finding id 由检测器、锚点、观察值哈希而来，跨运行稳定；paperaudit review list / decide（confirmed / false_positive / needs_raw_data / note）写入 review_decision.jsonl，每次运行重新应用。待做：交互式逐条界面（UI-01）。 6h 第 10 轮：新增 paperaudit review walk——逐条显示待查发现（观察、预期、位置与原文、证据、已试无害解释、仍缺什么），按键 c 确认 / f 误报 / r 需原始数据 / n 备注 / s 跳过 / q 退出，可附备注，决定即时写入 review_decision.jsonl、下次运行生效；默认跳过已有决定的条目（--all 全部）；测试
 
 验收标准：
 
@@ -788,7 +788,7 @@ D / D- / P / G / R / E 标签；按 root cause 统计有利与不利于作者的
 
 **REPORT.md 与 report.json** （🟡 partial · 规模 M）
 
-章节：已证实的矛盾 / 可疑信号 / 方向统计 / 已排除与已解释 / 筛查过的论文（含干净的）/ 未执行的检查 / 是否故意（留空）。中英文。 已完成 v1：REPORT.md（摘要、覆盖表、open findings、意图评估留空、已解释项、抽取备注）。待做：report.json、中文版、筛查过的论文列表。 report.json 已完成（覆盖表、根因与方向、open/explained、intent 恒为 null）。 轮12：CORPUS.md 顶部新增摘要：各状态的论文数、跨论文匹配按类别计数、经代码核验保留的 agent 疑点数（初筛去掉与深挖重复的）、被反驳的数量、组层面候选模式数，并声明以下均为待人核查的线索。 轮16：摘要新增扩展停止规则一行。 8h 轮9：论文集报告新增机器可读的 CORPUS.json（schema paperaudit.corpus/1）：每篇论文的状态、理由、agent 读过的内容；跨论文匹配；agent 疑点及证据、核验备注、反驳；组层面候选模式、阴性结果、共享数据；局限（不完整的轮次、未回答的任务、过期重跑、反驳待答）。与 Markdown 报告同一内容，不含意图结论。
+章节：已证实的矛盾 / 可疑信号 / 方向统计 / 已排除与已解释 / 筛查过的论文（含干净的）/ 未执行的检查 / 是否故意（留空）。中英文。 已完成 v1：REPORT.md（摘要、覆盖表、open findings、意图评估留空、已解释项、抽取备注）。待做：report.json、中文版、筛查过的论文列表。 report.json 已完成（覆盖表、根因与方向、open/explained、intent 恒为 null）。 轮12：CORPUS.md 顶部新增摘要：各状态的论文数、跨论文匹配按类别计数、经代码核验保留的 agent 疑点数（初筛去掉与深挖重复的）、被反驳的数量、组层面候选模式数，并声明以下均为待人核查的线索。 轮16：摘要新增扩展停止规则一行。 8h 轮9：论文集报告新增机器可读的 CORPUS.json（schema paperaudit.corpus/1）：每篇论文的状态、理由、agent 读过的内容；跨论文匹配；agent 疑点及证据、核验备注、反驳；组层面候选模式、阴性结果、共享数据；局限（不完整的轮次、未回答的任务、过期重跑、反驳待答）。与 Markdown 报告同一内容，不含意图结论。 6h 第 10 轮：每次生成报告同时写 REPORT.zh.md——标题、字段标签、固定说明句与覆盖表中的状态词按短语表译成中文；发现本身（观察、引文、位置、检测器 id）保持原文以便与论文和英文报告逐字对照；测试
 
 验收标准：
 

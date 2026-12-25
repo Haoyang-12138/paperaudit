@@ -339,6 +339,9 @@ def save_findings(result: RunResult) -> None:
                      "paper or any fetched metadata; treat them as unverified:\n\n"
                      + "".join(f"- {d}\n" for d in bad))
     report_json(result)
+    from .synth.zh import write_zh
+
+    write_zh(result.report)
     import os
 
     if bad and os.environ.get("PAPERAUDIT_STRICT_DOI") == "1":
