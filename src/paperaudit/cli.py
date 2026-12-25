@@ -443,6 +443,53 @@ def review_decide(out_dir: str, finding_id: str, decision: str, note: str) -> No
     click.echo("recorded; rerun to update the report")
 
 
+WALK_KEYS = {"c": "confirmed", "f": "false_positive", "r": "needs_raw_data", "n": "note"}
+
+
+@review.command("walk")
+@click.argument("out_dir", type=click.Path(exists=True, file_okay=False))
+@click.option("--all", "show_all", is_flag=True, help="include findings already decided")
+def review_walk(out_dir: str, show_all: bool) -> None:
+    """Go through the open findings one by one: [c]onfirmed, [f]alse positive, needs [r]aw
+    data, [n]ote, [s]kip, [q]uit. Decisions are recorded at once and applied on the next run."""
+    from pathlib import Path
+
+    from .review.triage import record_decision
+
+    d = Path(out_dir)
+    found = [f for f in json.loads((d / "findings.json").read_text("utf-8"))
+             if f["status"] in ("candidate", "insufficient_evidence", "confirmed_inconsistency")
+             and (show_all or not (f.get("human_review") or {}).get("decision"))]
+    if not found:
+        click.echo("no open findings to review")
+        return
+    done = 0
+    for i, f in enumerate(found, 1):
+        click.echo(f"\n[{i}/{len(found)}] {f['finding_id']}  {f['severity']}  {f['detector']}")
+        click.echo(f"  observed: {f['observed']}")
+        click.echo(f"  expected: {f.get('expected', '')}")
+        for a in (f.get("anchors") or [])[:3]:
+            page = f"p.{a['page']} " if a.get("page") else ""
+            click.echo(f"  at: {page}{a.get('locator', '')}  {(a.get('verbatim') or '')[:100]}")
+        for e in (f.get("evidence") or [])[:2]:
+            click.echo(f"  evidence: {e}")
+        if f.get("benign_explanations_tried"):
+            click.echo(f"  benign readings tried: {'; '.join(f['benign_explanations_tried'])}")
+        if f.get("missing"):
+            click.echo(f"  still missing: {'; '.join(f['missing'])}")
+        key = click.prompt("  decision [c/f/r/n/s/q]", type=click.Choice(
+            ["c", "f", "r", "n", "s", "q"]), show_choices=False, default="s")
+        if key == "q":
+            break
+        if key == "s":
+            continue
+        note = click.prompt("  note", default="", show_default=False) if key in ("n", "f", "r") \
+            else ""
+        record_decision(d, f["finding_id"], WALK_KEYS[key], note)
+        done += 1
+    click.echo(f"\n{done} decision(s) recorded; rerun to update the report")
+
+
 @main.command("ui")
 @click.argument("case_dir", type=click.Path(exists=True, file_okay=False))
 @click.option("--port", default=8765, show_default=True)

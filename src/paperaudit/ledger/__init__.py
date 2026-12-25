@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import sqlite3
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from importlib import resources
 from pathlib import Path
 
@@ -79,3 +81,48 @@ def curves_of(conn: sqlite3.Connection, figure: str) -> list[sqlite3.Row]:
 def find_raw(conn: sqlite3.Connection, raw: str) -> list[sqlite3.Row]:
     """Every occurrence of a printed number (exact string) in the ledger."""
     return list(conn.execute('SELECT * FROM "values" WHERE raw = ?', (raw,)))
+
+
+@dataclass(frozen=True)
+class StoredValue:
+    """One ledger value as tools consume it: the printed text and its exact reading."""
+    id: str
+    raw: str
+    value: Decimal | None
+    decimals: int | None
+    unit: str | None
+    table_id: str | None
+    row_key: str | None
+    col_key: str | None
+    status: str
+
+    @property
+    def half_unit(self) -> Decimal | None:
+        """Half a unit in the last printed place, from the parsed (exact) reading."""
+        if self.value is None:
+            return None
+        exp = self.value.as_tuple().exponent
+        return Decimal(1).scaleb(int(exp)) / 2 if isinstance(exp, int) else None
+
+
+def query_values(conn: sqlite3.Connection, table_id: str | None = None,
+                 row_key: str | None = None, col_key: str | None = None,
+                 status: str | None = None) -> list[StoredValue]:
+    """Values filtered by table, row, column and status, read back as Decimal (never float)."""
+    q = 'SELECT id, raw, parsed, decimals, unit, table_id, row_key, col_key, status FROM "values"'
+    where, args = [], []
+    for col, v in (("table_id", table_id), ("row_key", row_key), ("col_key", col_key),
+                   ("status", status)):
+        if v is not None:
+            where.append(f"{col} = ?")
+            args.append(v)
+    if where:
+        q += " WHERE " + " AND ".join(where)
+    out = []
+    for r in conn.execute(q + " ORDER BY id", args):
+        try:
+            val = Decimal(r[2]) if r[2] is not None else None
+        except InvalidOperation:
+            val = None
+        out.append(StoredValue(r[0], r[1], val, r[3], r[4], r[5], r[6], r[7], r[8]))
+    return out
