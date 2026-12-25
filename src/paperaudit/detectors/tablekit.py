@@ -24,10 +24,14 @@ Interval = tuple[Decimal, Decimal]
 
 
 def cell_interval(cell: Any) -> Interval | None:
-    """Display-precision interval of a numeric table cell, or None if not usable."""
+    """Display-precision interval of a numeric table cell, or None if not usable. A bound or an
+    approximation ('<0.31', '≥2', '~0.31') is not an exact value, so it has no interval here
+    (a 'mean ± SD' cell keeps its printed mean)."""
     if cell is None or cell.value is None or cell.status != "ok":
         return None
     pn = parse_number(cell.raw)
+    if pn.qualifier in ("lt", "le", "gt", "ge", "approx"):
+        return None
     iv = pn.interval() if pn.value is not None else None
     if iv is not None and pn.value == cell.value:
         return iv

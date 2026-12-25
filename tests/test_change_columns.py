@@ -48,3 +48,13 @@ def test_unknown_formula_and_no_cue_are_not_tested() -> None:
              ["c3", "40.0", "30.0", "55.0"], ["c4", "8.0", "6.0", "12.0"]]
     assert _run(noise) == (0, [])
     assert _run(GOOD, ["Case", "Baseline (s)", "Ours (s)", "Other (s)"]) == (0, [])
+
+
+def test_bound_cells_are_not_recomputed() -> None:
+    from paperaudit.detectors.tablekit import cell_interval
+    from paperaudit.extract.tables import Cell
+    for raw in ("<0.31", "≥2.0", "~0.31"):
+        assert cell_interval(Cell(row=0, col=1, raw=raw, bbox=None, value=1, decimals=2)) is None
+    # a bound in the change column is skipped, not reported as a mismatch
+    rows = [*GOOD[:3], ["c4", "8.0", "6.0", "<32.0"]]
+    assert _run(rows) == (1, [])

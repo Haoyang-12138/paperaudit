@@ -24,10 +24,10 @@ from __future__ import annotations
 
 import re
 import uuid
-from decimal import Decimal
 from typing import Any
 
 from ..models import Anchor, Category, Finding, Severity, Status
+from .tablekit import cell_interval
 from .text_refs import REF, SENT, _prose, _source_key
 
 LOWER = {"lower", "smaller", "less", "fewer", "reduced"}
@@ -56,9 +56,7 @@ def _mentions(names: list[str], text: str) -> list[str]:
     return hits
 
 
-def _half(cell: Any) -> Decimal:
-    d = cell.decimals if cell.decimals is not None else 0
-    return Decimal(1).scaleb(-int(d)) / 2
+QUALIFIED = re.compile(r"^\s*[<>≤≥⩽⩾~∼≈≲≳]|±|\+/-|\d\(\d+\)\s*$")
 
 
 def _numeric_columns(table: Any) -> list[int]:
@@ -106,14 +104,24 @@ def apply(doc_id: str, text: str, tables: list[Any]) -> tuple[list[Finding], int
                 ca, cb = ra.cells[col], rb.cells[col]
                 if ca.status != "ok" or cb.status != "ok" or ca.value is None or cb.value is None:
                     continue
+                if QUALIFIED.search(ca.raw) or QUALIFIED.search(cb.raw):
+                    continue        # a bound or a value with an uncertainty: not comparable
+                ia, ib = cell_interval(ca), cell_interval(cb)
+                if ia is None or ib is None:
+                    continue
                 tested += 1
                 word = m.group(1).lower()
-                tol = _half(ca) + _half(cb)
-                a, b = ca.value, cb.value
+                # display intervals (exponent-scaled: 2.0e-3 is ±5e-5) must be separated in
+                # the wrong direction, under signed and magnitude readings both
+                def mag(iv: Any) -> tuple[Any, Any]:
+                    lo = 0 if iv[0] <= 0 <= iv[1] else min(abs(iv[0]), abs(iv[1]))
+                    return lo, max(abs(iv[0]), abs(iv[1]))
+
+                mag_a, mag_b = mag(ia), mag(ib)
                 if word in LOWER:
-                    contra = a > b + tol and abs(a) > abs(b) + tol
+                    contra = ia[0] > ib[1] and mag_a[0] > mag_b[1]
                 else:
-                    contra = a < b - tol and abs(a) < abs(b) - tol
+                    contra = ia[1] < ib[0] and mag_a[1] < mag_b[0]
                 if not contra:
                     continue
                 out.append(Finding(

@@ -126,6 +126,11 @@ _COMMA_NEIGHBOUR = re.compile(r"\d,\d")
 # uncertainty. Only equalities and one-sided bounds can be checked by recomputation.
 _SYM = {"<": "lt", "≤": "le", "⩽": "le", "<=": "le", ">": "gt", "≥": "ge", "⩾": "ge",
         ">=": "ge", "~": "approx", "∼": "approx", "≈": "approx", "≲": "approx", "≳": "approx"}
+# negated comparatives first: "not less than" is ≥, "no more than" is ≤
+_NEGATED = [(re.compile(r"\b(not|no)\s+(less|lower|smaller|fewer)\s+than\s*$", re.IGNORECASE), "ge"),
+            (re.compile(r"\b(not|no)\s+(more|greater|higher|larger)\s+than\s*$", re.IGNORECASE), "le"),
+            (re.compile(r"\bnot\s+(below|under)\s*$", re.IGNORECASE), "ge"),
+            (re.compile(r"\bnot\s+(above|over|exceed\w*)\s*$", re.IGNORECASE), "le")]
 _WORDS = [(re.compile(r"\b(less than|lower than|smaller than|below|under)\s*$", re.IGNORECASE), "lt"),
           (re.compile(r"\b(up to|at most|not more than|no more than|maximum of|max\.?)\s*$",
                       re.IGNORECASE), "le"),
@@ -145,10 +150,22 @@ def qualifier_of(before: str, after: str = "") -> str | None:
     for sym in ("<=", ">=", *sorted(k for k in _SYM if len(k) == 1)):
         if b.endswith(sym):
             return _SYM[sym]
-    for pat, q in _WORDS:
-        if pat.search(b[-30:]):
+    for pat, q in _NEGATED:
+        if pat.search(b[-40:]):
             return q
-    if re.match(r"\s*(±|\+/-|\+-)", after):
+    tail = b[-40:]
+    for pat, q in _WORDS:
+        m = pat.search(tail)
+        if m:
+            # any other negated phrase ("not at most", "never above") is not interpreted:
+            # the relation is unknown, which can only be a lead
+            if re.search(r"\b(not|no|never)\s+$", tail[: m.start()]):
+                return "approx"
+            return q
+    # an uncertainty after the number: "± 0.05", "+/- 0.05", "(50)" (in units of the last
+    # digits), also after a unit ("1.00 V ± 0.05 V")
+    if re.match(r"\s*(±|\+/-|\+-)", after) or re.match(r"\(\d+\)", after) or \
+            re.match(r"\s*[A-Za-zµμΩ°%/·]{1,6}\s*(±|\+/-)", after):
         return "pm"
     return None
 
@@ -189,7 +206,7 @@ def text_numbers(flat: str, with_qualifier: bool = False
 
 
 def text_qualifier(flat: str, a: int, b: int) -> str | None:
-    return qualifier_of(flat[max(0, a - 40): a], flat[b: b + 6])
+    return qualifier_of(flat[max(0, a - 40): a], flat[b: b + 16])
 
 
 def printed_quantity(tb: Any, n: NumberCheck

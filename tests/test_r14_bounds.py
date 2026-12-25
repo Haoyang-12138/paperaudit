@@ -113,3 +113,29 @@ def test_qualifier_words() -> None:
     assert qualifier_of("is < ") == "lt" and qualifier_of("below ") == "lt"
     assert qualifier_of("at least ") == "ge" and qualifier_of("roughly ") == "approx"
     assert qualifier_of("was ", " ± 0.1") == "pm" and qualifier_of("was ") is None
+
+
+@pytest.mark.parametrize("text,operand,violates", [
+    ("The result is not less than 1.00 V.", "2.0", False),
+    ("The result is not less than 1.00 V.", "0.5", True),
+    ("The result is no less than 1.00 V.", "0.5", True),
+    ("The result is not more than 1.00 V.", "0.5", False),
+    ("The result is no more than 1.00 V.", "2.0", True),
+])
+def test_negated_bounds(tb: Toolbox, monkeypatch: pytest.MonkeyPatch, text: str, operand: str,
+                        violates: bool) -> None:
+    f, notes = _text(tb, monkeypatch, text, operand, "1.00")
+    assert (f is not None) == violates, notes
+    if f is not None:
+        rel = [e["relation"] for e in f.extra["evidence"] if e.get("kind") == "number"]
+        expected = "≥" if "less than" in text else "≤"
+        assert rel == [expected]
+
+
+@pytest.mark.parametrize("text", ["The result is 1.00(50) V.", "The result is 1.00 V ± 0.05 V.",
+                                  "The result is not at most 1.00 V."])
+def test_uncertainty_forms_and_unreadable_negation_are_leads(tb: Toolbox,
+                                                             monkeypatch: pytest.MonkeyPatch,
+                                                             text: str) -> None:
+    f, notes = _text(tb, monkeypatch, text, "0.5", "1.00")
+    assert f is None and any("not an exact value" in x for x in notes), notes

@@ -89,3 +89,32 @@ def test_single_table_controls() -> None:
     assert n == 1 and len(f) == 1        # no source cited, one table: checked
     f, n = apply("D", "In Table 1, Proposed has a lower error than Baseline overall.", [ONE])
     assert n == 1 and f == []
+
+
+SENT = "In Table 1, Proposed has a higher error than Baseline overall."
+
+
+def _two(base: str, prop: str) -> Table:
+    t = _table([("Baseline", ["1"]), ("Proposed", ["1"])], ["Method", "Error (mm)"])
+    from paperaudit.extract.numparse import parse_number
+    for row, raw in zip(t.rows, (base, prop), strict=True):
+        pn = parse_number(raw)
+        c = row.cells[1]
+        c.raw, c.value, c.decimals = raw, pn.value, pn.decimals
+    return t
+
+
+def test_bound_cell_is_not_compared() -> None:
+    assert apply("D", SENT, [_two("0.42", ">0.31")]) == ([], 0)
+    assert apply("D", SENT, [_two("0.42", "0.31 ± 0.20")]) == ([], 0)
+
+
+def test_scientific_cells_use_scaled_precision() -> None:
+    f, n = apply("D", SENT, [_two("2.0e-3", "1.0e-3")])
+    assert n == 1 and len(f) == 1
+    f, n = apply("D", SENT, [_two("2.0", "1.0")])            # unscaled control
+    assert n == 1 and len(f) == 1
+    f, n = apply("D", SENT, [_two("1.0e-3", "2.0e-3")])      # true statement
+    assert n == 1 and f == []
+    f, n = apply("D", SENT, [_two("1.01e-3", "1.0e-3")])     # overlapping display intervals
+    assert n == 1 and f == []
