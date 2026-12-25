@@ -47,6 +47,15 @@ def shown(cell: Any) -> str:
     return _join_sign(cell.raw)
 
 
+def cell_unit(cell: Any) -> Decimal | None:
+    """Unit in the last printed place of a cell, exponent included: 0.01 for '12.50',
+    1e-14 for '2.1E-13' (``cell.decimals`` counts mantissa decimals only)."""
+    iv = cell_interval(cell)
+    if iv is not None:
+        return iv[1] - iv[0]
+    return None if cell is None or cell.decimals is None else Decimal(10) ** -cell.decimals
+
+
 def ulp(iv: Interval) -> Decimal:
     """Unit in the last displayed place."""
     return iv[1] - iv[0]

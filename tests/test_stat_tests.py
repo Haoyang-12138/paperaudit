@@ -43,3 +43,17 @@ def test_agent_tool_recomputes_a_test(tmp_path) -> None:  # type: ignore[no-unty
     assert r["p_min"] < 0.0395 < r["p_max"] and r["p_max"] < 0.05
     bad = tb.call("recompute_test", kind="t", statistic="2.31")
     assert "error" in bad
+
+
+def test_scientific_notation_p_values() -> None:
+    from paperaudit.detectors.stats_text import apply
+
+    ok = "The effect held, t(40) = 5.0, p = 1.2e-5, in all runs; also t(40) = 5.0, p = 1.2 × 10−5."
+    found, n = apply("D", ok)
+    assert n == 2 and found == []
+    bad = "The effect held, t(40) = 5.0, p = 3 × 10^-4, in all runs."
+    found, n = apply("D", bad)
+    assert n == 1 and len(found) == 1 and found[0].severity.value == "minor"
+    flipped = "No effect was seen, t(40) = 1.2, p = 2 × 10^-3, which we report."
+    found, _ = apply("D", flipped)
+    assert len(found) == 1 and found[0].severity.value == "major"
