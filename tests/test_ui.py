@@ -46,3 +46,30 @@ def test_overlay_svg():
     b = dict(a, id="Fig. 2/r0/s0")
     svg = overlay_svg([a, b], [10.0])
     assert svg.startswith("<svg") and svg.count("<circle") == 6 and 'r="5"' in svg
+
+
+def test_compare_view_and_diff(tmp_path):
+    from PIL import Image
+
+    run = tmp_path / "work" / "main"
+    (run / "evidence").mkdir(parents=True)
+    (run / "findings.json").write_text(json.dumps({"findings": [{
+        "finding_id": "F-2", "detector": "dup.images_intra.v1", "severity": "major",
+        "status": "candidate", "observed": "two images", "anchors": []}]}))
+    Image.new("RGB", (40, 30), (200, 10, 10)).save(run / "evidence" / "F-2_p1.png")
+    Image.new("RGB", (40, 30), (200, 10, 50)).save(run / "evidence" / "F-2_p2.png")
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(tmp_path))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        body = urllib.request.urlopen(base + "/run/main").read().decode()
+        assert "compare the two crops" in body and "/diff/main/F-2_p1.png/F-2_p2.png" in body
+        png = urllib.request.urlopen(base + "/diff/main/F-2_p1.png/F-2_p2.png").read()
+        assert png[:8] == b"\x89PNG\r\n\x1a\n"
+        try:
+            urllib.request.urlopen(base + "/diff/main/..%2F..%2Fx.png/F-2_p2.png")
+            raise AssertionError("traversal served")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 404
+    finally:
+        srv.shutdown()

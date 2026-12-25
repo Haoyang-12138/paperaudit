@@ -955,7 +955,7 @@ tasks:
     labels: [ui]
     status: partial
     deps: [UI-01]
-    desc: "曲线叠加、图片闪烁/滑动/差分对比、表格并排。 已完成 v1：曲线重复 finding 在网页中以 SVG 叠加两条曲线（共享对数/线性轴），重合的 x 点放大显示；图片类沿用证据截图并排。待做：图片闪烁/差分、表格并排。"
+    desc: "曲线叠加、图片闪烁/滑动/差分对比、表格并排。 已完成 v1：曲线重复 finding 在网页中以 SVG 叠加两条曲线（共享对数/线性轴），重合的 x 点放大显示；图片类沿用证据截图并排。待做：图片闪烁/差分、表格并排。 6h 第 11 轮：有两张及以上证据截图的发现，在逐条界面中增加比对区——并排、闪烁（鼠标悬停交替显示）、服务器计算的像素差分 |A−B|（放大 4 倍，黑 = 相同）；路径限制在案例目录内；测试"
     accept:
       - "任意两个指纹命中可并排查看"
 
@@ -1000,7 +1000,7 @@ tasks:
     labels: [detector]
     status: partial
     deps: []
-    desc: "固定 commit；追踪数据划分、fit/transform、checkpoint 与阈值选择是否用到测试集；仓库不可访问记为 reproducibility。 已完成 v1（analysis/repo.py，CLI paperaudit repo）：记录 commit（git rev-parse HEAD）；用 AST 读 .py 和 notebook 代码，查测试集泄漏（在 test 上 fit/fit_transform、切分前在全量数据上 fit、eval_set/validation_data 用 test、阈值由 test 数据算出）；查画图/输出代码里抄写的论文数值（≥3 位有效数字且至少 3 个）；查画图代码里不设种子的随机数；仓库不可访问时记为 reproducibility。待做：交叉验证循环内的泄漏、R/MATLAB。"
+    desc: "固定 commit；追踪数据划分、fit/transform、checkpoint 与阈值选择是否用到测试集；仓库不可访问记为 reproducibility。 已完成 v1（analysis/repo.py，CLI paperaudit repo）：记录 commit（git rev-parse HEAD）；用 AST 读 .py 和 notebook 代码，查测试集泄漏（在 test 上 fit/fit_transform、切分前在全量数据上 fit、eval_set/validation_data 用 test、阈值由 test 数据算出）；查画图/输出代码里抄写的论文数值（≥3 位有效数字且至少 3 个）；查画图代码里不设种子的随机数；仓库不可访问时记为 reproducibility。待做：交叉验证循环内的泄漏、R/MATLAB。 6h 第 11 轮：①R（.R/.Rmd）与 MATLAB（.m，按 % 注释或 function 识别，排除 Objective-C）纳入代码审查：在名为 test 的数据上拟合模型（lm/glm/train/fitlm/fitcsvm/trainNetwork 等）记 major，出图/报告代码中随机数未设种子（set.seed / rng）记 info，论文数值写死在出图代码中（≥3 个、≥3 位有效数字）记 minor；②Python 交叉验证循环内的泄漏：for tr, te in kf.split(X) 循环中在全部数据或留出折上 fit 记 major；正负测试"
     accept:
       - "合成仓库中的测试集泄漏被检出"
 
@@ -1178,7 +1178,7 @@ tasks:
     labels: [docs]
     status: partial
     deps: [ORC-03]
-    desc: "design.md 英文版；快速上手；两种运行模式指南（含在 Claude Code / Codex 中使用的步骤）；伦理须知。 已完成 v1：docs/user_guide.md（英文）：安装、单篇快速上手、两种运行模式（含 Claude Code/Codex 的提示词）、案例流程、PubPeer 人工记录、如何读 finding、伦理与局限、评估、架构简图；README 已链接。design.md 全文英译未做，用指南末尾的架构摘要代替。 2026-12-24 第 14 轮：用户指南新增第 5 节“论文集：比较一个组的论文（核心）”：放什么进去（含海报、学位论文、预印本、SI）、指纹缓存、比较哪些证据、同一作品不互比、P 维度四问与五个类别、如何读 CORPUS.md（覆盖表的“未测”含义）、bench sets。 8h 轮15：用户指南补充：run 默认启动 agent 调查与 --agent off、--strict-doi；“阅读发现”一节说明 agent 疑点中印刷值的认定（完整数字、上下界按不等式、近似/± 与未确认运算数只算线索） 6h 第 3 轮：用户指南补充不参与比对的图片角色（glyph/strip/overprint/page_spill）与已知局限（切片图不检查复用），重复图片按组报告 6h 第 7 轮：用户指南补充统计检验复算、SD 行两种定义、隐藏文字与 invisible_text 工具"
+    desc: "design.md 英文版；快速上手；两种运行模式指南（含在 Claude Code / Codex 中使用的步骤）；伦理须知。 已完成 v1：docs/user_guide.md（英文）：安装、单篇快速上手、两种运行模式（含 Claude Code/Codex 的提示词）、案例流程、PubPeer 人工记录、如何读 finding、伦理与局限、评估、架构简图；README 已链接。design.md 全文英译未做，用指南末尾的架构摘要代替。 2026-12-24 第 14 轮：用户指南新增第 5 节“论文集：比较一个组的论文（核心）”：放什么进去（含海报、学位论文、预印本、SI）、指纹缓存、比较哪些证据、同一作品不互比、P 维度四问与五个类别、如何读 CORPUS.md（覆盖表的“未测”含义）、bench sets。 8h 轮15：用户指南补充：run 默认启动 agent 调查与 --agent off、--strict-doi；“阅读发现”一节说明 agent 疑点中印刷值的认定（完整数字、上下界按不等式、近似/± 与未确认运算数只算线索） 6h 第 3 轮：用户指南补充不参与比对的图片角色（glyph/strip/overprint/page_spill）与已知局限（切片图不检查复用），重复图片按组报告 6h 第 7 轮：用户指南补充统计检验复算、SD 行两种定义、隐藏文字与 invisible_text 工具 6h 第 11 轮：用户指南补充 review walk、REPORT.zh.md、界面比对视图、代码审查支持 R/MATLAB 与交叉验证循环泄漏"
     accept:
       - "新用户按指南完成一个公开示例"
 

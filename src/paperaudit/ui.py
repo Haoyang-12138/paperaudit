@@ -32,7 +32,10 @@ color:#222}a{color:#0b57d0}table{border-collapse:collapse;width:100%}td,th{borde
 padding:10px 12px;margin:10px 0}.sev-critical{border-left:5px solid #b00}.sev-major{border-left:5px
 solid #e67700}.sev-minor{border-left:5px solid #999}.muted{color:#777}img{max-width:100%;
 border:1px solid #eee;margin:4px 0}button{margin-right:6px}pre{white-space:pre-wrap;background:#f6f6f6;
-padding:8px}"""
+padding:8px}.side{display:flex;gap:8px;flex-wrap:wrap}.side img{max-width:49%}
+.flicker{position:relative;display:inline-block}.flicker img{display:block;max-width:100%}
+.flicker img.b{position:absolute;top:0;left:0;visibility:hidden}.flicker.alt img.b{visibility:visible}
+"""
 OPEN = {"candidate", "confirmed_inconsistency", "insufficient_evidence"}
 
 
@@ -44,7 +47,7 @@ def page(title: str, body: str) -> bytes:
     nav = '<p><a href="/">case</a> · <a href="/authors">authors</a> · ' \
           '<a href="/candidates">candidates</a></p>'
     return (f"<!doctype html><meta charset=utf-8><title>{e(title)}</title><style>{CSS}</style>"
-            f"{nav}<h1>{e(title)}</h1>{body}").encode()
+            f"{nav}<h1>{e(title)}</h1>{body}{COMPARE_JS}").encode()
 
 
 def runs(case: Path) -> list[Path]:
@@ -141,8 +144,11 @@ def run_page(case: Path, name: str) -> bytes:
     out = []
     for f in fs:
         fid = f.get("finding_id", "")
+        crops = sorted((run / "evidence").glob(f"{fid}_*.png"))
         imgs = "".join(f'<img src="/evidence/{urllib.parse.quote(name)}/{urllib.parse.quote(p.name)}">'
-                       for p in sorted((run / "evidence").glob(f"{fid}_*.png")))
+                       for p in crops)
+        if len(crops) >= 2:
+            imgs += compare_block(name, fid, crops[0].name, crops[1].name)
         anchors = "<br>".join(f"{e(a.get('locator'))}"
                               + (f' <span class=muted>“{e(a.get("verbatim", "")[:200])}”</span>'
                                  if a.get("verbatim") else "") for a in f.get("anchors", []))
@@ -167,6 +173,44 @@ def run_page(case: Path, name: str) -> bytes:
             f'<input name=note placeholder="note" size=50> {buttons}</form></div>')
     return page(f"Run {name}", "<p class=muted>Decisions apply on the next run.</p>"
                 + "".join(out))
+
+
+COMPARE_JS = """<script>
+document.querySelectorAll('.flicker').forEach(function (el) {
+  var t = null;
+  el.addEventListener('mouseenter', function () {
+    t = setInterval(function () { el.classList.toggle('alt'); }, 500);
+  });
+  el.addEventListener('mouseleave', function () { clearInterval(t); el.classList.remove('alt'); });
+});
+</script>"""
+
+
+def compare_block(run: str, fid: str, a: str, b: str) -> str:
+    """UI-02: the first two evidence crops side by side, a flicker view (hover to alternate)
+    and a pixel difference computed by the server."""
+    ra, rb = urllib.parse.quote(run), urllib.parse.quote
+    src_a, src_b = f"/evidence/{ra}/{rb(a)}", f"/evidence/{ra}/{rb(b)}"
+    return (f'<details class=cmp><summary>compare the two crops</summary>'
+            f'<div class=side><img src="{src_a}"><img src="{src_b}"></div>'
+            f'<p class=muted>flicker (hover):</p>'
+            f'<div class=flicker><img class=a src="{src_a}"><img class=b src="{src_b}"></div>'
+            f'<p class=muted>difference |A − B| (black = identical):</p>'
+            f'<img src="/diff/{ra}/{rb(a)}/{rb(b)}"></details>')
+
+
+def diff_png(a: Path, b: Path) -> bytes:
+    """|A − B| of two crops, B resized to A; amplified so small differences show."""
+    import io
+
+    from PIL import Image, ImageChops
+
+    ia = Image.open(a).convert("RGB")
+    ib = Image.open(b).convert("RGB").resize(ia.size)
+    d = ImageChops.difference(ia, ib).point(lambda v: min(255, v * 4))
+    buf = io.BytesIO()
+    d.save(buf, "PNG")
+    return buf.getvalue()
 
 
 def authors_page(case: Path) -> bytes:
@@ -247,6 +291,12 @@ def make_handler(case: Path) -> type[BaseHTTPRequestHandler]:
                     return self._send(authors_page(case))
                 if parts[0] == "candidates":
                     return self._send(candidates_page(case))
+                if parts[0] == "diff" and len(parts) == 4:
+                    ev = (case / "work" / parts[1] / "evidence").resolve()
+                    fa, fb = (ev / parts[2]).resolve(), (ev / parts[3]).resolve()
+                    if all(f.is_relative_to(case.resolve()) and f.suffix == ".png" and f.exists()
+                           for f in (fa, fb)):
+                        return self._send(diff_png(fa, fb), "image/png")
                 if parts[0] == "evidence" and len(parts) == 3:
                     f = (case / "work" / parts[1] / "evidence" / parts[2]).resolve()
                     if f.is_relative_to(case.resolve()) and f.suffix == ".png" and f.exists():

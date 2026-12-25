@@ -25,7 +25,7 @@ import uuid
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from ..models import Anchor, Category, Finding, Severity, Status
 
@@ -42,6 +42,55 @@ RANDOM_USE = re.compile(r"\b(np\.random\.|random\.|torch\.rand|tf\.random\.)")
 SEEDED = re.compile(r"(seed\(|random_state\s*=|manual_seed\(|set_seed\(|default_rng\(\s*\d)")
 
 
+# ── R and MATLAB (regular expressions; no parser) ──
+class LangRules(NamedTuple):
+    random: re.Pattern[str]
+    seeded: re.Pattern[str]
+    plot: re.Pattern[str]
+    fit_on_test: re.Pattern[str]
+    comment: str
+
+
+OTHER: dict[str, LangRules] = {
+    "r": LangRules(random=re.compile(r"\b(rnorm|runif|rbinom|rpois|sample|rexp)\s*\("), seeded=re.compile(r"\bset\.seed\s*\("), plot=re.compile(r"\b(plot|ggplot|barplot|hist|write\.csv|print|cat|kable|xtable)\s*\("), fit_on_test=re.compile(r"\b(lm|glm|train|randomForest|svm|xgboost|ranger|nnet|fit)\s*"
+                                  r"\([^)]*\bdata\s*=\s*(test|tst|holdout)\w*", re.IGNORECASE), comment="#"),
+    "matlab": LangRules(random=re.compile(r"\b(rand|randn|randi|randperm|normrnd)\s*\("), seeded=re.compile(r"\brng\s*\(|\bRandStream\b"), plot=re.compile(r"\b(plot|figure|bar|scatter|fprintf|disp|saveas|writetable)\s*\("), fit_on_test=re.compile(r"\b(fitlm|fitglm|fitcsvm|fitrsvm|fitcensemble|fitrensemble|"
+                                  r"fitctree|fitrtree|fitnet|trainNetwork|train)\s*\([^)]*"
+                                  r"\b(X?test|Xtst|XTest|test\w*)\b", re.IGNORECASE), comment="%"),
+}
+NUM_LIT = re.compile(r"(?<![\w.])[-+]?\d+\.\d+(?:[eE][-+]?\d+)?(?![\w.])")
+
+
+def _looks_matlab(p: Path) -> bool:
+    """.m is also Objective-C: MATLAB files have % comments or function/end blocks."""
+    try:
+        head = p.read_text("utf-8", errors="replace")[:4000]
+    except OSError:
+        return False
+    return ("%" in head or re.search(r"^\s*function\b", head, re.MULTILINE) is not None) and \
+        "@interface" not in head and "#import" not in head
+
+
+def _strip_comments(code: str, mark: str) -> list[str]:
+    out = []
+    for line in code.splitlines():
+        cut = line.find(mark)
+        out.append(line if cut < 0 else line[:cut])
+    return out
+
+
+def other_checks(src: Source) -> tuple[list[tuple[int, str]], bool, list[tuple[int, str]]]:
+    """(fit-on-test lines, unseeded randomness in reporting code, numeric literals)."""
+    rules = OTHER[src.lang]
+    lines = _strip_comments(src.code, rules.comment)
+    body = "\n".join(lines)
+    leaks = [(i + 1, ln.strip()) for i, ln in enumerate(lines) if rules.fit_on_test.search(ln)]
+    unseeded = bool(rules.random.search(body) and not rules.seeded.search(body)
+                    and rules.plot.search(body))
+    lits = [(i + 1, m.group(0)) for i, ln in enumerate(lines) for m in NUM_LIT.finditer(ln)]
+    return leaks, unseeded, lits
+
+
 def repo_urls(text: str) -> list[str]:
     return list(dict.fromkeys(u.rstrip(".") for u in URL_RE.findall(text)))
 
@@ -51,6 +100,7 @@ class Source:
     path: str
     code: str
     cell: int | None = None
+    lang: str = "py"          # py | r | matlab
 
 
 def _sources(root: Path) -> list[Source]:
@@ -62,6 +112,10 @@ def _sources(root: Path) -> list[Source]:
         rel = str(p.relative_to(root))
         if p.suffix == ".py":
             out.append(Source(rel, p.read_text("utf-8", errors="replace")))
+        elif p.suffix in (".R", ".r", ".Rmd", ".rmd"):
+            out.append(Source(rel, p.read_text("utf-8", errors="replace"), lang="r"))
+        elif p.suffix == ".m" and _looks_matlab(p):
+            out.append(Source(rel, p.read_text("utf-8", errors="replace"), lang="matlab"))
         elif p.suffix == ".ipynb":
             try:
                 nb = json.loads(p.read_text("utf-8", errors="replace"))
@@ -116,6 +170,25 @@ def leakage(src: Source) -> list[tuple[int, str]]:
                 if any(TEST.search(x) for x in names):
                     hits.append((n.lineno, (f"model selection/early stopping uses the test split "
                                             f"({kw.arg}={', '.join(names)})")))
+    for loop in ast.walk(tree):  # cross-validation loops: `for tr, te in kf.split(X):`
+        if not (isinstance(loop, ast.For) and isinstance(loop.iter, ast.Call)
+                and _call_name(loop.iter) == "split"):
+            continue
+        targets = [_name(t) for t in (loop.target.elts if isinstance(loop.target, ast.Tuple)
+                                      else [loop.target])]
+        test_idx = {t for t in targets[1:] if t} or {t for t in targets if t and TEST.search(t)}
+        for n in ast.walk(loop):
+            if not (isinstance(n, ast.Call) and _call_name(n) in {"fit", "fit_transform",
+                                                                  "fit_resample"}):
+                continue
+            for a in n.args[:1]:
+                used = {_name(x) for x in ast.walk(a) if isinstance(x, ast.Name)}
+                if isinstance(a, ast.Subscript) and used & test_idx:
+                    hits.append((n.lineno, (f"{_call_name(n)}() inside a cross-validation loop "
+                                 f"is fitted on the held-out fold ({', '.join(sorted(used & test_idx))})")))
+                elif isinstance(a, ast.Name) and FULL.match(a.id):
+                    hits.append((n.lineno, (f"{_call_name(n)}({a.id}) inside a cross-validation "
+                                 "loop is fitted on all data, held-out folds included")))
     for n in ast.walk(tree):  # threshold chosen on test predictions
         if isinstance(n, ast.Assign) and any("thresh" in _name(t).lower() for t in n.targets):
             used = {_name(x) for x in ast.walk(n.value)}
@@ -176,6 +249,21 @@ def audit_repo(root: str | Path | None, doc_id: str, paper_values: list[str],
     for s in srcs:
         loc = f"{s.path}" + (f" cell {s.cell}" if s.cell is not None else "")
         lines = s.code.splitlines()
+        if s.lang != "py":
+            leaks, unseeded, _ = other_checks(s)
+            for ln, text in leaks:
+                found.append(_f(doc_id, Category.methodology, Severity.major, f"{loc}:{ln}",
+                                text, "a model is fitted on data named as the test set",
+                                "test data is used once, after all fitting and selection",
+                                ["is this split really the reported test set?"],
+                                {"commit": commit, "file": s.path, "line": ln}))
+            if unseeded:
+                found.append(_f(doc_id, Category.reproducibility, Severity.info, loc, "",
+                                "random numbers are drawn without a fixed seed in code that "
+                                "reports or plots results", "seeded, reproducible runs",
+                                ["is a seed set in another script?"],
+                                {"commit": commit, "file": s.path}))
+            continue
         for ln, what in leakage(s):
             found.append(_f(doc_id, Category.methodology, Severity.major, f"{loc}:{ln}",
                             lines[ln - 1].strip() if 0 < ln <= len(lines) else "", what,
@@ -197,10 +285,13 @@ def audit_repo(root: str | Path | None, doc_id: str, paper_values: list[str],
         if _sig(v) >= 3:
             wanted[str(d.normalize())] = v
     for s in srcs:
-        if not PLOT.search(s.code):
+        if s.lang == "py" and not PLOT.search(s.code):
+            continue
+        if s.lang != "py" and not OTHER[s.lang].plot.search(s.code):
             continue
         hits = []
-        for ln, raw in _literals(s.code):
+        lits = _literals(s.code) if s.lang == "py" else other_checks(s)[2]
+        for ln, raw in lits:
             try:
                 key = str(Decimal(raw).normalize())
             except InvalidOperation:

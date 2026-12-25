@@ -28,7 +28,8 @@ Python ≥ 3.11. No copyleft dependencies are required.
 paperaudit run paper.pdf --out audit-paper
 ```
 
-Open `audit-paper/report/REPORT.md`. Each finding has a category, a severity, a status, the
+Open `audit-paper/report/REPORT.md` (a Chinese version, `REPORT.zh.md`, sits next to it: the
+headings and fixed text are translated, the findings themselves stay verbatim). Each finding has a category, a severity, a status, the
 page and verbatim text it rests on, what was expected, which benign explanations were tried,
 and what is still missing. Detectors that could not run say `not_run`, with the reason; nothing
 is reported as passing when it was not tested.
@@ -47,7 +48,8 @@ Useful follow-ups on a run directory:
 | `paperaudit ledger-csv RUN` | exports every extracted value, curve and image as CSV |
 | `paperaudit refit RUN CURVE --model power` | refits a digitised curve, with leave-one-out sensitivity |
 | `paperaudit external RUN CURVE ref.yaml` | compares a curve with independent reference points (each with source and quote) |
-| `paperaudit repo RUN CHECKOUT --url URL` | static audit of the paper's code: test-set leakage, results typed as literals, unseeded randomness |
+| `paperaudit repo RUN CHECKOUT --url URL` | static audit of the paper's code (Python, notebooks, R, MATLAB): test-set leakage (also inside cross-validation loops), results typed as literals, unseeded randomness |
+| `paperaudit review walk RUN` | go through the open findings one at a time and record decisions (confirmed, false positive, needs raw data, note) |
 | `paperaudit letter RUN` | drafts (never sends) a polite raw-data request |
 
 ## 3. Run modes
@@ -279,6 +281,8 @@ with nothing open, listed as negative results together with how deeply they were
   population standard deviation of the rows above them.
 * **Hidden text.** Text a reader cannot see (white, or under 1.5 pt) is listed for agents
   (`invisible_text`), and reported when it addresses reviewers or AI tools.
+* **Comparing evidence.** In `paperaudit ui`, a finding with two evidence crops has a compare
+  view: side by side, flicker (hover to alternate) and a pixel difference.
 * **Images that are not compared.** Inline maths set as small images, slices of a figure cut
   into strips, copies drawn again on an over-printed page and copies placed on a neighbouring
   page are recorded with their role (`glyph`, `strip`, `overprint`, `page_spill`) and left out
