@@ -113,6 +113,8 @@ def _results_table(rng: random.Random, kind: str, name: str, hard: bool = False)
     col_w = rng.uniform(44, 52) if two else rng.uniform(52, 80) if hard else 78
     if two and len(header) * col_w > 250:
         col_w = 250 / len(header)
+    if not grouped:   # a header wider than its column overprints the next one: unreadable
+        col_w = max(col_w, 5.2 * max(len(h) for h in header[1:]) + 8)
     ops = _table_ops(caption, header, rows, col_w=col_w, group=metric if grouped else None,
                      two_column=two)
     return Sample(name, kind, ops, target_row, target_col)

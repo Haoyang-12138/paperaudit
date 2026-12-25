@@ -6,6 +6,8 @@ Standard library only (http.server); binds to 127.0.0.1. Pages:
 - ``/run/<name>``       findings of one run (open first) with evidence crops and decision buttons
 - ``/authors``          confirm authors for expansion (investigate/authors.yaml)
 - ``/candidates``       select candidate works (investigate/candidates.yaml)
+- ``POST /rerun/<name>`` audit the run's PDF again into the same folder (only a PDF inside the
+  case; agent off), so recorded decisions take effect; posts from another origin are refused
 
 Decisions are appended to the run's review_decision.jsonl exactly as ``paperaudit review
 decide`` does; they apply on the next run. Paper text shown here is escaped, never rendered.
@@ -17,6 +19,8 @@ import html
 import json
 import math
 import re
+import subprocess
+import sys
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -171,7 +175,10 @@ def run_page(case: Path, name: str) -> bytes:
             f"<br>missing: {e('; '.join(f.get('missing', [])))}</p>{imgs}"
             f'<form method=post action="/decide/{urllib.parse.quote(name)}/{e(fid)}">'
             f'<input name=note placeholder="note" size=50> {buttons}</form></div>')
-    return page(f"Run {name}", "<p class=muted>Decisions apply on the next run.</p>"
+    rerun = (f'<form method=post action="/rerun/{urllib.parse.quote(name)}">'
+             "<button>re-run with recorded decisions</button></form>"
+             if rerun_command(case, run) else "")
+    return page(f"Run {name}", "<p class=muted>Decisions apply on the next run.</p>" + rerun
                 + "".join(out))
 
 
@@ -184,6 +191,35 @@ document.querySelectorAll('.flicker').forEach(function (el) {
   el.addEventListener('mouseleave', function () { clearInterval(t); el.classList.remove('alt'); });
 });
 </script>"""
+
+
+def rerun_command(case: Path, run: Path) -> list[str] | None:
+    """The command that audits this run's PDF again into the same folder, or None when the PDF
+    recorded in its report is missing or lies outside the case (the UI never runs anything on
+    a path it was not given)."""
+    rep = run / "report" / "report.json"
+    if not rep.exists():
+        return None
+    pdf = Path(str(json.loads(rep.read_text("utf-8")).get("pdf") or ""))
+    if not pdf.is_absolute():
+        pdf = case / pdf
+    pdf = pdf.resolve()
+    if not (pdf.is_file() and pdf.suffix.lower() == ".pdf" and pdf.is_relative_to(case.resolve())):
+        return None
+    code = ("import sys; from paperaudit.cli import main; "
+            "sys.argv = ['paperaudit', 'run', sys.argv[1], '--out', sys.argv[2], "
+            "'--agent', 'off']; main()")
+    return [sys.executable, "-c", code, str(pdf), str(run)]
+
+
+def start_rerun(case: Path, run: Path) -> str:
+    cmd = rerun_command(case, run)
+    if cmd is None:
+        return "cannot re-run: the report names no PDF inside this case"
+    (run / "logs").mkdir(exist_ok=True)
+    log = (run / "logs" / "rerun.log").open("w", encoding="utf-8")
+    subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    return "re-run started; reload this page when it finishes (log: logs/rerun.log)"
 
 
 def compare_block(run: str, fid: str, a: str, b: str) -> str:
@@ -310,7 +346,17 @@ def make_handler(case: Path) -> type[BaseHTTPRequestHandler]:
             form = {k: v[0] for k, v in urllib.parse.parse_qs(
                 self.rfile.read(n).decode()).items()}
             parts = [p for p in urllib.parse.unquote(self.path).split("/") if p]
+            origin = self.headers.get("Origin")
+            host = f"http://{self.headers.get('Host', '')}"
+            if origin and origin != host:      # a form posted from another site
+                return self._send(page("Forbidden", ""), code=403)
             try:
+                if parts[0] == "rerun" and len(parts) == 2:
+                    run = case / "work" / parts[1]
+                    if run.resolve().is_relative_to(case.resolve()) and run.is_dir():
+                        return self._send(page("Re-run", f"<p>{e(start_rerun(case, run))}</p>"
+                                               f'<p><a href="/run/{urllib.parse.quote(parts[1])}"'
+                                               ">back</a></p>"))
                 if parts[0] == "decide" and len(parts) == 3:
                     run = case / "work" / parts[1]
                     if run.resolve().is_relative_to(case.resolve()) and run.is_dir():

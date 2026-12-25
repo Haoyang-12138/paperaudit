@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import threading
+import urllib.error
 import urllib.parse
 import urllib.request
 from http.server import ThreadingHTTPServer
@@ -71,5 +72,41 @@ def test_compare_view_and_diff(tmp_path):
             raise AssertionError("traversal served")
         except urllib.error.HTTPError as exc:
             assert exc.code == 404
+    finally:
+        srv.shutdown()
+
+
+def test_rerun_only_for_pdfs_inside_the_case(tmp_path):
+    from paperaudit.ui import rerun_command
+
+    run = tmp_path / "work" / "main"
+    (run / "report").mkdir(parents=True)
+    pdf = tmp_path / "inbox" / "p.pdf"
+    pdf.parent.mkdir()
+    pdf.write_bytes(b"%PDF-1.4\n")
+    (run / "report" / "report.json").write_text(json.dumps({"pdf": str(pdf)}))
+    cmd = rerun_command(tmp_path, run)
+    assert cmd is not None and cmd[-2:] == [str(pdf.resolve()), str(run)]
+    outside = tmp_path.parent / "elsewhere.pdf"
+    outside.write_bytes(b"%PDF-1.4\n")
+    (run / "report" / "report.json").write_text(json.dumps({"pdf": str(outside)}))
+    assert rerun_command(tmp_path, run) is None
+
+
+def test_cross_site_post_rejected(tmp_path):
+    (tmp_path / "work" / "main").mkdir(parents=True)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(tmp_path))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        req = urllib.request.Request(base + "/rerun/main", data=b"",
+                                     headers={"Origin": "http://evil.example"})
+        try:
+            urllib.request.urlopen(req)
+            raise AssertionError("expected 403")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 403
+        body = urllib.request.urlopen(base + "/rerun/main", data=b"").read().decode()
+        assert "cannot re-run" in body
     finally:
         srv.shutdown()
