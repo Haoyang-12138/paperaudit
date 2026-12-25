@@ -67,6 +67,53 @@ def bbox_to_pixels(bbox: BBox, dpi: int) -> tuple[int, int, int, int]:
 
 
 OVERPRINT_PT = 8.0   # same image stream redrawn this close: one placement (over-printed page)
+OVERPRINT_TEXT_FRACTION = 0.2   # share of glyphs with a twin at one diagonal offset
+
+
+def overprint_copies(chars: list[dict[str, Any]]) -> set[tuple[str, float, float]]:
+    """Glyphs of a text layer printed again with one small diagonal offset (|dx|, |dy| ≤ 7 pt,
+    dy ≠ 0, so letters repeated along a line are never taken for copies): the keys
+    (text, x0, top) of every copy after the first, or an empty set if the page has none."""
+    from collections import Counter
+
+    pts = [(c.get("text") or "", float(c["x0"]), float(c["top"])) for c in chars
+           if (c.get("text") or "").strip()]
+    if len(pts) < 50:
+        return set()
+    grid: dict[tuple[str, int, int], list[tuple[float, float]]] = {}
+    for t, x, y in pts:
+        grid.setdefault((t, int(x // 8), int(y // 8)), []).append((x, y))
+    votes: Counter[tuple[float, float]] = Counter()
+    for t, x, y in pts:
+        gx, gy = int(x // 8), int(y // 8)
+        for ix in (gx - 1, gx, gx + 1):
+            for iy in (gy - 1, gy, gy + 1):
+                for qx, qy in grid.get((t, ix, iy), []):
+                    dx, dy = qx - x, qy - y
+                    if 0.4 <= abs(dy) <= 7 and abs(dx) <= 7:
+                        votes[(round(dx * 2) / 2, round(dy * 2) / 2)] += 1
+    offs = [v for v, n in votes.items() if n >= OVERPRINT_TEXT_FRACTION * len(pts)]
+    if not offs:
+        return set()
+    # keep the layer drawn first; a glyph is a copy if a kept glyph sits at one of the offsets
+    kept: dict[tuple[str, int, int], list[tuple[float, float]]] = {}
+    drop: set[tuple[str, float, float]] = set()
+    for t, x, y in pts:
+        gx, gy = int(x // 8), int(y // 8)
+        twin = False
+        for ix in (gx - 1, gx, gx + 1):
+            for iy in (gy - 1, gy, gy + 1):
+                for kx, ky in kept.get((t, ix, iy), []):
+                    if any(abs((x - kx) - dx) <= 0.6 and abs((y - ky) - dy) <= 0.6
+                           or abs((kx - x) - dx) <= 0.6 and abs((ky - y) - dy) <= 0.6
+                           for dx, dy in offs):
+                        twin = True
+                        break
+        if twin:
+            drop.add((t, round(x, 2), round(y, 2)))
+        else:
+            kept.setdefault((t, gx, gy), []).append((x, y))
+    return drop
 
 
 @dataclass(frozen=True)
@@ -220,11 +267,18 @@ class PdfDocument:
         """Words with bounding boxes in reading order as stored in the PDF (no column repair).
 
         ``dedupe=True`` drops glyphs drawn twice at the same position before words are built;
-        otherwise a duplicate text layer yields words like ``vvaalluuee``.
+        otherwise a duplicate text layer yields words like ``vvaalluuee``. A page whose text is
+        printed again with a small diagonal offset (review copies printed two or three times:
+        "The The The center center center") keeps only the first layer.
         """
         p = self._page(page)
         if dedupe:
             p = p.dedupe_chars(tolerance=1)
+        drop = overprint_copies(p.chars)
+        if drop:
+            p = p.filter(lambda o: o.get("object_type") != "char" or
+                         (o.get("text"), round(float(o["x0"]), 2), round(float(o["top"]), 2))
+                         not in drop)
         # Word gaps relative to font size: tightly set PDFs without space characters would
         # otherwise merge whole lines into one "word" with the default 3 pt tolerance.
         raw = p.extract_words(extra_attrs=["fontname", "size"], keep_blank_chars=False,

@@ -180,6 +180,7 @@ def run_pdf(pdf: str | Path, out_dir: str | Path, doc_id: str | None = None,
         values = all_table_values(doc_id, tables)
         figures = extract_curves(doc, located) if curves else []
         curve_list = [c for fc in figures for c in fc.curves]
+        _unique_ids(curve_list)
         u = understand(resolver, layout, located, tables) if resolver else Understanding()
         n_llm = apply_labels(values, tables, u)
 
@@ -385,6 +386,17 @@ def _write_ledger(path: Path, doc_id: str, sha: str, pdf: Path, tables: list[Tab
         raise
     finally:
         conn.close()
+
+
+def _unique_ids(items: list[Any]) -> None:
+    """Give repeated ids a suffix (``Fig. 3:c0``, ``Fig. 3:c0#2``): a figure label located
+    twice used to give two curves one id and abort the whole run on the ledger key."""
+    seen: dict[str, int] = {}
+    for it in items:
+        k = seen.get(it.id, 0)
+        seen[it.id] = k + 1
+        if k:
+            it.id = f"{it.id}#{k + 1}"
 
 
 def _split_locator(locator: str) -> tuple[str | None, str | None, str | None]:
