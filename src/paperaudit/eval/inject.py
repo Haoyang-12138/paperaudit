@@ -29,11 +29,12 @@ SETS = ["SetA", "SetB", "SetC", "SetD", "SetE"]
 METRICS = [("PSNR (dB)", (28.0, 38.0), 2), ("Acc. (%)", (60.0, 95.0), 2),
            ("BD-rate (%)", (-60.0, -5.0), 2), ("Error", (0.5, 9.5), 3)]
 TYPES = ("summary", "domain", "dup_row", "stats", "sd_row", "stat_test", "change_col",
-         "formula")
+         "formula", "f1", "run_stats")
 EXPECTED = {"summary": "recompute.derived", "domain": "range.metric_domain",
             "dup_row": "dup.table_rows", "stats": "stats.constraints",
             "sd_row": "recompute.derived", "stat_test": "consistency.stat_tests",
-            "change_col": "recompute.change_columns", "formula": "pattern.formula_fit"}
+            "change_col": "recompute.change_columns", "formula": "pattern.formula_fit",
+            "f1": "recompute.f1_dice", "run_stats": "domain.run_statistics"}
 
 
 @dataclass
@@ -210,15 +211,53 @@ def _series_table(rng: random.Random, kind: str, name: str, hard: bool = False) 
                   None, None)
 
 
+def _prf_table(rng: random.Random, kind: str, name: str, hard: bool = False) -> Sample:
+    """Precision, recall and F1 per method; ``f1`` misprints one F1 by 0.03–0.08."""
+    methods = [f"Method{k}" for k in range(1, rng.randint(5, 8))]
+    bad = rng.randrange(len(methods)) if kind == "f1" else -1
+    rows, target = [], None
+    for k, m in enumerate(methods):
+        p, r = rng.uniform(0.55, 0.95), rng.uniform(0.55, 0.95)
+        f = 2 * p * r / (p + r)
+        if k == bad:
+            f += rng.choice([-1, 1]) * rng.uniform(0.03, 0.08)
+            target = m
+        rows.append([m, _fmt(p, 3), _fmt(r, 3), _fmt(f, 3)])
+    caption = "Table 1. Detection results on the synthetic test split."
+    return Sample(name, kind, _table_ops(caption, ["Method", "Precision", "Recall", "F1"], rows),
+                  target, None)
+
+
+def _runs_table(rng: random.Random, kind: str, name: str, hard: bool = False) -> Sample:
+    """Best / Mean / Worst / Std over repeated runs; ``run_stats`` puts one mean outside."""
+    fns = [f"F{k}" for k in range(1, rng.randint(5, 9))]
+    bad = rng.randrange(len(fns)) if kind == "run_stats" else -1
+    rows, target = [], None
+    for k, fn in enumerate(fns):
+        best = rng.uniform(0.1, 5)
+        worst = best * rng.uniform(1.5, 4)
+        mean = best + (worst - best) * rng.uniform(0.3, 0.7)  # 30 runs: far enough from both ends
+        # Bhatia–Davis: sd ≤ √((mean − best)(worst − mean)); stay well inside it
+        std = ((mean - best) * (worst - mean)) ** 0.5 * rng.uniform(0.3, 0.8)
+        if k == bad:
+            mean = worst * rng.uniform(1.15, 1.6)
+            target = fn
+        rows.append([fn, _fmt(best, 3), _fmt(mean, 3), _fmt(worst, 3), _fmt(std, 3)])
+    caption = "Table 1. Objective values of the synthetic optimiser over 30 independent runs."
+    return Sample(name, kind, _table_ops(caption, ["Function", "Best", "Mean", "Worst", "Std"],
+                                         rows), target, None)
+
+
 def generate(n_per_type: int = 20, n_clean: int = 40, seed: int = 0,
              hard: bool = False) -> list[Sample]:
     rng = random.Random(seed)
     out = []
     makers = {"stats": _stats_table, "sd_row": _sd_table, "stat_test": _stat_text,
-              "change_col": _change_table, "formula": _series_table}
+              "change_col": _change_table, "formula": _series_table, "f1": _prf_table,
+              "run_stats": _runs_table}
     for i in range(n_clean):
         make = [_stats_table, _results_table, _sd_table, _stat_text, _results_table,
-                _change_table, _series_table][i % 7]
+                _change_table, _series_table, _prf_table, _runs_table][i % 9]
         out.append(make(rng, "clean", f"clean-{i:03d}", hard))
     for kind in TYPES:
         for i in range(n_per_type):

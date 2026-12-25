@@ -15,6 +15,7 @@ from . import (  # noqa: F401
     dup_curves,
     dup_images,
     dup_rows,
+    f1,
     formula_fit,
     metric_domain,
     patterns,
