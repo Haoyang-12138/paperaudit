@@ -31,12 +31,13 @@ from .inject import _write_pdf
 TABLE_TYPES = ("relabel", "reordered", "identity", "identity_core", "disclosed", "shared_baseline",
                "numbers", "clean",
                "si_family", "version_family")
-CURVE_TYPES = ("curve_identity", "curve_shift", "curve_disclosed", "curve_clean")
+CURVE_TYPES = ("curve_identity", "curve_shift", "curve_scaled", "curve_disclosed", "curve_clean")
 TYPES = TABLE_TYPES + CURVE_TYPES
 EXPECTED = {"relabel": "P-candidate", "reordered": "P-candidate", "identity": "P-candidate", "identity_core": "P-strong",
             "disclosed": "legit_reuse", "shared_baseline": "legit_reuse", "numbers": "undetermined", "clean": None,
             "si_family": "same_work", "version_family": "same_work",
             "curve_identity": "P-candidate", "curve_shift": "P-candidate",
+            "curve_scaled": "P-candidate",
             "curve_disclosed": "legit_reuse", "curve_clean": None}
 LENGTHS = [40, 120, 250, 480]
 MATERIALS = ["alloy 5083", "alloy 6061", "alloy 7075", "alloy 2024"]
@@ -166,6 +167,8 @@ def _curve_group(d: Path, gid: str, kind: str, rng: random.Random) -> None:
         cut = 6
         xb = [x + 300.0 for x in xs[cut:]]
         yb = [y + 7.5 for y in ys[:-cut]]
+    elif kind == "curve_scaled":          # the same noisy record, rescaled and offset
+        yb = [2.5 * y + 1.0 for y in ys]
     elif kind == "curve_disclosed":
         refs_b, km, cap = [*FILLER_REFS, cite_a], km_a, " Data adapted from [3]."
     elif kind == "curve_clean":
