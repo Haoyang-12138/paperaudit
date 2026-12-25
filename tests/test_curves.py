@@ -180,3 +180,35 @@ def test_bar_chart_values_with_categorical_x(tmp_path):
     want = sorted(sorted(v) for v in heights.values())
     for g, w in zip(got, want, strict=True):
         assert all(abs(a - b) < 0.5 for a, b in zip(g, w, strict=True)), (g, w)
+
+
+def test_line_drawn_twice_is_one_curve(tmp_path):
+    y = np.array([1.0, 3.2, 2.1, 4.7, 3.3, 5.9])
+    fig, ax = plt.subplots(figsize=(4, 3))
+    ax.plot(X, y, "-", color="0.8", lw=4)      # a halo under the line
+    ax.plot(X, y, "-", color="C0", lw=1)
+    ax.plot(X, y[::-1], "-", color="C1", lw=1)
+    fig.savefig(tmp_path / "f.pdf")
+    plt.close(fig)
+    fc = extract(tmp_path / "f.pdf")
+    lines = [c for c in fc.curves if c.kind == "line"]
+    assert len(lines) == 2
+    assert any("drawn twice" in n for n in fc.notes)
+    r = execute(DupCurvesIntra(), DetectorContext(doc_id="D", curves=fc.curves,
+                                                  available={"curves"}))
+    assert not [f for f in r.findings if f.status == Status.candidate]
+
+
+def test_offset_spines(tmp_path):
+    fig, ax = plt.subplots(figsize=(4, 3))
+    ax.plot(X, 2 * X + 1, "-o")
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.spines["left"].set_position(("outward", 10))
+    ax.spines["bottom"].set_position(("outward", 10))
+    fig.savefig(tmp_path / "f.pdf")
+    plt.close(fig)
+    fc = extract(tmp_path / "f.pdf")
+    assert len(fc.boxes) == 1 and fc.boxes[0].x_axis.scale == fc.boxes[0].y_axis.scale == "linear"
+    line = next(c for c in fc.curves if c.kind == "line")
+    close(line.points, list(zip(X, 2 * X + 1, strict=True)), 5, 10)

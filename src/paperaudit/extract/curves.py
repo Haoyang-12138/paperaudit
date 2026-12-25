@@ -189,6 +189,9 @@ def _iou(a: BBox, b: BBox) -> float:
 
 # ───────────────────────────── plot boxes ─────────────────────────────
 
+OFFSET_PT = 20.0   # how far apart offset spines may sit
+
+
 def find_boxes(paths: list[VectorPath], region: BBox) -> list[tuple[BBox, str, set[int]]]:
     """Plot boxes in ``region``: (bbox, basis, indices of the paths that draw the axes)."""
     w, h = region[2] - region[0], region[3] - region[1]
@@ -203,6 +206,13 @@ def find_boxes(paths: list[VectorPath], region: BBox) -> list[tuple[BBox, str, s
                 box = (v.x0, v.y0, hz.x1, hz.y0)
                 if box[2] - box[0] >= MIN_AXIS_PT and box[3] - box[1] >= MIN_AXIS_PT:
                     found.append((box, "corner", {v.path, hz.path}))
+            # offset ("despined") axes: the spines are moved outward and do not meet; the
+            # vertical one ends above and left of where the horizontal one starts
+            elif 0 < hz.x0 - v.x0 <= OFFSET_PT and 0 < hz.y0 - v.y1 <= OFFSET_PT:
+                # the box runs to the spines themselves, where the ticks are
+                box = (v.x0, v.y0, hz.x1, hz.y0)
+                if box[2] - box[0] >= MIN_AXIS_PT and box[3] - box[1] >= MIN_AXIS_PT:
+                    found.append((box, "offset", {v.path, hz.path}))
     for i, p in enumerate(paths):
         if p.kind == "rect" and p.stroke and _inside(p.bbox, region, 3):
             bw, bh = p.bbox[2] - p.bbox[0], p.bbox[3] - p.bbox[1]
@@ -940,7 +950,22 @@ def extract_box_curves(paths: list[VectorPath], box: BBox, axes_paths: set[int],
         if len(pts) >= 2:
             shape = "round" if key[3] else ("rect" if key[5] == "rect" else f"{key[4]}-pt")
             add("markers", {"shape": shape, "size": [key[1], key[2]]}, sorted(pts))
-    return curves, notes
+    # the same line drawn twice at the same place (a clipped invisible copy, a shadow or a halo
+    # in another style) is one curve: comparing it with itself would report a "repeat"
+    kept: list[Curve] = []
+    n_twice = 0
+    for c in curves:
+        if c.kind == "line" and any(
+                k.kind == "line" and len(k.pts_pdf) == len(c.pts_pdf)
+                and all(math.dist(a, b) <= 0.05 for a, b in zip(k.pts_pdf, c.pts_pdf,
+                                                                 strict=True))
+                for k in kept):
+            n_twice += 1
+            continue
+        kept.append(c)
+    if n_twice:
+        notes.append(f"{n_twice} line(s) drawn twice at the same place kept once")
+    return kept, notes
 
 
 def _join(polylines: list[list[tuple[float, float]]]) -> list[list[tuple[float, float]]]:
