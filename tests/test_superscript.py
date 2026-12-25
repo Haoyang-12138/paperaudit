@@ -1,0 +1,30 @@
+"""Superscript exponents set as separate smaller, raised words are joined to their base."""
+from __future__ import annotations
+
+from paperaudit.extract.numparse import parse_number
+from paperaudit.extract.pdf import Word, join_superscript_exponents
+
+
+def _w(text: str, x0: float, x1: float, bottom: float, size: float) -> Word:
+    return Word(text=text, page=1, bbox=(x0, bottom - size, x1, bottom), font="F", size=size,
+                upright=True)
+
+
+def test_raised_exponent_joined() -> None:
+    words = [_w("2.1", 100, 112, 400, 10), _w("×", 113, 118, 400, 10),
+             _w("10", 119, 129, 400, 10), _w("−13", 129.2, 138, 396, 7)]
+    out = join_superscript_exponents(words)
+    assert [w.text for w in out] == ["2.1", "×", "10^-13"]
+    pn = parse_number("2.1 × " + out[-1].text)
+    assert pn.value is not None and abs(float(pn.value) - 2.1e-13) < 1e-20
+
+
+def test_same_size_or_baseline_kept_apart() -> None:
+    same = [_w("10", 100, 110, 400, 10), _w("13", 112, 122, 400, 10)]       # "10 13"
+    assert [w.text for w in join_superscript_exponents(same)] == ["10", "13"]
+    sub = [_w("10", 100, 110, 400, 10), _w("2", 110.3, 114, 402, 7)]        # subscript
+    assert [w.text for w in join_superscript_exponents(sub)] == ["10", "2"]
+    far = [_w("10", 100, 110, 400, 10), _w("3", 130, 134, 396, 7)]          # a footnote mark
+    assert [w.text for w in join_superscript_exponents(far)] == ["10", "3"]
+    ref = [_w("110", 100, 115, 400, 10), _w("3", 115.2, 119, 396, 7)]       # "110³" no base 10
+    assert [w.text for w in join_superscript_exponents(ref)] == ["110", "3"]

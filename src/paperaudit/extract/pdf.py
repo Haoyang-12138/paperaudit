@@ -16,6 +16,7 @@ rendering. Both are optional dependencies (``pip install paper-audit[pdf]``).
 from __future__ import annotations
 
 import hashlib
+import re
 import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -402,6 +403,33 @@ def overprint_copies(chars: list[dict[str, Any]]) -> set[tuple[str, float, float
     return drop
 
 
+EXPONENT_RE = re.compile(r"^[−\-–]?\d{1,3}$")
+BASE_RE = re.compile(r"(?:^|[×x·*])10$")
+
+
+def join_superscript_exponents(words: list[Word]) -> list[Word]:
+    """A superscript exponent set in a smaller, raised font is a word of its own after text
+    extraction ("10" then "−13"), which reads as two numbers. Join it to a preceding word that
+    ends in 10 as "10^-13" when it is smaller (≤ 0.85 of the size), raised (its bottom at least
+    a fifth of the base size above the base's bottom) and directly adjacent."""
+    out: list[Word] = []
+    for w in words:
+        prev = out[-1] if out else None
+        if (prev is not None and prev.page == w.page and prev.size and w.size
+                and BASE_RE.search(prev.text) and EXPONENT_RE.match(w.text)
+                and w.size <= 0.85 * prev.size
+                and prev.bbox[3] - w.bbox[3] >= 0.2 * prev.size
+                and -0.5 <= w.bbox[0] - prev.bbox[2] <= 0.4 * prev.size):
+            exp = w.text.replace("−", "-").replace("–", "-")
+            out[-1] = Word(text=f"{prev.text}^{exp}", page=prev.page,
+                           bbox=(prev.bbox[0], min(prev.bbox[1], w.bbox[1]), w.bbox[2],
+                                 prev.bbox[3]),
+                           font=prev.font, size=prev.size, upright=prev.upright)
+            continue
+        out.append(w)
+    return out
+
+
 @dataclass(frozen=True)
 class Word:
     text: str
@@ -576,6 +604,7 @@ class PdfDocument:
                  upright=bool(w.get("upright", True)))
             for w in raw
         ]
+        words = join_superscript_exponents(words)
         visible = [w for w in words if _on_page(w.bbox, float(p.width), float(p.height))]
         self.offpage_words[page] = len(words) - len(visible)
         return visible
