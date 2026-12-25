@@ -142,3 +142,19 @@ def test_irregular_row_noted(tmp_path):
     ]
     t = tables_of(tmp_path, [page])["Table 7"]
     assert any("'B'" in n for n in t.notes)
+
+
+def test_same_label_twice_gets_distinct_ids(tmp_path):
+    # the same label located twice, not as a continuation, must not give colliding ids
+    import copy
+
+    path = make_pdf(tmp_path / "doc.pdf", [SIMPLE])
+    with PdfDocument(path) as doc:
+        layout = analyze_document(doc)
+        locs = [loc for loc in locate(doc, layout) if loc.kind == "table"]
+        assert len(locs) == 1
+        again = copy.copy(locs[0])
+        again.continued = False
+        ts = extract_tables(layout, [locs[0], again])
+    assert [t.id for t in ts] == ["Table 2", "Table 2 [part 2]"]
+    assert any("second table" in n for n in ts[1].notes)
