@@ -56,7 +56,16 @@ COMMON = {"3.1416", "3.14159", "2.7183", "2.71828", "1.4142", "1.7321", "0.6931"
           "298.15", "101.325", "6.626", "6.6261", "1.602", "1.6022", "1.381", "1.3806",
           "6.022", "6.0221", "8.854", "8.8542", "9.109", "299792458", "1.0545", "8.314",
           "8.3145", "9.8067", "96485", "0.0001", "0.001", "1000", "1024", "2048", "4096",
-          "8192", "16384", "65536", "1550", "1310"}
+          "8192", "16384", "65536", "1550", "1310",
+          # more constants, mantissas included (6.626e-34 is checked as 6.626)
+          "3.142", "2.3026", "0.7071", "1.2566", "8.617", "8.6173", "6.582", "1.6726",
+          "1.6605", "5.670", "5.6704", "2.898", "1.0974", "7.297", "5.292", "9.274", "2.998",
+          "2.9979", "9.81", "9.807", "0.08206", "1.0546", "6.67430", "6.674", "4.135",
+          "1.054", "3.0e8", "1.257",
+          # laser and X-ray lines used as settings in many unrelated papers
+          "632.8", "1064", "1053", "1030", "780", "850", "980", "355", "266", "405", "633",
+          "1.5406", "0.15406", "1.54056", "0.154056", "1.5418", "0.15418", "1.7890",
+          "0.7107", "0.07107"}
 YEARISH = re.compile(r"^(19|20)\d\d$")
 
 
@@ -64,6 +73,10 @@ def common_number(raw: str) -> bool:
     """Physical/mathematical constants, powers of two, standard wavelengths, year-like integers
     and round settings: equal values in two papers are expected, not evidence of reuse."""
     c = _clean(raw).lstrip("+-")
+    # a constant written in scientific notation: compare its mantissa
+    mant = re.split(r"(?:[×x*·]10\^?|e)[-+−]?\d+$", c, flags=re.IGNORECASE)[0]
+    if mant != c and mant in COMMON:
+        return True
     # round settings (1500, 0.2500, 250.0): at most two significant digits once trailing
     # zeros are dropped — a chosen value, not a measurement that would coincide by chance
     core = re.sub(r"\D", "", c.lower().split("e")[0]).strip("0")
