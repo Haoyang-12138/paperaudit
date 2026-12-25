@@ -45,3 +45,22 @@ def test_half_row_offset_column_is_lifted() -> None:
     assert [r.key for r in t.rows] == ["A", "B", "C", "D", "E"]
     assert [str(r.cells[3].value) for r in t.rows] == ["17.3", "19.2", "19.1", "25.9", "31.5"]
     assert any("half a row" in n for n in t.rows[2].cells[3].notes)
+
+
+def test_thousands_ambiguous_when_document_uses_decimal_commas() -> None:
+    from test_table_detectors import mk
+
+    from paperaudit.extract.tables import _apply_decimal_comma, _document_decimal_comma
+
+    eu = mk(["k", "a", "b"], [["A", "3,14", "2,7"], ["B", "1,5", "0,25"]])
+    _apply_decimal_comma(eu)
+    thou = mk(["k", "n"], [["A", "1,234"], ["B", "2,500"]])
+    for c in (thou.rows[0].cells[1], thou.rows[1].cells[1]):
+        c.status = "ok"
+    _document_decimal_comma([eu, thou])
+    assert all(r.cells[1].status == "extraction_uncertain" for r in thou.rows)
+    assert all(r.cells[1].status == "ok" for r in eu.rows)
+    alone = mk(["k", "n"], [["A", "1,234"]])
+    alone.rows[0].cells[1].status = "ok"
+    _document_decimal_comma([alone])
+    assert alone.rows[0].cells[1].status == "ok"

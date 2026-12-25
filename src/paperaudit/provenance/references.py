@@ -16,6 +16,40 @@ from ..extract.layout import DocumentLayout
 from ..extract.tables import Table
 
 DOI_RE = re.compile(r"\b10\.\d{4,9}/[^\s\"<>]+", re.IGNORECASE)
+_DOI_TAIL = re.compile(r"\s+([^\s\"<>]+)")
+
+
+def dois_in(text: str) -> list[str]:
+    """Every DOI in ``text``, each joined across a line break as in ``doi_in``."""
+    out: list[str] = []
+    pos = 0
+    while True:
+        m = DOI_RE.search(text, pos)
+        if not m:
+            return out
+        d = doi_in(text[m.start():])
+        if d:
+            out.append(d)
+        pos = m.end()
+
+
+def doi_in(text: str) -> str | None:
+    """The first DOI in ``text``. A DOI broken at a line end after '-', '/', '.' or '_' (the
+    lines of a reference were joined with a space) is joined again: '10.1007/s10800-' +
+    '024-02177-x.' → '10.1007/s10800-024-02177-x'. Trailing punctuation is dropped."""
+    m = DOI_RE.search(text)
+    if not m:
+        return None
+    doi, end = m.group(0), m.end()
+    while doi[-1] in "-/._":
+        t = _DOI_TAIL.match(text, end)
+        # after a full stop only digits continue a DOI; "10.1/abc. Nature" ends at "abc"
+        cont = r"[0-9]" if doi[-1] == "." else r"[0-9A-Za-z(]"
+        if not t or not re.match(cont, t.group(1)):
+            break
+        doi += t.group(1)
+        end = t.end()
+    return doi.rstrip(".,;)") or None
 HEADING_RE = re.compile(r"^\s*(\d+\.?\s*)?(references|bibliography|literature cited)\s*$",
                         re.IGNORECASE)
 ENTRY_RE = re.compile(r"^\s*(?:\[(\d{1,3})\]|(\d{1,3})\.)\s+(.*)")
@@ -72,8 +106,7 @@ def parse_references(layout: DocumentLayout) -> ReferenceList:
         if len(ay) >= 3:
             out.entries, out.style = ay, "author_year"
             for e in ay.values():
-                d = DOI_RE.search(e.text)
-                e.doi = d.group(0).rstrip(".,;)") if d else None
+                e.doi = doi_in(e.text)
             return out
         out.entries = {}
         out.style = "unsupported"
@@ -82,9 +115,7 @@ def parse_references(layout: DocumentLayout) -> ReferenceList:
         return out
     out.style = "numbered"
     for e in out.entries.values():
-        d = DOI_RE.search(e.text.replace(" ", "") if "doi" in e.text.lower() else e.text)
-        if d:
-            e.doi = d.group(0).rstrip(".,;)")
+        e.doi = doi_in(e.text)
         y = re.search(r"\b(19|20)\d{2}\b", e.text)
         e.year = y.group(0) if y else None
     return out
