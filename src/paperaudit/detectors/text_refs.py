@@ -5,7 +5,9 @@ source. Each number in it (≥2 significant digits, not a year, not the referenc
 is looked for in that source: the table's printed values, or the calibrated curve values of
 that figure (x and y; 3 % relative tolerance for read-off precision). A number found nowhere
 in the cited source is reported as ``insufficient_evidence`` — it may be derived (a ratio, a
-percentage change) or come from text outside the extracted data; a reviewer decides.
+percentage change) or come from text outside the extracted data; a reviewer decides. A number
+that is a percentage change, ratio or difference of two printed values of the cited table
+(within its printed precision) is taken as derived and not reported.
 
 Sources that could not be extracted are skipped (not_run), never passed.
 """
@@ -109,6 +111,40 @@ def _found(raw: str, value: Decimal, pool: list[tuple[Decimal, bool]]) -> bool:
     return False
 
 
+MAX_DERIVED = 300   # table values considered for derived quantities (pairs grow quadratically)
+
+
+CHANGE_CUE = re.compile(r"\b(improv|reduc|increas|decreas|gain|drop|lower|higher|less|more|"
+                        r"better|worse|faster|slower|smaller|larger|outperform|by)\w*",
+                        re.IGNORECASE)
+RATIO_CUE = re.compile(r"\b(times|fold|ratio)\b|×", re.IGNORECASE)
+
+
+def _derived(raw: str, value: Decimal, pool: list[tuple[Decimal, bool]],
+             sentence: str = "") -> str | None:
+    """How the number follows from two printed table values, within the text number's printed
+    precision: a percentage change, a ratio or a difference. Curve read-offs are too coarse for
+    this and are not used. Returns a description, or None."""
+    change = bool(CHANGE_CUE.search(sentence))
+    ratio = bool(RATIO_CUE.search(sentence))
+    pct = raw.rstrip().endswith("%") or "percent" in sentence.lower()
+    if not (change or ratio):
+        return None   # without wording that announces a derived quantity, nothing is assumed
+    lo, hi = _text_interval(raw, value)
+    vals = sorted({p for p, from_curve in pool if not from_curve})[:MAX_DERIVED]
+    for a in vals:
+        for b in vals:
+            if a == b:
+                continue
+            if change and pct and b and lo <= abs(a - b) / b * 100 <= hi:
+                return f"percentage change between {a} and {b}"
+            if ratio and b and lo <= a / b <= hi:
+                return f"ratio {a}/{b}"
+            if change and not pct and a > b and lo <= a - b <= hi:
+                return f"difference {a} − {b}"
+    return None
+
+
 def apply(doc_id: str, text: str, values: list[Any], curves: list[Any],
           tables: list[Any] | None = None) -> list[Finding]:
     pools = _pools(values, curves, tables)
@@ -125,7 +161,7 @@ def apply(doc_id: str, text: str, values: list[Any], curves: list[Any],
             if raw in ref_nums or (raw, s[:60]) in seen or _citation_or_furniture(s, raw):
                 continue
             seen.add((raw, s[:60]))
-            if _found(raw, value, pool):
+            if _found(raw, value, pool) or _derived(raw, abs(value), pool, s):
                 continue
             out.append(Finding(
                 finding_id=f"F-{uuid.uuid4().hex[:8]}", doc_id=doc_id,

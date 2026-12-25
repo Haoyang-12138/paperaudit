@@ -127,14 +127,87 @@ class DupTableRows:
                              + "[n]')?",
                              "do the two rows describe the same sample/configuration?"],
                 ))
+        row_blk_tested, row_blk_findings, covered = self._row_blocks(ctx)
+        # one root cause: row pairs inside a duplicated block are reported once, by the block
+        findings = [f for f in findings
+                    if frozenset(a.locator for a in f.anchors) not in covered]
+        findings += row_blk_findings
+        tested += row_blk_tested
         col_tested, col_findings = self._columns(ctx)
         blk_tested, blk_findings = self._column_blocks(ctx)
         x_tested, x_findings = self._cross_columns(ctx)
         return make_run(self, ctx.doc_id, tested + col_tested + blk_tested + x_tested,
                         findings + col_findings + blk_findings + x_findings,
-                        "rows with ≥3 informative numeric cells; columns with ≥4; runs of ≥3 "
+                        "rows with ≥3 informative numeric cells; runs of ≥3 consecutive "
+                        "identical rows (informative together); columns with ≥4; runs of ≥3 "
                         "consecutive identical cells in two columns; same-header columns of "
                         "tables whose captions name different samples/conditions")
+
+    def _row_blocks(self, ctx: DetectorContext
+                    ) -> tuple[int, list[Any], set[frozenset[str]]]:
+        """A run of ≥3 consecutive rows repeated elsewhere (same or another table) — one copied
+        block, even when each row alone is too short to count. Reported as one finding; the
+        anchors of the row pairs inside it are returned so they are not reported again."""
+        rows: list[tuple[Any, int, tuple[str, ...]]] = []
+        for t in ctx.tables:
+            if t.status != "ok":
+                continue
+            for i, r in enumerate(t.rows):
+                vec = tuple(_clean(c.raw) for c in r.cells[1:]
+                            if c.status == "ok" and c.value is not None)
+                rows.append((t, i, vec))
+        findings: list[Any] = []
+        covered: set[frozenset[str]] = set()
+        tested = 0
+        n = len(rows)
+        for p in range(n):
+            for q in range(p + 1, n):
+                t1, i1, v1 = rows[p]
+                t2, i2, v2 = rows[q]
+                if not v1 or v1 != v2:
+                    continue
+                if p > 0 and q > 0 and rows[p - 1][0] is t1 and rows[q - 1][0] is t2 and \
+                        rows[p - 1][2] and rows[p - 1][2] == rows[q - 1][2]:
+                    continue                      # not the start of a run
+                k = 0
+                while (q + k < n and p + k < q and rows[p + k][0] is t1 and rows[q + k][0] is t2
+                       and rows[p + k][2] and rows[p + k][2] == rows[q + k][2]):
+                    k += 1
+                if k < 3:
+                    continue
+                cells = [x for j in range(k) for x in rows[p + j][2]]
+                tested += 1
+                if not informative(cells):
+                    continue
+                r1 = [t1.rows[i1 + j] for j in range(k)]
+                r2 = [t2.rows[i2 + j] for j in range(k)]
+                for a, b in zip(r1, r2, strict=True):
+                    covered.add(frozenset({cell_anchor(ctx.doc_id, t1, a, a.cells[0]).locator,
+                                           cell_anchor(ctx.doc_id, t2, b, b.cells[0]).locator}))
+                same_labels = all(_label(a.key) == _label(b.key) for a, b in zip(r1, r2,
+                                                                                 strict=True))
+                same = same_labels and (t1 is t2 or conditions(t1.caption) ==
+                                        conditions(t2.caption))
+                findings.append(new_finding(
+                    ctx.doc_id, self.id, category=Category.data_reuse,
+                    status=Status.explained_benign if same else Status.candidate,
+                    severity=Severity.info if same else Severity.major,
+                    anchors=[cell_anchor(ctx.doc_id, t1, r1[0], r1[0].cells[0]),
+                             cell_anchor(ctx.doc_id, t2, r2[0], r2[0].cells[0])],
+                    observed=(f"{k} consecutive rows of {t1.id} ({r1[0].key!r} … {r1[-1].key!r})"
+                              f" are repeated in {t2.id} ({r2[0].key!r} … {r2[-1].key!r}), "
+                              f"{len(cells)} values identical"),
+                    expected="different rows report different measurements",
+                    benign_explanations_tried=(
+                        ["same rows and conditions reported in two places (labels match)"]
+                        if same else
+                        [("not excluded: a block shared by two series under different labels "
+                          "or conditions, if disclosed")]),
+                    missing=["is the repetition disclosed?",
+                             "do both blocks describe the same samples/conditions?"],
+                    extra={"rows": k, "block": [[a.key for a in r1], [b.key for b in r2]]},
+                ))
+        return tested, findings, covered
 
     def _cross_columns(self, ctx: DetectorContext) -> tuple[int, list[Any]]:
         """A measured column (not an axis column) identical in two tables whose captions name

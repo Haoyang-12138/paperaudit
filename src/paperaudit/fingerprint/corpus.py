@@ -61,10 +61,13 @@ YEARISH = re.compile(r"^(19|20)\d\d$")
 
 
 def common_number(raw: str) -> bool:
-    """Physical/mathematical constants, powers of two, standard wavelengths and year-like
-    integers: equal values in two papers are expected, not evidence of reuse."""
+    """Physical/mathematical constants, powers of two, standard wavelengths, year-like integers
+    and round settings: equal values in two papers are expected, not evidence of reuse."""
     c = _clean(raw).lstrip("+-")
-    return c in COMMON or bool(YEARISH.match(c))
+    # round settings (1500, 0.2500, 250.0): at most two significant digits once trailing
+    # zeros are dropped — a chosen value, not a measurement that would coincide by chance
+    core = re.sub(r"\D", "", c.lower().split("e")[0]).strip("0")
+    return c in COMMON or bool(YEARISH.match(c)) or len(core) <= 2
 
 
 def _sig(raw: str) -> int:
