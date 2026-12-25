@@ -24,3 +24,28 @@ def test_text_number_checked_in_cited_table_and_figure():
 
 def test_unextracted_source_is_skipped():
     assert apply("D", "The error is 0.52 (Table 3).", [val("Table 2, row", "0.1")], []) == []
+
+
+def _base() -> list[NS]:
+    return [val("Table 2, row 'Ours', col 'RMSE'", "0.312"),
+            val("Table 2, row 'Base', col 'RMSE'", "0.457")]
+
+
+def test_percentage_change_of_two_table_values_is_derived():
+    # (0.457 - 0.312) / 0.457 = 31.7 %
+    text = "As Table 2 shows, our method reduces the RMSE by 31.7% relative to the base model."
+    assert apply("D", text, _base(), []) == []
+
+
+def test_ratio_with_cue_is_derived():
+    text = "In Table 2 the base error is 1.46 times that of our method on the test set."
+    assert apply("D", text, _base(), []) == []
+
+
+def test_derived_needs_wording_and_a_match():
+    # no derived-quantity wording: the number must be a printed value
+    no_cue = "Table 2 lists an RMSE of 31.7% for the reference configuration in the test."
+    assert {f.extra["number"] for f in apply("D", no_cue, _base(), [])} == {"31.7%"}
+    # wording, but no pair of printed values gives it
+    wrong = "As Table 2 shows, our method reduces the RMSE by 44.0% relative to the base model."
+    assert {f.extra["number"] for f in apply("D", wrong, _base(), [])} == {"44.0%"}

@@ -224,3 +224,10 @@ def test_fingerprint_cache(tmp_path, monkeypatch) -> None:
     with pytest.raises(AttributeError):                        # deep needs a fresh run
         corpus.index_pdf(pdf, tmp_path / "out", deep=True)
     assert calls == [1]
+
+
+def test_round_settings_are_common_but_measurements_are_not() -> None:
+    for raw in ("1500", "0.2500", "250.0", "−3500", "1.5e3", "12000"):
+        assert common_number(raw), raw
+    for raw in ("1523", "0.2513", "251.7", "1.503", "3.141", "120.5"):
+        assert not common_number(raw), raw
