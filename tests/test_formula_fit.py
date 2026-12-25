@@ -37,3 +37,27 @@ def test_computed_column_is_benign_and_index_axis_not_tested() -> None:
     r = _run(["Case", "No.", "R (Ω)"], [f"s{i}" for i in range(7)],
              [str(i) for i in range(1, 8)], y)
     assert r.n_tested == 0
+
+
+def test_difference_column_is_benign() -> None:
+    mem = ["1024.5", "1310.2", "1622.8", "2048.1", "2602.7", "3111.4", "3890.6"]
+    delta = [f"{float(m) - 1024.5:.1f}" for m in mem]
+    for head in ("∆ Mem (MiB)", "Overhead (MiB)"):
+        r = _run(["Model", "Memory (MiB)", head], [f"m{i}" for i in range(7)], mem, delta)
+        assert r.findings and all(f.status.value == "explained_benign" for f in r.findings)
+    # no telling header, but slope 1: value = axis − constant
+    r = _run(["Model", "Memory (MiB)", "Extra"], [f"m{i}" for i in range(7)], mem, delta)
+    assert r.findings and all(f.status.value == "explained_benign" for f in r.findings)
+
+
+def test_descriptive_statistics_mean_column_is_not_a_row_summary() -> None:
+    from paperaudit.detectors.t0.derived import RecomputeDerived
+
+    rows = [["SP", "46.6", "91.5", "61.53", "12.53"], ["NMS", "9.5", "26.5", "17.01", "4.45"],
+            ["AAR", "3.6", "6.4", "4.81", "0.66"]]
+    r = execute(RecomputeDerived(), ctx(mk(["Feature", "Min", "Max", "Mean", "SD"], rows)))
+    assert r.findings == []
+    # an ordinary per-row mean of trial columns is still checked
+    rows2 = [["A", "1.0", "2.0", "3.0", "2.5"], ["B", "2.0", "2.0", "2.0", "2.0"]]
+    r2 = execute(RecomputeDerived(), ctx(mk(["M", "Run 1", "Run 2", "Run 3", "Mean"], rows2)))
+    assert len(r2.findings) == 1

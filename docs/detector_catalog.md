@@ -93,6 +93,8 @@ passes through the printed display interval of every point (rounding can explain
 residual) looks computed rather than measured. Reported as a minor candidate: a column that
 is theoretical, nominal, designed or fitted is the benign reading, and a header saying so
 (theory, nominal, set, design, calculated, fit, model, predicted, simulated) makes it info.
+So does a column derived from its axis column: a Δ/difference/ratio/normalised header, or a
+line of slope ±1 (value = axis − constant).
 
 Not counted as tested: tables without a monotone non-index axis column, columns with too few
 usable cells, and constant columns.
