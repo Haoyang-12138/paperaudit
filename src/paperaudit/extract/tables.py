@@ -102,6 +102,70 @@ def _split_scripts(words: list[Word]) -> tuple[list[Word], list[Word]]:
     return main, [w for w in words if w not in main]
 
 
+def _glue(run: list[Word], text: str) -> Word:
+    return Word(text=text, page=run[0].page,
+                bbox=(min(w.bbox[0] for w in run), min(w.bbox[1] for w in run),
+                      max(w.bbox[2] for w in run), max(w.bbox[3] for w in run)),
+                font=run[0].font, size=max((w.size or 0) for w in run) or None,
+                upright=run[0].upright)
+
+
+SIGNS = {"(cid:0)", "−", "-", "–", "+", "±"}
+
+
+def _runs(words: list[Word]) -> list[list[Word]]:
+    """Glyphs that touch (gap < 0.6 pt) and overlap vertically, whatever their font: TeX
+    tables set one number from several fonts ("166", "." in maths italic, "0")."""
+    out: list[list[Word]] = []
+    for w in sorted(words, key=lambda w: (w.bbox[0], w.bbox[1])):
+        for run in out:
+            last = run[-1]
+            ov = min(last.bbox[3], w.bbox[3]) - max(last.bbox[1], w.bbox[1])
+            same = abs((last.size or 0) - (w.size or 0)) < 0.3
+            # a sign glyph is set with extra space before the digits ("−  4.4")
+            room = 0.65 * (last.size or 0) if last.text in SIGNS else 0.6
+            if same and -0.6 <= w.bbox[0] - last.bbox[2] <= room and \
+                    ov > 0.5 * min(last.bbox[3] - last.bbox[1], w.bbox[3] - w.bbox[1]):
+                run.append(w)
+                break
+        else:
+            out.append([w])
+    return out
+
+
+def _stack_scripts(words: list[Word]) -> list[Word]:
+    """Asymmetric uncertainties set as a stacked superscript and subscript (166.0⁺⁶·⁴₋₄.₄)
+    straddle the base line, so line grouping put each script on a row of its own. Join each
+    number's glyphs, then move a smaller run that starts at the base number's right edge onto
+    the base number's line; the cell keeps the base value and records the scripts."""
+    sizes = [w.size for w in words if w.size]
+    if not sizes:
+        return words
+    big = max(sizes)
+    small = [w for w in words if w.size and w.size <= SCRIPT_RATIO * big]
+    if not small:
+        return words
+    main = [w for w in words if w not in small]
+    base_runs = [_glue(r, "".join(w.text for w in r)) for r in _runs(main)]
+    out = list(base_runs)
+    for r in _runs(small):
+        text = "".join(w.text for w in r).replace("(cid:0)", "−")
+        sw = _glue(r, text)
+        cy = (sw.bbox[1] + sw.bbox[3]) / 2
+        hosts = [b for b in base_runs if -1.0 <= sw.bbox[0] - b.bbox[2] <= 2.0
+                 and b.bbox[1] - 0.8 * big <= cy <= b.bbox[3] + 0.8 * big]
+        # stacked rows sit close together: the nearest base number owns the script
+        host = min(hosts, key=lambda b: abs(cy - (b.bbox[1] + b.bbox[3]) / 2), default=None)
+        if host is not None and re.match(r"^[+−\-–]?\d", text):
+            mid = (host.bbox[1] + host.bbox[3]) / 2
+            h = (sw.bbox[3] - sw.bbox[1]) / 2
+            sw = Word(text=text, page=sw.page,
+                      bbox=(sw.bbox[0], mid - h, sw.bbox[2], mid + h),
+                      font=sw.font, size=sw.size, upright=sw.upright)
+        out.append(sw)
+    return out
+
+
 def _join_sign(raw: str) -> str:
     """'- 0.30' → '-0.30': a sign glyph extracted as its own word (common with math fonts).
     '0 . 15' → '0.15': a letter-spaced font split around the decimal point."""
@@ -344,7 +408,7 @@ def join_digit_groups(words: list[Word]) -> list[Word]:
 
 def build_table(words: list[Word], table_id: str, caption: str, page: int,
                 min_gap: float | None = None, rules: list[float] | None = None) -> Table:
-    words = join_digit_groups(words)
+    words = join_digit_groups(_stack_scripts(words))
     rows = group_lines(words)
     sizes = [w.size for w in words if w.size]
     size = sorted(sizes)[len(sizes) // 2] if sizes else 10.0
@@ -439,6 +503,7 @@ def build_table(words: list[Word], table_id: str, caption: str, page: int,
     _fill_group_labels(table)
     _apply_decimal_comma(table)
     _split_exponents(table)
+    _lift_offset_column(table)
 
     # Safety gate: a header with more cells than detected columns means columns were merged.
     # Values may sit under the wrong header, so none of them may be used with confidence.
@@ -501,6 +566,42 @@ def _split_exponents(table: Table) -> None:
                 c.status = "extraction_uncertain"
                 c.notes.append("scientific notation split across cells or lines; the "
                                "mantissa alone is not the value")
+
+
+def _lift_offset_column(table: Table) -> None:
+    """A column printed half a row low (values set between two rows): each data row has that
+    cell empty and is followed by a continuation row holding only that cell. When this
+    happens on at least two rows, the values move up into their rows (assigned in order)."""
+    rows = table.rows
+    lifts: dict[int, list[int]] = {}
+    for i in range(len(rows) - 1):
+        r, nxt = rows[i], rows[i + 1]
+        if r.key.endswith("(cont.)") or not nxt.key.endswith("(cont.)"):
+            continue
+        filled = [j for j, c in enumerate(nxt.cells) if j and c.raw]
+        if len(filled) != 1:
+            continue
+        j = filled[0]
+        if j < len(r.cells) and not r.cells[j].raw and nxt.cells[j].value is not None:
+            lifts.setdefault(j, []).append(i)
+    for j, idx in lifts.items():
+        if len(idx) < 2:
+            continue
+        for i in idx:
+            src, dst = rows[i + 1].cells[j], rows[i].cells[j]
+            src.row = dst.row
+            src.notes.append("column printed half a row low; assigned to the row above")
+            rows[i].cells[j] = src
+            rows[i + 1].cells[j] = Cell(row=rows[i + 1].index, col=j, raw="", bbox=None,
+                                        status="empty")
+    gone = {id(r) for r in rows if r.key.endswith("(cont.)")
+            and not any(c.raw for c in r.cells[1:]) and not r.cells[0].raw}
+    if gone:
+        table.rows = [r for r in rows if id(r) not in gone]
+        for k, r in enumerate(table.rows):
+            r.index = k
+            for c in r.cells:
+                c.row = k
 
 
 def _merge_vertical_text(table: Table) -> None:
