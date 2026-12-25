@@ -142,7 +142,7 @@ tasks:
     labels: [infra]
     status: partial
     deps: [INF-01]
-    desc: "打 tag 触发构建与 PyPI trusted publishing；版本号遵循 SemVer。工作流已写好；需维护者在 PyPI/TestPyPI 上配置 trusted publisher 后验证。 8h 轮15：CHANGELOG 的 Unreleased 一节补齐 0.1.0 之后的变化（两层 agent 调查、证据关卡、覆盖测量、组层面综合、新检测器与抽取、严格 DOI、费用与审计事件、基准） 6h 第 3 轮：CHANGELOG 补充 formula_fit、图片角色与按组报告、真实论文暴露并修复的问题"
+    desc: "打 tag 触发构建与 PyPI trusted publishing；版本号遵循 SemVer。工作流已写好；需维护者在 PyPI/TestPyPI 上配置 trusted publisher 后验证。 8h 轮15：CHANGELOG 的 Unreleased 一节补齐 0.1.0 之后的变化（两层 agent 调查、证据关卡、覆盖测量、组层面综合、新检测器与抽取、严格 DOI、费用与审计事件、基准） 6h 第 3 轮：CHANGELOG 补充 formula_fit、图片角色与按组报告、真实论文暴露并修复的问题 6h 第 7 轮：CHANGELOG 补充 stat_tests、SD 行、曲线缩放复制、隐藏文字"
     accept:
       - "在 TestPyPI 上成功发布一个测试版本"
 
@@ -534,7 +534,7 @@ tasks:
     labels: [detector]
     status: partial
     deps: [UND-02]
-    desc: "min ≤ mean ≤ max；标准差上界的一组不等式（样本/总体两种定义）；p 值可达性；卡方/t 检验复算；全部带舍入区间。 已完成 v1：min/mean/median/max/SD 组（按表头前缀或连续行），顺序约束与 SD ≤ (max−min)/√2。待做：p 值可达性、卡方/t 检验复算、样本/总体两种 SD 定义。"
+    desc: "min ≤ mean ≤ max；标准差上界的一组不等式（样本/总体两种定义）；p 值可达性；卡方/t 检验复算；全部带舍入区间。 已完成 v1：min/mean/median/max/SD 组（按表头前缀或连续行），顺序约束与 SD ≤ (max−min)/√2。待做：p 值可达性、卡方/t 检验复算、样本/总体两种 SD 定义。 6h 第 7 轮：新增 consistency.stat_tests.v1（statcheck 式）——正文中 t(df)、F(d1,d2)、χ²(df)、r(df)、z 与 p 的报告，用标准库实现的正则化不完全 Beta/Gamma 函数重算 p（与 scipy 一致到 1e-6），在统计量的舍入区间上取范围；p 落在范围外记 minor，跨越 0.05 的显著性判断反转记 major；明确写了单尾才按单尾算；正负测试；私有约 45 篇工程类真实 PDF 上 0 处适用（这类论文很少报告检验）"
     accept:
       - "合成数据上无误报；注入违例全部检出"
 
@@ -1178,7 +1178,7 @@ tasks:
     labels: [docs]
     status: partial
     deps: [ORC-03]
-    desc: "design.md 英文版；快速上手；两种运行模式指南（含在 Claude Code / Codex 中使用的步骤）；伦理须知。 已完成 v1：docs/user_guide.md（英文）：安装、单篇快速上手、两种运行模式（含 Claude Code/Codex 的提示词）、案例流程、PubPeer 人工记录、如何读 finding、伦理与局限、评估、架构简图；README 已链接。design.md 全文英译未做，用指南末尾的架构摘要代替。 2026-12-24 第 14 轮：用户指南新增第 5 节“论文集：比较一个组的论文（核心）”：放什么进去（含海报、学位论文、预印本、SI）、指纹缓存、比较哪些证据、同一作品不互比、P 维度四问与五个类别、如何读 CORPUS.md（覆盖表的“未测”含义）、bench sets。 8h 轮15：用户指南补充：run 默认启动 agent 调查与 --agent off、--strict-doi；“阅读发现”一节说明 agent 疑点中印刷值的认定（完整数字、上下界按不等式、近似/± 与未确认运算数只算线索） 6h 第 3 轮：用户指南补充不参与比对的图片角色（glyph/strip/overprint/page_spill）与已知局限（切片图不检查复用），重复图片按组报告"
+    desc: "design.md 英文版；快速上手；两种运行模式指南（含在 Claude Code / Codex 中使用的步骤）；伦理须知。 已完成 v1：docs/user_guide.md（英文）：安装、单篇快速上手、两种运行模式（含 Claude Code/Codex 的提示词）、案例流程、PubPeer 人工记录、如何读 finding、伦理与局限、评估、架构简图；README 已链接。design.md 全文英译未做，用指南末尾的架构摘要代替。 2026-12-24 第 14 轮：用户指南新增第 5 节“论文集：比较一个组的论文（核心）”：放什么进去（含海报、学位论文、预印本、SI）、指纹缓存、比较哪些证据、同一作品不互比、P 维度四问与五个类别、如何读 CORPUS.md（覆盖表的“未测”含义）、bench sets。 8h 轮15：用户指南补充：run 默认启动 agent 调查与 --agent off、--strict-doi；“阅读发现”一节说明 agent 疑点中印刷值的认定（完整数字、上下界按不等式、近似/± 与未确认运算数只算线索） 6h 第 3 轮：用户指南补充不参与比对的图片角色（glyph/strip/overprint/page_spill）与已知局限（切片图不检查复用），重复图片按组报告 6h 第 7 轮：用户指南补充统计检验复算、SD 行两种定义、隐藏文字与 invisible_text 工具"
     accept:
       - "新用户按指南完成一个公开示例"
 
