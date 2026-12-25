@@ -28,3 +28,21 @@ def test_same_size_or_baseline_kept_apart() -> None:
     assert [w.text for w in join_superscript_exponents(far)] == ["10", "3"]
     ref = [_w("110", 100, 115, 400, 10), _w("3", 115.2, 119, 396, 7)]       # "110³" no base 10
     assert [w.text for w in join_superscript_exponents(ref)] == ["110", "3"]
+
+
+def test_split_scientific_cells_marked_uncertain() -> None:
+    from test_table_detectors import mk
+
+    from paperaudit.extract.tables import _split_exponents
+
+    t = mk(["Metric", "k=4", "e", "k=5", "e2"],
+           [["r", "0.9853", "", "0.9886", ""], ["(cont.)", "×", "(cid:0) 4", "×", "(cid:0) 4"],
+            ["MSE", "2.627", "10", "2.319", "10"], ["MAE", "0.954 10", "", "1.3", ""]])
+    t.rows[3].cells[1].status = "ok"
+    from decimal import Decimal
+    t.rows[3].cells[1].value = Decimal("0.954")
+    _split_exponents(t)
+    st = {(r.key, j): c.status for r in t.rows for j, c in enumerate(r.cells)}
+    assert st[("MSE", 1)] == st[("MSE", 3)] == "extraction_uncertain"
+    assert st[("MAE", 1)] == "extraction_uncertain"
+    assert st[("r", 1)] == "ok"        # no "10" after it

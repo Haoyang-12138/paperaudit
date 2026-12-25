@@ -438,6 +438,7 @@ def build_table(words: list[Word], table_id: str, caption: str, page: int,
     _merge_vertical_text(table)
     _fill_group_labels(table)
     _apply_decimal_comma(table)
+    _split_exponents(table)
 
     # Safety gate: a header with more cells than detected columns means columns were merged.
     # Values may sit under the wrong header, so none of them may be used with confidence.
@@ -473,6 +474,33 @@ def build_table(words: list[Word], table_id: str, caption: str, page: int,
     if len(set(keys)) != len(keys):
         table.notes.append("duplicate row keys; use row indices to address cells")
     return table
+
+
+SPLIT_TEN = re.compile(r"^(?:[×x·]\s*)?10$")
+EXP_PIECE = re.compile(r"(?:^|\s)(?:[×x·]|\(cid:\d+\)|[−-]?\d{1,2}$)")
+
+
+def _split_exponents(table: Table) -> None:
+    """A number in scientific notation whose "× 10" and exponent fell into the next cell or
+    the next line ("2.627" | "10", then "×" | "(cid:0) 4" below) reads as 2.627 instead of
+    2.627 × 10⁻⁴. The mantissa cannot be trusted: mark it extraction_uncertain."""
+    rows = table.rows
+    for i, r in enumerate(rows):
+        near = [rows[k] for k in (i - 1, i + 1) if 0 <= k < len(rows)]
+        for j, c in enumerate(r.cells):
+            if c.status != "ok" or c.value is None:
+                continue
+            nxt = r.cells[j + 1].raw.strip() if j + 1 < len(r.cells) else ""
+            glued = re.search(r"\s(?:[×x·]\s*)?10$", c.raw.strip()) is not None
+            ten_next = SPLIT_TEN.match(nxt) is not None
+            exp_near = any(
+                k < len(q.cells) and (q.cells[k].raw.strip().startswith(("×", "x ", "·"))
+                                      or "(cid:" in q.cells[k].raw)
+                for q in near for k in (j, j + 1))
+            if glued or (ten_next and exp_near):
+                c.status = "extraction_uncertain"
+                c.notes.append("scientific notation split across cells or lines; the "
+                               "mantissa alone is not the value")
 
 
 def _merge_vertical_text(table: Table) -> None:
