@@ -140,5 +140,26 @@ def panel_matches(images: list[tuple[str, str | None, int, np.ndarray]]
                 angle = float(np.degrees(np.arctan2(mat[1, 0], mat[0, 0])))
                 out.append({"a": a, "b": b, "inliers": n, "ratio": round(ratio, 2),
                             "ncc": round(ncc, 3), "overlap": round(overlap, 2),
-                            "scale": round(scale, 3), "angle": round(angle, 1)})
+                            "scale": round(scale, 3), "angle": round(angle, 1),
+                            "transform": mat.tolist()})
     return tested, out
+
+
+def registration_image(a: Panel, b: Panel, mat: Any, path: Any) -> Any:
+    """For a person to judge a panel match: panel b, panel a warped onto b by the matched
+    transform, and their absolute difference (dark where they agree), side by side. Written as
+    PNG; returns the path."""
+    from pathlib import Path
+
+    import cv2
+
+    h, w = b.gray.shape
+    warped = cv2.warpAffine(a.gray, np.asarray(mat, np.float32), (w, h),
+                            flags=cv2.INTER_LINEAR, borderValue=255)
+    diff = cv2.absdiff(warped, b.gray)
+    gap = np.full((h, 8), 255, np.uint8)
+    out = np.hstack([b.gray.astype(np.uint8), gap, warped.astype(np.uint8), gap, diff])
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(path), out)
+    return path

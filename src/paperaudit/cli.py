@@ -262,7 +262,12 @@ def _agent_steps(agent_mode: str, inv: Any) -> tuple[Any, Any, Any, str | None]:
 @click.option("--agent", "agent_mode", type=click.Choice(["hosted", "api"]), default="hosted",
               show_default=True, help="api: run screen and deep passes with the configured "
                                       "providers; hosted: write AGENT_TODO.md for Claude Code/Codex")
-def set_run(case_dir: str, baseline_matched_only: bool, budget: int, agent_mode: str) -> None:
+@click.option("--library", "library", type=click.Path(dir_okay=False), default=None,
+              envvar="PAPERAUDIT_LIBRARY",
+              help="library index (SQLite) of papers audited before: each paper is also "
+                   "looked up there, and the set is added to it")
+def set_run(case_dir: str, baseline_matched_only: bool, budget: int, agent_mode: str,
+            library: str | None) -> None:
     """Two-tier investigation of corpus/ plus the case's main paper: baseline on every paper,
     agent screen, then deep agent investigation of the papers the escalation rules pick."""
     from pathlib import Path
@@ -277,7 +282,8 @@ def set_run(case_dir: str, baseline_matched_only: bool, budget: int, agent_mode:
     summary = run_set(main_pdfs + [p for p in pdfs if p.name not in {m.name for m in main_pdfs}],
                       d / "work" / "set", seed=main_pdfs[0] if main_pdfs else None,
                       deep_all=not baseline_matched_only, budget=budget, screen_step=screen,
-                      deep_step=deep, refuter=refuter, agent_family=family)
+                      deep_step=deep, refuter=refuter, agent_family=family,
+                      library=Path(library) if library else None)
     click.echo(json.dumps(summary, indent=1))
 
 

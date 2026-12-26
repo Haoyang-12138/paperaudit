@@ -105,6 +105,19 @@ class DupImagesIntra:
             if a.image_id != b.image_id and ((a.image_id, b.image_id) in whole
                                              or (b.image_id, a.image_id) in whole):
                 continue        # already reported as a whole-image repeat
+            reg = None
+            work = ctx.config.get("work_dir")
+            if work:
+                from pathlib import Path
+
+                from ...extract.panels import registration_image
+
+                try:
+                    reg = str(registration_image(
+                        a, b, m["transform"],
+                        Path(work) / "registration" / f"panel_{len(findings):03d}.png"))
+                except Exception:  # noqa: BLE001 - the picture is a convenience only
+                    reg = None
             findings.append(new_finding(
                 ctx.doc_id, self.id, category=Category.data_reuse, severity=Severity.major,
                 anchors=[Anchor(doc_id=ctx.doc_id, page=a.page, locator=f"{a.figure or 'image'} "
@@ -121,8 +134,11 @@ class DupImagesIntra:
                                            "shared axes/labels excluded by pixel correlation",
                                            "mostly white (chart) panels skipped"],
                 missing=["overlapping fields of view stated (e.g. a zoomed inset)?",
-                         "inspect both panels side by side"],
-                extra={k: v for k, v in m.items() if k not in ("a", "b")},
+                         "inspect both panels side by side"
+                         + (" (registration image: panel, aligned copy, difference)"
+                            if reg else "")],
+                extra={**{k: v for k, v in m.items() if k not in ("a", "b")},
+                       **({"registration_png": reg} if reg else {})},
             ))
         return tested, f"{tested} panel pairs compared (ORB + RANSAC)"
 

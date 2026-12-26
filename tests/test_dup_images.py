@@ -29,7 +29,7 @@ def test_exact_rotated_and_excluded():
     assert run(rec(1, h, "x"), rec(2, ~h & (2**64 - 1), "z")).findings == []
 
 
-def test_panel_crop_reuse_is_found():
+def test_panel_crop_reuse_is_found(tmp_path):
     import pytest
 
     cv2 = pytest.importorskip("cv2")
@@ -51,6 +51,15 @@ def test_panel_crop_reuse_is_found():
     tested, ms = panel_matches(imgs)
     assert tested == 3 and len(ms) == 1
     assert {ms[0]["a"].image_id, ms[0]["b"].image_id} == {"img1"} and ms[0]["scale"] != 1.0
+    from paperaudit.extract.panels import registration_image
+
+    path = registration_image(ms[0]["a"], ms[0]["b"], ms[0]["transform"],
+                              tmp_path / "reg" / "p.png")
+    reg = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+    w = ms[0]["b"].gray.shape[1]
+    diff = reg[:, 2 * w + 16:].astype(float)
+    assert reg.shape == (ms[0]["b"].gray.shape[0], 3 * w + 16)
+    assert np.median(diff) < 30          # the aligned copy agrees: difference panel is dark
 
 
 def test_repeated_image_pairs_are_one_group() -> None:
