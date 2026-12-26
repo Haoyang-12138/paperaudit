@@ -88,32 +88,44 @@ def _find(text: str, quote: str) -> int:
     return m.start() if m else -1
 
 
-def _excerpt(f: Finding, text: str, width: int = 2500) -> str:
+def _excerpt(f: Finding, text: str, width: int = 2500,
+             pages: dict[int, str] | None = None) -> str:
     """The passages the finding is about: one window per anchor, centred on its verbatim quote,
-    else on the table/figure label in its locator; the start of the paper only as a last resort."""
+    else on the table/figure label in its locator, else (with ``pages``) the start of the page
+    the anchor names — an agent issue often spans several pages, each anchor gets its own
+    window; the start of the paper only as a last resort."""
     spots: list[int] = []
+    page_parts: list[str] = []
     for a in f.anchors:
         i = _find(text, (a.verbatim or "").strip())
         if i < 0:
             m = re.search(r"((?:Table|Fig\.?|Figure)\s*S?\d+)", a.locator)
             i = text.find(m.group(1)) if m else -1
+        if i < 0 and pages and a.page in pages:
+            part = f"[page {a.page}]\n" + pages[a.page]
+            if part not in page_parts:
+                page_parts.append(part)
+            continue
         if i >= 0 and all(abs(i - j) > width // 2 for j in spots):
             spots.append(i)
-    if not spots:
+    if not spots and not page_parts:
         return text[:width]
-    w = max(width // len(spots), 600)
-    return "\n[…]\n".join(text[max(0, i - w // 4): i + w - w // 4] for i in sorted(spots))
+    n = len(spots) + len(page_parts)
+    w = max(width // n, 600)
+    windows = [text[max(0, i - w // 4): i + w - w // 4] for i in sorted(spots)]
+    windows += [p[:w] for p in page_parts]
+    return "\n[…]\n".join(windows)
 
 
 def refute(findings: list[Finding], resolver: Resolver, doc_text: str,
-           annotator_family: str | None) -> int:
+           annotator_family: str | None, pages: dict[int, str] | None = None) -> int:
     """Ask the refuter about every open finding; returns how many are still pending."""
     pending = 0
     family = resolver.provider.name if resolver.provider else "agent"
     for f in findings:
         if f.status not in (Status.candidate, Status.insufficient_evidence):
             continue
-        source = _excerpt(f, doc_text)
+        source = _excerpt(f, doc_text, pages=pages)
         ans = resolver.resolve(refute_task(f, source), doc_text)
         if ans is None:
             pending += 1

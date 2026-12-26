@@ -164,13 +164,17 @@ def pass_key(kind: str, inputs: str) -> str:
     to any of them starts a new generation: the pass is run again and only reads made in the
     new generation count towards completing it (AGT-06)."""
     import hashlib
+    from importlib import resources
 
     from . import coverage as cov_mod
     from . import escalate, evidence, loop, tools
     from .loop import PROMPT_VERSIONS
 
+    cfg = resources.files("paperaudit.config")
+    rules = "".join(cfg.joinpath(f).read_text("utf-8") for f in ("rules.yaml",)
+                    if cfg.joinpath(f).is_file())
     parts = [PROMPT_VERSIONS[kind], _source_hash(tools, evidence, escalate, cov_mod, loop),
-             inputs]
+             hashlib.sha256(rules.encode("utf-8")).hexdigest(), inputs]
     return hashlib.sha256("\x00".join(parts).encode("utf-8")).hexdigest()[:16]
 
 
@@ -319,7 +323,8 @@ def investigate_set(papers: list[Any], cross: list[dict[str, Any]], out: Path,
             for n in handles:
                 mine = [f for f in todo if by_doc.get(f.doc_id) == n and not f.refuter.model]
                 if mine:
-                    pending += refute(mine, refuter, tb.full_text(n), agent_family)
+                    pages = {i: tb.page_text(n, i) for i in range(1, tb.n_pages(n) + 1)}
+                    pending += refute(mine, refuter, tb.full_text(n), agent_family, pages)
                     from ..auditlog import event
 
                     for f in mine:
