@@ -51,6 +51,14 @@ rules:
     severity: minor
     note: "with Cu Kα radiation (λ = 1.5406 Å) no stated diffraction angle 2θ gives any stated d-spacing by Bragg's law d = λ/(2 sin θ)"
     source: "Bragg's law, Cu Kα1 = 1.5406 Å"
+  tds_redhead:
+    inputs: [desorption_energy_j_mol, tds_peak_k, heating_rate_k_s]
+    check: "abs(desorption_energy_j_mol - 8.314462618*tds_peak_k*(log(1e13*tds_peak_k/heating_rate_k_s) - 3.64)) <= 0.15*desorption_energy_j_mol"
+    when: "Redhead"
+    unless: "pre-?exponential (?:factor )?(?:of|=|ν\\s*=)|frequency factor (?:of|=)|second[- ]order|Kissinger"
+    severity: minor
+    note: "the Redhead estimate E = R·Tp·(ln(ν·Tp/β) − 3.64) with the usual ν = 10¹³ s⁻¹ does not give the stated desorption energy from any stated peak temperature and heating rate (15 % allowance)"
+    source: "Redhead first-order desorption, ν = 1e13 s⁻¹"
 quantities:
   crystallite_size_m:
     describe: "crystallite size from XRD (Scherrer)"
@@ -85,3 +93,16 @@ quantities:
   two_theta_deg:
     describe: "an XRD diffraction angle 2θ in degrees"
     patterns: ["2\\s*[θΘ]\\s*(?:=|≈|~|of|at)?\\s*(?P<v>\\d+(?:\\.\\d+)?)\\s*°"]
+  desorption_energy_j_mol:
+    describe: "desorption (activation) energy from TDS, in J/mol"
+    patterns: ["(?:desorption|activation) energy[^.;]{0,40}?(?P<v>NUM)\\s*(?P<u>kJ\\s*/\\s*mol|kJ\\s*mol-1|kJ\\s*mol−1|eV)"]
+    units: {"kJ/mol": 1000.0, "kJmol-1": 1000.0, "kJmol−1": 1000.0, eV: 96485.33}
+  tds_peak_k:
+    describe: "TDS desorption peak temperature"
+    patterns: ["(?:desorption )?peak[^.;]{0,30}?(?:at|of|=)\\s*(?P<v>NUM)\\s*(?P<u>K|°C|℃)\\b"]
+    units: {K: 1.0, "°C": 1.0, "℃": 1.0}
+    offsets: {"°C": 273.15, "℃": 273.15}
+  heating_rate_k_s:
+    describe: "TDS heating rate"
+    patterns: ["heating rate[^.;]{0,20}?(?P<v>NUM)\\s*(?P<u>K\\s*/\\s*s|K\\s*s-1|K\\s*/\\s*min|°C\\s*/\\s*min|K min-1|℃\\s*/\\s*min)"]
+    units: {"K/s": 1.0, "Ks-1": 1.0, "K/min": 0.016666667, "°C/min": 0.016666667, "Kmin-1": 0.016666667, "℃/min": 0.016666667}

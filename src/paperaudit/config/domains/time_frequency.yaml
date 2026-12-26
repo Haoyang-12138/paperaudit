@@ -25,6 +25,13 @@ rules:
     severity: minor
     note: "for the usual noise types MDEV(τ) does not exceed ADEV(τ) at the same τ (ratio 0.5–1)"
     source: "MVAR/AVAR ratio for power-law noise"
+  below_noise_floor:
+    inputs: [adev, noise_floor_adev]
+    check: "adev >= 0.5*noise_floor_adev"
+    unless: "subtract|removing the|common[- ]mode|cancel(?:led|ation) of the|three[- ]cornered|cross[- ]correlat"
+    severity: minor
+    note: "every stated instability lies below half the stated noise floor of the measurement system: a system cannot resolve instabilities under its own floor unless noise is subtracted or cross-correlated (not stated)"
+    source: "measurement noise floor"
 quantities:
   time_deviation_rms_s:
     patterns: ["(?P<v>NUM)\\s*(?P<u>fs|ps|ns)\\s*(?:\\(?RMS\\)?|root[- ]mean[- ]square)",
@@ -45,3 +52,6 @@ quantities:
   mdev:
     describe: "modified Allan deviation value"
     patterns: ["(?:modified Allan deviation|MDEV|MADEV)[^.]{0,40}?(?P<v>NUM)"]
+  noise_floor_adev:
+    describe: "fractional-instability noise floor of the measurement system"
+    patterns: ["noise floor[^.;]{0,50}?(?P<v>NUM)"]

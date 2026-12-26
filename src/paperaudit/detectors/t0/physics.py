@@ -7,6 +7,7 @@ Rules live in config/physics.yaml (and domain packs under config/domains/*.yaml)
         inputs: [q1, q2]                      # quantities
         check: "q1 <= 2*sqrt(2)*q2"            # safe expression, no eval()
         unless: "pipelining|pipelined"        # text regex: a stated benign mechanism
+        when: "..."                           # optional: the rule applies only if this matches
         note: "…"
     quantities:
       q1: {patterns: ["(?P<v>NUM)\\s*(?P<u>ps|ns)\\s+RMS"], units: {ps: 1e-12, ns: 1e-9}}
@@ -121,6 +122,8 @@ def _number(raw: str) -> float:
 def extract(text: str, spec: dict[str, Any]) -> list[tuple[float, str]]:
     """Values of one quantity from text: (value in base units, verbatim match)."""
     units = {k: float(v) for k, v in (spec.get("units") or {}).items()}
+    units.update({re.sub(r"\s+", "", k): v for k, v in list(units.items())})
+    offsets = {re.sub(r"\s+", "", k): float(v) for k, v in (spec.get("offsets") or {}).items()}
     out = []
     for pat in spec.get("patterns") or []:
         for m in re.finditer(pat.replace("NUM", NUM), text, re.IGNORECASE):
@@ -129,8 +132,9 @@ def extract(text: str, spec: dict[str, Any]) -> list[tuple[float, str]]:
             except (ValueError, IndexError):
                 continue
             u = m.groupdict().get("u")
-            scale = units.get(u, units.get((u or "").lower(), 1.0)) if u else 1.0
-            out.append((v * scale, m.group(0)))
+            key = re.sub(r"\s+", "", u) if u else ""
+            scale = (units.get(u, units.get(key, units.get(key.lower(), 1.0))) if u else 1.0)
+            out.append((v * scale + offsets.get(key, 0.0), m.group(0)))
     seen, uniq = set(), []
     for v, q in out:
         if round(v, 15) not in seen:
@@ -181,6 +185,9 @@ class PhysicsBounds:
                 continue
             if rule.get("unless") and re.search(rule["unless"], ctx.text, re.IGNORECASE):
                 continue
+            if rule.get("when") and not re.search(rule["when"], ctx.text, re.IGNORECASE):
+                missing.append(f"{rid}: condition not stated ({rule['when']})")
+                continue   # the rule holds only for a setting the paper must name
             tested += 1
             combos = itertools.islice(itertools.product(*(values[q] for q in inputs)),
                                       MAX_COMBOS)

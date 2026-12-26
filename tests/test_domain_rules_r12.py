@@ -104,3 +104,40 @@ def test_bragg_cu_ka() -> None:
     assert not _bragg("A peak at 2θ = 38.2° and a peak at 2θ = 44.5°; d-spacing of 0.203 nm.")
     assert _bragg("XRD (Cu Kα) shows a peak at 2θ = 38.2° with d-spacing of 2.90 Å.")
     assert not _bragg("HRTEM lattice fringes give d = 0.29 nm; XRD peak at 2θ = 38.2°.")
+
+
+def _hit(text: str, rule: str) -> bool:
+    run = execute(PhysicsBounds(), DetectorContext(doc_id="D", available={"text"}, text=text))
+    return any(rule in f.observed for f in run.findings)
+
+
+def test_cv_excess_noise_bound() -> None:
+    cv = "In our continuous-variable QKD system the secret key rate is 2.1 kbps "
+    assert _hit(cv + "with an excess noise of 2.4 SNU.", "cv_excess_noise_bound")
+    assert not _hit(cv + "with an excess noise of 12 mSNU.", "cv_excess_noise_bound")
+    # not a CV protocol named: rule not applied
+    assert not _hit("The secret key rate is 2.1 kbps with an excess noise of 2.4 SNU.",
+                    "cv_excess_noise_bound")
+
+
+def test_tds_redhead() -> None:
+    # Tp = 600 K, beta = 10 K/min: Redhead gives about 172 kJ/mol
+    base = ("Using the Redhead method, the desorption peak at 600 K for a heating rate of "
+            "10 K/min gives a desorption energy of {} kJ/mol.")
+    assert not _hit(base.format("172"), "tds_redhead")
+    assert _hit(base.format("98"), "tds_redhead")
+    assert not _hit(base.format("98").replace("Using the Redhead method, the", "The"),
+                    "tds_redhead")                                     # Redhead not named
+    assert not _hit(base.format("98") + " We use the Kissinger analysis.", "tds_redhead")
+    celsius = base.format("172").replace("600 K", "326.85 °C")
+    assert not _hit(celsius, "tds_redhead")                            # °C converted to K
+
+
+def test_below_noise_floor() -> None:
+    floor = "The noise floor of the measurement system is 5×10^-17 at 1000 s. "
+    assert _hit(floor + "The link reaches an instability of 8×10^-19 at 1000 s.",
+                "below_noise_floor")
+    assert not _hit(floor + "The link reaches an instability of 9×10^-17 at 1000 s.",
+                    "below_noise_floor")
+    assert not _hit(floor + "After cross-correlation the link reaches an instability of "
+                    "8×10^-19.", "below_noise_floor")
