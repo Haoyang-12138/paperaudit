@@ -86,3 +86,51 @@ def diff_versions(a: Path, b: Path) -> dict[str, Any]:
     return {"a": str(a), "b": str(b), "shared": len(set(ca) & set(cb)),
             "only_a": [{"raw": r, "context": xa[r]} for r in only_a],
             "only_b": [{"raw": r, "context": xb[r]} for r in only_b]}
+
+
+PREPRINT_RELATIONS = ("has-preprint", "is-preprint-of")
+ARXIV_DOI = re.compile(r"^10\.48550/arxiv\.(.+)$", re.IGNORECASE)
+
+
+def preprint_dois(work: Any) -> list[str]:
+    """DOIs of the work's preprint versions, from Crossref relations."""
+    return [r["doi"] for r in getattr(work, "relations", []) or []
+            if r.get("type") in PREPRINT_RELATIONS and r.get("doi")]
+
+
+def fetch_preprint(work: Any, http: Any, email: str | None, dest: Path) -> tuple[Path | None, str]:
+    """Fetch an open copy of the work's preprint (an arXiv DOI goes straight to arXiv; any
+    other preprint DOI through the open-access chain). Returns (path, what happened)."""
+    from ..provenance.references import RefEntry
+    from .oa import fetch_reference
+
+    dois = preprint_dois(work)
+    if not dois:
+        return None, "no preprint relation at Crossref"
+    notes = []
+    for i, doi in enumerate(dois):
+        m = ARXIV_DOI.match(doi)
+        text = f"arXiv:{m.group(1)}" if m else ""
+        f = fetch_reference(RefEntry(f"preprint{i + 1}", text, doi), http, email, dest)
+        if f.path:
+            return f.path, f"{doi} fetched {f.reason}"
+        notes.append(f"{doi}: {f.status} ({f.reason})")
+    return None, "; ".join(notes)
+
+
+def write_version_diff(path: Path, main: Path, preprint: Path, label: str) -> dict[str, Any]:
+    """version_diff.md: numbers in the published version but not the preprint, and back.
+    A difference is not a finding: it lets a person test a specific hypothesis ("were numbers
+    changed after review?")."""
+    d = diff_versions(main, preprint)
+    intro = (f"{d['shared']} numbers (≥3 digits) in both. Differences are expected (revision, "
+             "typesetting); they are listed so a specific question can be checked, not as "
+             "findings.")
+    lines = [f"# Published version vs preprint ({label})", "", intro, "",
+             "## Only in the published version", ""]
+    lines += [f"- `{x['raw']}` — {x['context']}" for x in d["only_a"][:200]] or ["- none"]
+    lines += ["", "## Only in the preprint", ""]
+    lines += [f"- `{x['raw']}` — {x['context']}" for x in d["only_b"][:200]] or ["- none"]
+    path.write_text("\n".join(lines) + "\n", "utf-8")
+    return {"shared": d["shared"], "only_published": len(d["only_a"]),
+            "only_preprint": len(d["only_b"])}

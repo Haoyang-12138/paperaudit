@@ -6,8 +6,8 @@ produces **candidates for a person to check**, with page anchors and evidence cr
 says that anyone committed misconduct.
 
 This guide covers installation, the two run modes, a typical case, review, and the ethics rules
-the tool is built around. The architecture is described in `docs/design.md` (Chinese; an
-English summary is at the end of this guide) and every detector in `docs/detector_catalog.md`.
+the tool is built around. The architecture is described in `docs/design.en.md` (English
+translation of the Chinese `docs/design.md`) and every detector in `docs/detector_catalog.md`.
 
 ## 1. Install
 
@@ -110,7 +110,16 @@ instructions that appear inside a paper; the hidden-instruction check reports th
 2. **Run.** `paperaudit case run cases/c1` audits main text and SI, compares them, checks the
    paper's identity against the DOI, fetches open copies of cited sources the paper borrows
    numbers or data from, and writes `needs.md`: the files it could not get, plus PubPeer search
-   links to check by hand.
+   links to check by hand. Open copies are looked for in order at Unpaywall (needs
+   `PAPERAUDIT_MAILTO`), arXiv (an arXiv id in the reference, or the arXiv API by DOI), Europe
+   PMC (only links it marks open access) and the publisher via Crossref (only PDF links with a
+   Creative Commons licence); `needs.md` says what each source answered. Baselines count as
+   borrowed when a table row or column carries a citation marker, or when a sentence says a
+   named method's results are taken from / reported in a cited work. When Crossref lists a
+   preprint of the paper, an open copy is fetched and `version_diff.md` lists the numbers found
+   in only one version (for testing a specific question, not as findings). With
+   `PAPERAUDIT_DOCLING=1` and Docling installed, tables are also read by Docling and cells
+   where the two readings differ are marked uncertain.
 3. **External discussion.** Open the PubPeer links in `needs.md`. Record only the count and the
    thread link: `paperaudit pubpeer cases/c1 DOI --comments N --url URL`. PubPeer's API is keyed
    and granted on request, so the tool does not query or scrape it.
@@ -119,7 +128,12 @@ instructions that appear inside a paper; the hidden-instruction check reports th
    Decisions persist and are applied on the next run.
 5. **Expand only with a trigger.** If a finding is strong and touches a main result, or the same
    data appears in another document, `paperaudit investigate authors|candidates|fetch` proposes
-   related papers; you confirm people and select works. `paperaudit set run` compares them all
+   related papers; you confirm people and select works. Besides each confirmed person's works,
+   the works the seed cites and (with an OpenAlex key) the works citing it are looked up, and
+   kept when a confirmed person is among their authors. Candidates are ranked by their link to
+   the seed's evidence (cited by the seed, citing it, same first author within 3 years), and
+   within a link first those whose title or abstract names the same sample, material,
+   conditions or dataset as the seed. `paperaudit set run` compares them all
    (section 5).
 6. **Outputs.** `paperaudit export RUN... --out case.zip` writes an evidence package with a sha256
    manifest; `paperaudit letter` drafts a raw-data request.
@@ -384,6 +398,10 @@ with nothing open, listed as negative results together with how deeply they were
   in tables extracted from your own PDFs — in copies of the tables, not in the files — and
   reports what the detectors caught, what they could not test, and findings on the clean
   variants. Nothing from the PDFs is written anywhere.
+* `paperaudit bench realcurves PDF…` does the same for curves: a copied, a rescaled
+  (2.5·y + 1) and a shifted copy of real extracted curves are added to the paper's curve list
+  and the bench counts how many `dup.curves` finds, and how many papers' own curves already give
+  a finding.
 * `paperaudit costs RUNS_OR_FOLDER` lists per-detector time, candidates and review outcomes, and
   notes detectors that never ran (with the logged reason): their silence is not a pass.
 

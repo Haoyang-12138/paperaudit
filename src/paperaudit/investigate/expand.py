@@ -101,7 +101,7 @@ class Candidate:
     title: str | None
     year: int | None
     author: str
-    found_by: str                       # orcid | openalex | name
+    found_by: str                       # orcid | openalex | name | citation
     tier: str                           # high | check | unlikely
     score: float
     relation: str = "other_direction"
@@ -176,6 +176,19 @@ def find_works(a: dict[str, Any], http: HttpClient, rows: int = 50) -> tuple[lis
     return _works_by_name(a["name"], http, rows), "name"
 
 
+def setup_terms(work: Work) -> dict[str, set[str]]:
+    """Sample, material, temperature, distance and dataset named in a title and abstract."""
+    from ..provenance.match import setting
+
+    got = setting(" ".join(x for x in (work.title, work.abstract) if x))
+    return {k: v for k, v in got.items() if v}
+
+
+def shared_setup(work: Work, seed: Work) -> dict[str, list[str]]:
+    a, b = setup_terms(work), setup_terms(seed)
+    return {k: sorted(a[k] & b[k]) for k in a if k in b and a[k] & b[k]}
+
+
 def assess(work: Work, person: dict[str, Any], seed: Work, found_by: str) -> Candidate:
     seed_people = {_key(x) for x in seed.authors} - {_key(Author(display_name=person["name"]))}
     shared = sorted({x.name for x in work.authors if _key(x) in seed_people})
@@ -200,17 +213,68 @@ def assess(work: Work, person: dict[str, Any], seed: Work, found_by: str) -> Can
                                      "author (individual vs group)",
                        "other_direction": "no citation link: other direction, not "
                                           "recommended without a specific reason"}[rel])
+    setup = shared_setup(work, seed)
+    if setup:
+        reasons.insert(1, "same setup as the seed (sample / material / dataset / conditions): "
+                       + "; ".join(f"{k} {', '.join(v[:3])}" for k, v in setup.items()))
     if overlap:
         reasons.append(f"title words in common (tie-break only): {', '.join(sorted(overlap)[:6])}")
     if found_by == "name":
         reasons.append("found by name only")
     tier = ("high" if found_by == "orcid" or (shared and inst) else
             "check" if shared or inst or found_by == "openalex" else "unlikely")
-    # relation to the seed's evidence decides; title overlap only breaks ties
-    score = round(10 * RELATION_RANK[rel] + jacc, 2)
+    # relation to the seed's evidence decides; within a relation, the same sample / dataset /
+    # conditions (title and abstract) comes first; title overlap only breaks ties
+    score = round(10 * RELATION_RANK[rel] + (5 if setup else 0) + jacc, 2)
     return Candidate(doi=normalize_doi(work.doi), title=work.title, year=work.year,
                      author=person["name"], found_by=found_by, tier=tier, score=score,
                      reasons=reasons, position=str(person.get("position", "")), relation=rel)
+
+
+MAX_CITATION_LOOKUPS = 80
+
+
+def citation_works(seed: Work, http: HttpClient, rows: int = 50) -> tuple[list[Work], list[str]]:
+    """Works linked to the seed by citation: those it cites (its reference DOIs, at most
+    MAX_CITATION_LOOKUPS Crossref lookups) and those citing it (OpenAlex ``cites:`` filter,
+    skipped without an OpenAlex key). Notes say what could not be looked up."""
+    notes: list[str] = []
+    out: list[Work] = []
+    dois = sorted(_dois(seed.references))
+    if len(dois) > MAX_CITATION_LOOKUPS:
+        notes.append(f"cited works: first {MAX_CITATION_LOOKUPS} of {len(dois)} looked up")
+    client = CrossrefClient(http)
+    for d in dois[:MAX_CITATION_LOOKUPS]:
+        try:
+            w = client.work(d)
+        except Exception as e:  # noqa: BLE001 - one bad lookup must not stop the list
+            notes.append(f"{d}: {type(e).__name__}")
+            continue
+        if w is not None:
+            out.append(w)
+    if seed.openalex_id:
+        try:
+            oa = OpenAlexClient(http)
+            wid = seed.openalex_id.rsplit("/", 1)[-1]
+            data = http.get_json(OPENALEX.rstrip("/"), {"filter": f"cites:{wid}",
+                                                        "per-page": str(rows), **oa.params()})
+            out += [parse_openalex(w) for w in (data or {}).get("results", []) if w.get("doi")]
+        except MissingCredential:
+            notes.append("citing works: not looked up (no OpenAlex key)")
+        except Exception as e:  # noqa: BLE001 - offline / not recorded / HTTP error
+            notes.append(f"citing works: {type(e).__name__}")
+    else:
+        notes.append("citing works: the seed has no OpenAlex id")
+    return out, notes
+
+
+def _person_of(work: Work, people: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The confirmed person who is an author of the work (by family name + initial)."""
+    keys = {_key(a) for a in work.authors}
+    for p in people:
+        if _key(Author(display_name=p["name"])) in keys:
+            return p
+    return None
 
 
 def write_candidates(case: Path, seed: Work, http: HttpClient,
@@ -233,6 +297,17 @@ def write_candidates(case: Path, seed: Work, http: HttpClient,
             c = assess(w, person, seed, how)
             if doi not in seen or c.score > seen[doi].score:
                 seen[doi] = c
+    # works linked by citation, kept only when a confirmed person is among their authors
+    # (a citation alone is no reason to audit someone else's paper)
+    cwork, cnotes = citation_works(seed, http)
+    for w in cwork:
+        doi = normalize_doi(w.doi)
+        person = _person_of(w, people)
+        if person is None or doi == normalize_doi(seed.doi):
+            continue
+        c = assess(w, person, seed, "citation")
+        if doi not in seen or c.score > seen[doi].score:
+            seen[doi] = c
     order = {"high": 0, "check": 1, "unlikely": 2}
     cands = sorted(seen.values(), key=lambda c: (-RELATION_RANK[c.relation], order[c.tier],
                                                  -c.score))
@@ -244,6 +319,7 @@ def write_candidates(case: Path, seed: Work, http: HttpClient,
         "utf-8")
     L = [f"# Candidate works ({len(cands)})", "",
          "Triggers: " + "; ".join(f"{t.rule} ({t.reason})" for t in triggers), "",
+         *([f"Citation search: {'; '.join(cnotes)}", ""] if cnotes else []),
          ("Ranked by relation to the seed's evidence; tier is a same-person estimate. "
           "Select in candidates.yaml."), "",
          "| relation | tier | year | title | author | reasons | DOI |",

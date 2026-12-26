@@ -54,3 +54,22 @@ def test_rerun_claim_and_mismatch_helpers():
     assert rerun_claim("We reproduced the competing methods on our hardware.")
     assert setting_mismatch("measured at 300 K", "measured at 27 °C") == {}   # same temperature
     assert setting_mismatch("at 300 K", "at 77 K") == {"temperature": (["300 K"], ["77 K"])}
+
+
+def test_rows_attributed_in_the_text() -> None:
+    from paperaudit.provenance.references import text_baseline_citations
+
+    t = table("T1", "Table 1. Results.", [("MethodA", "31.42", "0.912"),
+                                          ("MethodB", "30.10", "0.900"),
+                                          ("Ours", "33.07", "0.934")])
+    text = ("Results of MethodA are taken from [3]. MethodB was trained by us. "
+            "The numbers of MethodB-large are reported in [5].")
+    got = text_baseline_citations(text, [t])
+    assert [(c.row, c.refs, c.where) for c in got] == [("MethodA", ["3"], "text")]
+    # already marked in the table: left to the table
+    have = [BaselineCitation("T1", "MethodA", ["3"], "row")]
+    assert text_baseline_citations(text, [t], have=have) == []
+    # a match found this way is checked like a table-marked baseline
+    src = table("S1", "Table 2. Results.", [("MethodA", "31.42", "0.912")])
+    (f,) = provenance_findings("D", [t], got, {"3": [src]})
+    assert f.extra["outcome"] == "copied"

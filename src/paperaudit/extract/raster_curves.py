@@ -450,6 +450,10 @@ def calibrate(orientation: str, read: tuple[list[tuple[int, str, float | None, b
         axis.notes.append("tick labels do not span the axis")
         return axis
     b, a = np.polyfit(xs, ys, 1)
+    if b == 0 or not np.isfinite(b):
+        axis.scale = None
+        axis.notes.append("tick labels are all equal: no scale")
+        return axis
     resid = np.abs((ys - a) / b - xs)
     if resid.max() > max(3.0, 0.02 * (xs.max() - xs.min())):
         # one bad linear label: retry without the worst
@@ -457,6 +461,10 @@ def calibrate(orientation: str, read: tuple[list[tuple[int, str, float | None, b
             k = int(resid.argmax())
             xs, ys = np.delete(xs, k), np.delete(ys, k)
             b, a = np.polyfit(xs, ys, 1)
+            if b == 0 or not np.isfinite(b):
+                axis.scale = None
+                axis.notes.append("tick labels are all equal: no scale")
+                return axis
             resid = np.abs((ys - a) / b - xs)
             axis.notes.append("one tick label disagrees with the others; left out")
         if resid.max() > max(3.0, 0.02 * (xs.max() - xs.min())):

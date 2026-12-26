@@ -138,7 +138,10 @@ def run_case(case_dir: str | Path, provider: Any = None) -> dict[str, Any]:
     refs = parse_references(res.layout)
     cites = baseline_citations(res.tables, refs)
     from .provenance.prior import shared_data_refs
+    from .provenance.references import text_baseline_citations
     from .understand.core import document_text
+
+    cites += text_baseline_citations(document_text(res.layout), res.tables, refs, cites)
 
     shared = {n: why for n, why in shared_data_refs(document_text(res.layout), refs).items()
               if n in refs.entries}
@@ -159,6 +162,7 @@ def run_case(case_dir: str | Path, provider: Any = None) -> dict[str, Any]:
 
     # ── publication status of the main paper (retraction, correction, concern) ──
     status_note = "not run: set doi: in case.yaml and PAPERAUDIT_MAILTO"
+    version_note = "not run: set doi: in case.yaml and PAPERAUDIT_MAILTO"
     seed_v = str(meta.get("seed") or "")
     doi = meta.get("doi") or (seed_v if re.match(r"^(https?://doi\.org/)?10\.\d{4,}/", seed_v)
                               else None)
@@ -170,6 +174,13 @@ def run_case(case_dir: str | Path, provider: Any = None) -> dict[str, Any]:
         if w is None:
             status_note = f"Crossref has no record for {doi}"
         else:
+            from .acquire.versions import fetch_preprint, write_version_diff
+
+            pre, version_note = fetch_preprint(w, http, os.environ.get("PAPERAUDIT_MAILTO"),
+                                               d / "sources" / "versions")
+            if pre is not None:
+                version_note += "; " + json.dumps(write_version_diff(
+                    d / "version_diff.md", main, pre, version_note.split(" ")[0]))
             sf = status_findings(res.doc_id, w)
             status_note = f"{len(w.updates)} notice(s) on Crossref"
             if sf:
@@ -216,6 +227,7 @@ def run_case(case_dir: str | Path, provider: Any = None) -> dict[str, Any]:
                        "pending_tasks": res.understanding.pending}],
         "supplementary": si_state,
         "publication_status": status_note,
+        "preprint": version_note,
         "identity_check": {"ok": ident.ok, "reason": ident.reason},
         "pending_tasks": [t["id"] for t in pending],
         "provenance": {"reference_style": refs.style, "cited_baselines": len(cites),

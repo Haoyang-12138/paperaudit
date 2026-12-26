@@ -157,3 +157,56 @@ def test_pi_control_relation():
     ctrl = Work(doi="10.5555/c", year=2015, authors=[Author(given="D", family="Other"),
                                                      Author(given="C", family="Senior")])
     assert relation(ctrl, seed, {}) == "pi_control"
+
+
+def test_shared_setup_ranks_first_within_a_relation():
+    from paperaudit.acquire.metadata import Author, Work, _from_inverted, _plain
+    from paperaudit.investigate.expand import assess, shared_setup
+
+    assert _plain("<jats:p>Alloy <jats:italic>5083</jats:italic> plates</jats:p>") == \
+        "Alloy 5083 plates"
+    assert _from_inverted({"plates": [2], "Alloy": [0], "5083": [1]}) == "Alloy 5083 plates"
+    who = [Author(given="A", family="Student"), Author(given="B", family="Prof")]
+    seed = Work(doi="10.5555/s", year=2024, authors=who, title="Fatigue of alloy 5083",
+                abstract="Plates of alloy 5083 tested at 77 K.")
+    same = Work(doi="10.5555/a", year=2015, authors=who, title="Corrosion study",
+                abstract="We measured alloy 5083 at 77 K.")
+    other = Work(doi="10.5555/b", year=2015, authors=who, title="Fatigue of steels",
+                 abstract="Steel 316L at 300 K.")
+    assert shared_setup(same, seed) == {"material": ["5083"], "temperature": ["77 K"]}
+    assert shared_setup(other, seed) == {}
+    person = {"name": "B Prof", "position": "last"}
+    a, b = assess(same, person, seed, "orcid"), assess(other, person, seed, "orcid")
+    assert a.relation == b.relation and a.score > b.score
+    assert any("same setup" in r for r in a.reasons)
+
+
+def test_works_cited_by_the_seed_join_when_a_confirmed_person_wrote_them(case):
+    seed_msg = dict(SEED, reference=[{"key": "r1", "DOI": "10.5555/old"},
+                                     {"key": "r2", "DOI": "10.5555/stranger"}])
+    old = cr("10.5555/old", "Earlier light field coding results", 2020, [C])
+    stranger = cr("10.5555/stranger", "Someone else entirely", 2018,
+                  [{"given": "Zed", "family": "Other", "affiliation": []}])
+
+    class T(FakeTransport):
+        def get(self, url, headers):
+            u = urllib.parse.unquote(url)
+            if u.endswith("10.5555/seed") or "10.5555/seed?" in u:
+                return 200, json.dumps({"message": seed_msg}).encode(), {}
+            for m in (old, stranger):
+                if u.split("?")[0].endswith(m["DOI"]):
+                    return 200, json.dumps({"message": m}).encode(), {}
+            return super().get(url, headers)
+
+    h = HttpClient(case / "logs" / "http2", mode="online", transport=T())
+    seed_finding(case)
+    seed = seed_work("10.5555/seed", h)
+    path = write_authors(case, seed)
+    data = yaml.safe_load(path.read_text())
+    data["authors"][2]["confirmed"] = True                  # the PI only
+    path.write_text(yaml.safe_dump(data))
+    cands = {c.doi: c for c in write_candidates(case, seed, h)}
+    assert cands["10.5555/old"].relation == "cited_by_seed"
+    assert "10.5555/stranger" not in cands                 # cited, but no confirmed author
+    md = (case / "investigate" / "candidates.md").read_text()
+    assert "Citation search" in md                          # citing works not looked up: said
