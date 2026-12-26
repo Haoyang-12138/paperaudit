@@ -82,3 +82,46 @@ def test_repeated_image_pairs_are_one_group() -> None:
     assert len(out) == 3 and len(groups) == 1
     g = groups[0]
     assert g.extra["images"] == ["p1-img0", "p1-img1", "p1-img2"] and g.severity == Severity.major
+
+
+def test_shared_scale_bar_does_not_make_a_match():
+    import pytest
+
+    cv2 = pytest.importorskip("cv2")
+    import numpy as np
+
+    from paperaudit.extract.panels import overlay_mask, panel_matches
+
+    rng = np.random.default_rng(5)
+
+    def micrograph(seed: int) -> np.ndarray:
+        r = np.random.default_rng(seed)
+        img = cv2.GaussianBlur(r.integers(40, 215, (300, 300), dtype=np.uint8), (3, 3), 0)
+        img[260:268, 190:280] = 255                                  # scale bar
+        cv2.putText(img, "10 um", (195, 252), cv2.FONT_HERSHEY_SIMPLEX, 0.6, 255, 2)
+        cv2.putText(img, "a", (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.9, 0, 2)
+        return img
+
+    a, b = micrograph(1), micrograph(2)
+    m = overlay_mask(a)
+    assert (m[260:268, 190:280] == 0).all() and (m[100:200, 50:150] > 0).mean() > 0.95
+    fig = np.full((320, 640), 255, np.uint8)
+    fig[10:310, 10:310], fig[10:310, 330:630] = a, b
+    _, ms = panel_matches([("img1", "Fig. 1", 1, cv2.cvtColor(fig, cv2.COLOR_GRAY2RGB))])
+    assert ms == []
+    del rng
+
+
+def test_overlay_mask_keeps_bright_particles_in_the_centre():
+    import pytest
+
+    pytest.importorskip("cv2")
+    import numpy as np
+
+    from paperaudit.extract.panels import overlay_mask
+
+    img = np.full((300, 300), 120, np.uint8)
+    img[140:150, 140:150] = 255                    # a bright particle in the field of view
+    img[270:278, 200:280] = 255                    # a scale bar near the bottom edge
+    m = overlay_mask(img)
+    assert (m[140:150, 140:150] > 0).all() and (m[270:278, 200:280] == 0).all()

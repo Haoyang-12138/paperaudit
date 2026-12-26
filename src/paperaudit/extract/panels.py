@@ -80,13 +80,42 @@ def split_panels(gray: np.ndarray) -> list[tuple[int, int, int, int]]:
     return boxes or [(0, 0, w, h)]
 
 
+def overlay_mask(sub: np.ndarray) -> np.ndarray:
+    """Mask (255 = use) that hides overlays printed on a micrograph: scale bars, their labels
+    and panel letters. These are pure black or pure white solid marks; two different fields of
+    view that carry the same scale bar would otherwise share features there. Small connected
+    components of extreme intensity (≤ 12 or ≥ 243) covering under 3 % of the panel and
+    centred in the outer band where overlays sit (22 % of the width or height from an edge)
+    are hidden, dilated by 3 pixels; the centre of the picture and large extreme regions
+    (saturated areas) are kept, so bright particles in the field of view still count."""
+    import cv2
+
+    keep = np.full(sub.shape, 255, np.uint8)
+    area = sub.size
+    h, w = sub.shape
+    for extreme in ((sub <= 12), (sub >= 243)):
+        n, lab, stats, cent = cv2.connectedComponentsWithStats(extreme.astype(np.uint8), 8)
+        for i in range(1, n):
+            a = int(stats[i, cv2.CC_STAT_AREA])
+            cx, cy = cent[i]
+            edge = min(cx, w - cx) < 0.22 * w or min(cy, h - cy) < 0.22 * h
+            if 6 <= a <= 0.03 * area and edge:
+                keep[lab == i] = 0
+    hidden = cv2.dilate((keep == 0).astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
+    keep[hidden] = 0
+    return keep
+
+
 def describe(gray: np.ndarray, box: tuple[int, int, int, int]) -> tuple[Any, Any]:
     import cv2
 
     x0, y0, x1, y1 = box
     sub = gray[y0:y1, x0:x1]
     orb = cv2.ORB_create(nfeatures=1500)
-    return orb.detectAndCompute(sub, None)
+    mask = overlay_mask(sub)
+    if (mask > 0).mean() < 0.5:
+        mask = None      # mostly extreme pixels: a binary image, not an overlay on a picture
+    return orb.detectAndCompute(sub, mask)
 
 
 def match(a: Panel, b: Panel) -> tuple[int, float, Any] | None:

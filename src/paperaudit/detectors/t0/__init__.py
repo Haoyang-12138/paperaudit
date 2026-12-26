@@ -23,4 +23,5 @@ from . import (  # noqa: F401
     physics,
     run_stats,
     stats_constraints,
+    units,
 )
