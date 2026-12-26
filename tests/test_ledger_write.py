@@ -48,3 +48,43 @@ def test_data_nature_from_table_text() -> None:
     assert data_nature("S1", "R (Ω)", "Table 4. Measured resistance of the samples.") == N.measured
     assert data_nature("S1", "R (Ω)", "Table 5. Simulated and measured resistance.") == N.unknown
     assert data_nature("S1", "R (Ω)", "Table 6. Resistance of the samples.") == N.unknown
+
+
+def test_curve_nature_from_caption() -> None:
+    from paperaudit.extract.table_values import curve_nature
+    from paperaudit.models import DataNature as N
+
+    both = {"line", "markers"}
+    cap = "Fig. 4. Measured transmission (symbols) and simulated spectra (lines)."
+    assert curve_nature(cap, "markers", both) is N.measured
+    assert curve_nature(cap, "line", both) is N.simulated
+    assert curve_nature(cap, "line", {"line"}) is N.unknown     # no markers: cannot tell which
+    assert curve_nature("Fig. 2. Linear fit of the decay.", "line", {"line"}) is N.fitted
+    assert curve_nature("Fig. 3. Measured spectra.", "line", {"line"}) is N.measured
+    assert curve_nature("Fig. 5. Spectra.", "line", {"line"}) is N.unknown
+
+
+def test_curves_written_with_nature_and_old_ledger_migrated(tmp_path: Path) -> None:
+    import sqlite3
+    from types import SimpleNamespace as NS
+
+    from paperaudit.ledger import insert_curves
+
+    old = sqlite3.connect(tmp_path / "old.sqlite")          # a version-1 ledger
+    old.execute("CREATE TABLE curves (id TEXT PRIMARY KEY, doc_id TEXT, status TEXT)")
+    old.execute("PRAGMA user_version = 1")
+    old.commit()
+    old.close()
+    conn = open_ledger(tmp_path / "old.sqlite")
+    assert "data_nature" in {r[1] for r in conn.execute("PRAGMA table_info(curves)")}
+    conn.close()
+    conn = open_ledger(tmp_path / "l.sqlite")
+    insert_document(conn, "D1", "0" * 64, "x.pdf", "x", "2026-01-01T00:00:00Z")
+    c = NS(id="c1", figure="Fig. 4", panel=1, kind="markers", x_scale="linear",
+           y_scale="linear", points=[(0, 1)], pts_pdf=[], style={}, x_res=0.1, y_res=0.1,
+           status="ok")
+    line = NS(**{**vars(c), "id": "c2", "kind": "line"})
+    insert_curves(conn, "D1", [c, line],
+                  {"Fig. 4": "Fig. 4. Measured data (symbols) and simulated spectra (lines)."})
+    got = dict(conn.execute("SELECT id, data_nature FROM curves").fetchall())
+    assert got == {"D1:c1": "measured", "D1:c2": "simulated"}

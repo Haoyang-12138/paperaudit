@@ -175,5 +175,26 @@ def data_nature(row_key: str, col_key: str, caption: str) -> DataNature:
     return DataNature.unknown
 
 
+def curve_nature(caption: str, kind: str, kinds_in_figure: set[str]) -> DataNature:
+    """Data nature of a curve from its figure caption. A caption naming one nature gives it to
+    every curve; one naming measured data and a model ("measured (symbols) and simulated
+    (lines)") gives markers the measured nature and lines the model's, but only when the figure
+    really has both markers and lines. Unknown otherwise (no guess)."""
+    cap = caption or ""
+    meas, sim, fit = MEASURED.search(cap), SIMULATED.search(cap), FITTED.search(cap)
+    model = (DataNature.fitted if fit and not sim else
+             DataNature.simulated if sim and not fit else None)
+    if meas and (sim or fit):
+        if model is None or not {"line", "markers"} <= kinds_in_figure:
+            return DataNature.unknown
+        return DataNature.measured if kind == "markers" else (
+            model if kind == "line" else DataNature.unknown)
+    if model is not None:
+        return model
+    if meas:
+        return DataNature.measured
+    return DataNature.unknown
+
+
 def all_table_values(doc_id: str, tables: list[Table]) -> list[LedgerValue]:
     return [v for t in tables for v in table_values(doc_id, t)]

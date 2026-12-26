@@ -34,3 +34,23 @@ def test_external_comparison_keeps_both_outcomes():
            {"x": 100, "y": 3e-15, "source": "S", "quote": "q"}]
     v = [r["verdict"] for r in compare_external(curve, ref)]
     assert v == ["consistent", "inconsistent"]
+
+
+def test_turning_moments_of_shifted_copy_and_independent_noise() -> None:
+    import numpy as np
+
+    from paperaudit.analysis.series import shift_match
+
+    rng = np.random.default_rng(3)
+    x = np.linspace(0, 10, 400)
+    base = np.sin(x)
+    noise_a = rng.normal(0, 0.05, 400)
+    a = list(zip(x, base + noise_a, strict=True))
+    copy = list(zip(x + 1.5, base + noise_a + 0.2, strict=True))   # same noise, shifted
+    other = list(zip(x + 1.5, base + rng.normal(0, 0.05, 400), strict=True))
+    rc = shift_match(a, copy)
+    ro = shift_match(a, other)
+    assert rc is not None and ro is not None
+    assert rc.controls["turning_points_matched"] > 0.9
+    assert rc.controls["turning_points_matched_shuffled"] < 0.5
+    assert ro.controls["turning_points_matched"] < 0.5

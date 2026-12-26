@@ -286,6 +286,31 @@ with nothing open, listed as negative results together with how deeply they were
   worst. Average-rank rows of k methods sum to k(k+1)/2. All of these are checked within the
   printed precision, scientific notation included; agents can run the same checks with
   `check_identity`.
+* **Confusion matrices.** A table whose caption says "confusion matrix" and whose rows and
+  columns name the same classes is read as counts: per-class recall and precision (true classes
+  in rows or in columns) and overall accuracy are recomputed and compared with the scores
+  printed beside it. Normalised matrices (rows summing to 100 or 1) have lost the class sizes
+  and are not tested.
+* **Domain bounds.** Besides range checks, some domain rules recompute a formula: a qubit QKD
+  secret key rate cannot exceed sifted rate × (1 − h(QBER)) (skipped for continuous-variable,
+  device-independent and high-dimensional protocols), and with Cu Kα radiation some stated
+  diffraction angle 2θ must give a stated d-spacing by Bragg's law (skipped when another
+  target, synchrotron, neutron or electron diffraction is named). Each mismatch is minor.
+* **One figure, several descriptions.** A figure's caption, the sentences citing it, its own
+  legend (text printed inside the figure) and the methods section can each state the material,
+  temperature or distance. Disagreement between caption and citing text or legend is reported,
+  as is a material grade that appears only in a caption while the methods name other grades.
+* **Copied baselines.** Baseline numbers found in the cited paper's table are plain disclosed
+  reuse, unless the paper says the baselines were re-run (`copied_claimed_rerun`, major) or the
+  two tables' captions state different settings such as another dataset or temperature
+  (`protocol_mismatch`, minor).
+* **Shifted copies of a trace.** When one dense curve equals another shifted in time, the
+  report gives the correlation of their high-frequency residuals and how often the two turn
+  (local maxima and minima of the noise) at the same moment, each with a shuffled control.
+* **Data nature.** Each table value and each curve in the ledger records whether the paper
+  calls it measured, simulated, fitted, derived or cited, from its own labels and caption
+  ("measured (symbols) and simulated (lines)" gives markers and lines different natures);
+  `unknown` when the paper does not say.
 * **Hidden text.** Text a reader cannot see (white, or under 1.5 pt) is listed for agents
   (`invisible_text`), and reported when it addresses reviewers or AI tools.
 * **Comparing evidence.** In `paperaudit ui`, a finding with two evidence crops has a compare
