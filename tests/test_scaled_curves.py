@@ -37,3 +37,9 @@ def test_smooth_proportional_and_independent_noisy_curves_are_not() -> None:
     c = curve("Fig. 2a:c1", "Fig. 2", X, 5 + 0.2 * X + NOISE)
     d = curve("Fig. 6:c0", "Fig. 6", X, 2.5 * (5 + 0.2 * X + other) + 1.0)
     assert scaled_copy(c, d) is None                  # different noise
+
+
+def test_flat_curve_is_not_a_scaled_copy_of_anything() -> None:
+    a = curve("Fig. 6:r0:c1", "Fig. 6", X, 5 + 0.2 * X + NOISE)
+    flat = curve("Fig. 6:r1:c2", "Fig. 6", X, 1.0 + 1e-4 * (5 + 0.2 * X + NOISE))
+    assert scaled_copy(a, flat) is None       # a reference line at 1: flat at its resolution

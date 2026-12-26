@@ -341,6 +341,8 @@ def scaled_copy(a: Any, b: Any) -> dict[str, float] | None:
     res_b = max(float(b.y_res or 0), abs(k) * float(a.y_res or 0))
     if res_b <= 0 or resid.max() > 1.5 * res_b:
         return None
+    if float(np.ptp(yb)) < 10 * float(b.y_res or res_b):
+        return None            # b is flat at its own resolution: any curve "fits" it
     rough = np.abs(np.diff(ya, 2))
     if float(np.median(rough)) <= 3 * float(a.y_res or 0):
         return None            # smooth curves may simply be proportional

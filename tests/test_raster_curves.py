@@ -109,3 +109,78 @@ def test_thousands_separator_tick_labels(tmp_path):
     assert boxes and boxes[0].y_axis.scale == "linear"
     pts = next(c for c in curves if c.kind == "markers").points
     assert pts and abs(pts[0][1] - 1000) < 15 and abs(pts[-1][1] - 4200) < 40
+
+
+def _render(plot, tmp_path):
+    matplotlib = pytest.importorskip("matplotlib")
+    matplotlib.use("agg")
+    import matplotlib.pyplot as plt
+    import numpy as np
+    from PIL import Image
+
+    fig, ax = plt.subplots(figsize=(4, 3), dpi=200)
+    plot(ax)
+    fig.savefig(tmp_path / "r.png")
+    plt.close(fig)
+    return np.asarray(Image.open(tmp_path / "r.png").convert("RGB"))
+
+
+def test_hollow_markers_and_line_only_series(tmp_path):
+    if shutil.which("tesseract") is None:
+        pytest.skip("tesseract not installed")
+    pytest.importorskip("cv2")
+    import numpy as np
+
+    from paperaudit.extract.raster_curves import digitize
+
+    x = np.linspace(0, 8, 9)
+    xs = np.linspace(0, 8, 200)
+
+    def plot(ax):
+        ax.plot(x, 2 * x + 1, "o", mfc="none", mec="tab:blue", markersize=9, mew=1.5)
+        ax.plot(xs, 10 + 0.5 * xs ** 1.5, "-", color="tab:red", linewidth=1.5)
+
+    _, curves, _ = digitize(_render(plot, tmp_path), "Fig. 1", 1)
+    hollow = [c for c in curves if c.kind == "markers" and c.points]
+    lines = [c for c in curves if c.kind == "line" and c.points]
+    assert len(hollow) == 1 and len(hollow[0].points) == 9
+    for (vx, vy), ex in zip(sorted(hollow[0].points), x, strict=True):
+        assert abs(vx - ex) < 0.15 and abs(vy - (2 * ex + 1)) < 0.4
+    assert len(lines) == 1 and len(lines[0].points) >= 30
+    for vx, vy in lines[0].points:
+        assert abs(vy - (10 + 0.5 * max(vx, 0) ** 1.5)) < 0.4
+
+
+def test_trace_line_rejects_two_branches():
+    np = pytest.importorskip("numpy")
+    from paperaudit.extract.raster_curves import _trace_line
+
+    m = np.zeros((200, 300), bool)
+    m[50, 10:290] = True
+    m[150, 10:290] = True          # two separate branches of one colour
+    assert _trace_line(m) == []
+    one = np.zeros((200, 300), bool)
+    one[100, 10:290] = True
+    pts = _trace_line(one)
+    assert len(pts) > 50 and all(y == 100 for _, y in pts)
+
+
+def test_open_axes_without_frame(tmp_path):
+    if shutil.which("tesseract") is None:
+        pytest.skip("tesseract not installed")
+    pytest.importorskip("cv2")
+    import numpy as np
+
+    from paperaudit.extract.raster_curves import digitize
+
+    x = np.linspace(0, 8, 9)
+
+    def plot(ax):
+        ax.plot(x, 3 * x + 2, "o", color="tab:green", markersize=7)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+
+    boxes, curves, _ = digitize(_render(plot, tmp_path), "Fig. 1", 1)
+    assert boxes and boxes[0].x_axis.scale == boxes[0].y_axis.scale == "linear"
+    pts = sorted(next(c for c in curves if c.kind == "markers").points)
+    assert len(pts) == 9 and abs(pts[0][1] - 2) < 0.4 and abs(pts[-1][1] - 26) < 0.6

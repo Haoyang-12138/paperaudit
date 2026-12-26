@@ -553,6 +553,49 @@ def _markers(mask: np.ndarray) -> list[tuple[float, float]]:
     return merged
 
 
+def _filled(mask: np.ndarray) -> np.ndarray:
+    """Hollow markers (rings, open squares) filled in: enclosed holes up to the size of a
+    marker become ink, so the compact-blob test sees them as solid markers. Large enclosed
+    areas (the space under a closed curve, legend boxes) stay empty."""
+    m = mask.astype(np.uint8)
+    inv = (1 - m).astype(np.uint8)
+    n, lab, stats, _ = _components(inv)
+    out = m.copy()
+    h, w = m.shape
+    for i in range(1, n):
+        x, y, bw, bh, area = (int(v) for v in stats[i])
+        touches = x == 0 or y == 0 or x + bw >= w or y + bh >= h
+        if not touches and area <= 400 and max(bw, bh) <= 30:
+            out[lab == i] = 1
+    return out.astype(bool)
+
+
+def _trace_line(mask: np.ndarray, step: int = 4, min_cover: float = 0.3
+                ) -> list[tuple[float, float]]:
+    """A line-only series: the median ink row of each pixel column, every ``step`` columns.
+    Returns [] when the ink covers under ``min_cover`` of the columns between its ends, or a
+    column holds ink far apart in y (two branches of one colour: not one function of x)."""
+    cols = np.nonzero(mask.any(axis=0))[0]
+    if len(cols) < 20:
+        return []
+    lo, hi = int(cols[0]), int(cols[-1])
+    if len(cols) < min_cover * (hi - lo + 1):
+        return []
+    pts = []
+    spread_bad = 0
+    for x in range(lo, hi + 1, step):
+        ys = np.nonzero(mask[:, x])[0]
+        if len(ys) == 0:
+            continue
+        if ys[-1] - ys[0] > 0.15 * mask.shape[0]:
+            spread_bad += 1
+            continue
+        pts.append((float(x), float(np.median(ys))))
+    if spread_bad > 0.2 * max(1, len(pts)) or len(pts) < 10:
+        return []
+    return pts
+
+
 def _bars(mask: np.ndarray) -> list[tuple[float, float, float]]:
     """Filled rectangles of one colour: (x centre, y top, y bottom) in pixels."""
     n, _lab, stats, _ = _components(mask)
@@ -604,10 +647,18 @@ def digitize(rgb: np.ndarray, figure: str, page: int, to_page: Any = None
         for j, cm in enumerate(_hue_clusters(rgb, sel)):
             kind = "markers"
             pts = sorted(_markers(cm))
+            hollow = sorted(_markers(_filled(cm)))
+            if len(hollow) >= 3 and len(hollow) > len(pts):
+                pts = hollow                     # open symbols: rings, empty squares
+                notes.append(f"raster panel {k}: series {j} has hollow markers (filled)")
             bars = _bars(cm)
             if len(bars) >= 2 and len(bars) >= len(pts):
                 kind = "bars"
                 pts = sorted((x, top) for x, top, _ in bars)
+            if len(pts) < 3 and kind == "markers":
+                line = _trace_line(cm)
+                if line:
+                    kind, pts = "line", line
             if len(pts) < 2 or (kind == "markers" and len(pts) < 3):
                 continue
             ys, xs = np.nonzero(cm)
