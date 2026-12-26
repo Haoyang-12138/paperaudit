@@ -806,16 +806,33 @@ def idle_section(run_dirs: list[Path]) -> list[str]:
 def run_set(pdfs: list[Path], out: Path, seed: Path | None = None,
             deep_all: bool = True, budget: int = 5, screen_step: Any = None,
             deep_step: Any = None, refuter: Any = None,
-            agent_family: str | None = None) -> dict[str, Any]:
+            agent_family: str | None = None, library: Path | None = None) -> dict[str, Any]:
     """Compare a paper set and investigate it in two tiers (HANDOVER.md section 2.1).
 
     Tier 1 on every paper: fingerprints, the single-paper baseline detectors, and an agent
     screen when a screening agent is available. Escalation rules then choose the papers for a
     deep agent investigation (``budget`` of them). ``deep_all=False`` restores the old
-    behaviour of running the baseline only on the seed and on papers with a match."""
+    behaviour of running the baseline only on the seed and on papers with a match.
+    ``library``: a library index (FP-01); each paper is also looked up among papers audited
+    before, and the set's papers are added to it afterwards."""
     out.mkdir(parents=True, exist_ok=True)
     papers = [index_pdf(p, out / "papers", deep=deep_all) for p in pdfs]
     findings = compare(papers)
+    lib_findings: list[Finding] = []
+    lib_size: int | None = None
+    if library is not None:
+        from .library import add, lookup, open_library, size
+
+        conn = open_library(library)
+        lib_size = size(conn)
+        mine = {p.doc_id for p in papers}
+        for p in papers:
+            lib_findings += lookup(conn, p, exclude=mine)
+        for p in papers:
+            add(conn, p)
+        conn.close()
+        (out / "library_matches.json").write_text(
+            json.dumps([f.model_dump(mode="json") for f in lib_findings], indent=1), "utf-8")
     hit = {an.doc_id for f in findings for an in f.anchors}
     deep = [i for i, p in enumerate(papers)
             if deep_all or p.doc_id in hit or (seed is not None and pdfs[i] == seed)]
@@ -857,6 +874,13 @@ def run_set(pdfs: list[Path], out: Path, seed: Path | None = None,
     if not findings:
         L.append("None at the tested scope (table rows, rare numbers, calibrated curves).")
     L += match_sections(findings)
+    if lib_size is not None:
+        L += ["", "## Library matches (papers audited before, outside this set)", "",
+              (f"Library: {lib_size} papers before this run (table rows and rare numbers "
+               "only). A match is a lead: add the named paper to the set for a full "
+               "comparison.") if lib_size else "Library was empty before this run.", ""]
+        L += ([f"- {f.observed}" for f in lib_findings] if lib_findings else
+              (["None at the tested scope (table rows, rare numbers)."] if lib_size else []))
     L += control_section(out.parent.parent, papers, [papers[i] for i in deep])
     L += plan_section(inv)
     L += ["", "## Baseline audits", "",

@@ -178,6 +178,15 @@ side states. A match is a reason to look, never a conclusion.
 preprints, clean pairs) and reports detection and class accuracy. It shows the rules work as
 designed; it does not replace a real group with known problems.
 
+**Library of papers audited before.** `paperaudit set run CASE --library lib.sqlite` (or the
+environment variable `PAPERAUDIT_LIBRARY`) also looks each paper up in a library index of papers
+audited in earlier runs, then adds the set to it. The library keeps only exact fingerprints:
+table rows, numbers printed with at least 4 significant digits (same chance test as within a
+set) and pixel-identical images. Rows or images found in three or more library papers are
+treated as shared baselines or page furniture. A library match is a lead, listed in
+`CORPUS.md` under "Library matches" and in `library_matches.json`: add the named paper to the
+set for a full comparison (curves and near-identical images are compared only within a set).
+
 ### 5.1 Agent investigation (two tiers)
 
 Preset questions miss what nobody thought to ask, so an agent also reads each paper and decides
@@ -320,7 +329,9 @@ with nothing open, listed as negative results together with how deeply they were
   into strips, copies drawn again on an over-printed page and copies placed on a neighbouring
   page are recorded with their role (`glyph`, `strip`, `overprint`, `page_spill`) and left out
   of image comparison. Figures sliced into strips are therefore not checked for reuse (a known
-  limit). Several copies of one picture are reported as one group.
+  limit). Several copies of one picture are reported as one group. A panel found again inside
+  another figure comes with a registration image (`registration/panel_NNN.png` in the run
+  folder): the panel, the other panel aligned onto it, and their difference.
 * **Status** `candidate` means "look at this". Only a person moves a finding to
   `confirmed_inconsistency` or `explained_benign`.
 
