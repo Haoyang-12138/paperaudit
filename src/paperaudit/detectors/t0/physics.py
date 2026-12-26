@@ -47,7 +47,14 @@ _FN: dict[str, Any] = {"sqrt": math.sqrt, "abs": abs, "log10": math.log10, "log"
                        "min": min, "max": max, "exp": math.exp, "sin": math.sin,
                        "cos": math.cos, "tan": math.tan, "asin": math.asin, "acos": math.acos,
                        "atan": math.atan, "atan2": math.atan2, "radians": math.radians,
-                       "degrees": math.degrees, "hypot": math.hypot}
+                       "degrees": math.degrees, "hypot": math.hypot, "h2": lambda x: _h2(x)}
+
+
+def _h2(x: float) -> float:
+    """Binary entropy in bits (0 at x = 0 or 1)."""
+    if x <= 0 or x >= 1:
+        return 0.0
+    return -x * math.log2(x) - (1 - x) * math.log2(1 - x)
 
 
 def evaluate(expr: str, env: dict[str, float]) -> Any:

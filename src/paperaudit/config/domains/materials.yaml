@@ -44,6 +44,13 @@ rules:
     check: "0 < density_g_cm3 <= 22.7"
     note: "no material at ambient pressure is denser than osmium (22.59 g cm⁻³)"
     source: "osmium density"
+  bragg_cu_ka:
+    inputs: [d_spacing_m, two_theta_deg]
+    check: "abs(d_spacing_m - 1.5406e-10/(2*sin(radians(two_theta_deg/2)))) <= 0.02*d_spacing_m"
+    unless: "Mo\\s*K|Co\\s*K|Cr\\s*K|Fe\\s*K|Ag\\s*K|synchrotron|neutron|electron diffraction|SAED|FFT|HRTEM|lattice fringe|wavelength (?:of|=)\\s*(?!1\\.54|0\\.154)"
+    severity: minor
+    note: "with Cu Kα radiation (λ = 1.5406 Å) no stated diffraction angle 2θ gives any stated d-spacing by Bragg's law d = λ/(2 sin θ)"
+    source: "Bragg's law, Cu Kα1 = 1.5406 Å"
 quantities:
   crystallite_size_m:
     describe: "crystallite size from XRD (Scherrer)"
@@ -71,3 +78,10 @@ quantities:
   density_g_cm3:
     describe: "mass density in g/cm³"
     patterns: ["density (?:of|is|was|=)?\\s*(?P<v>NUM)\\s*g\\s*/?\\s*cm\\s*(?:3|³|-3|−3)"]
+  d_spacing_m:
+    describe: "an XRD interplanar d-spacing"
+    patterns: ["(?:d-?spacing|interplanar spacing|d\\s*\\(?\\d{3}\\)?\\s*=|d\\s*=)[^.;]{0,25}?(?P<v>\\d+(?:\\.\\d+)?)\\s*(?P<u>nm|Å)"]
+    units: {nm: 1.0e-9, Å: 1.0e-10}
+  two_theta_deg:
+    describe: "an XRD diffraction angle 2θ in degrees"
+    patterns: ["2\\s*[θΘ]\\s*(?:=|≈|~|of|at)?\\s*(?P<v>\\d+(?:\\.\\d+)?)\\s*°"]

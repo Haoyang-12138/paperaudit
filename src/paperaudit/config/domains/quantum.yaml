@@ -59,6 +59,13 @@ rules:
     check: "secret_key_rate_bps <= 1.001*sifted_key_rate_bps"
     note: "privacy amplification and error correction only remove bits: the secret key rate cannot exceed the sifted key rate"
     source: "QKD post-processing"
+  key_rate_formula:
+    inputs: [secret_key_rate_bps, sifted_key_rate_bps, qber_percent]
+    check: "secret_key_rate_bps <= 1.02*sifted_key_rate_bps*max(0, 1 - h2(qber_percent/100))"
+    unless: "continuous[- ]variable|CV-QKD|device[- ]independent|high[- ]dimensional|qudit"
+    severity: minor
+    note: "error correction alone costs at least h(QBER) of the sifted bits (Shannon limit), so no qubit QKD key fraction exceeds 1 − h(QBER); a stated combination of key rate, sifted rate and QBER above that bound"
+    source: "secret fraction ≤ 1 − h(e) (BB84 family, decoy-state included: Q1(1 − h(e1)) − f·Q·h(E) ≤ Q(1 − h(E)))"
 quantities:
   g2_zero:
     describe: "second-order correlation at zero delay g(2)(0)"

@@ -71,3 +71,36 @@ def test_r13_violations(text: str, rule: str) -> None:
 ])
 def test_r13_consistent(text: str) -> None:
     assert _r13(text) == set()
+
+
+def _keyrule(text: str) -> bool:
+    run = execute(PhysicsBounds(), DetectorContext(doc_id="D", available={"text"}, text=text))
+    return any("key_rate_formula" in f.observed for f in run.findings)
+
+
+def test_key_rate_formula() -> None:
+    # QBER 5 %: h = 0.286, so at most 71.4 % of the sifted bits survive
+    base = "The sifted key rate is 10 kbps with a QBER of 5 %. The secret key rate is {} kbps."
+    assert _keyrule(base.format("9.0"))
+    assert not _keyrule(base.format("4.2"))
+    assert not _keyrule(base.format("9.0") + " We use a continuous-variable protocol.")
+
+
+def test_binary_entropy() -> None:
+    from paperaudit.detectors.t0.physics import _h2
+
+    assert _h2(0) == 0 and _h2(1) == 0 and abs(_h2(0.5) - 1) < 1e-12
+    assert abs(_h2(0.11) - 0.4999) < 1e-3
+
+
+def _bragg(text: str) -> bool:
+    run = execute(PhysicsBounds(), DetectorContext(doc_id="D", available={"text"}, text=text))
+    return any("bragg_cu_ka" in f.observed for f in run.findings)
+
+
+def test_bragg_cu_ka() -> None:
+    # Cu Kα: 2θ = 38.2° gives d = 2.354 Å (Al(111) ≈ 2.338 Å, within 2 %)
+    assert not _bragg("XRD (Cu Kα) shows a peak at 2θ = 38.2°, d-spacing of 2.35 Å.")
+    assert not _bragg("A peak at 2θ = 38.2° and a peak at 2θ = 44.5°; d-spacing of 0.203 nm.")
+    assert _bragg("XRD (Cu Kα) shows a peak at 2θ = 38.2° with d-spacing of 2.90 Å.")
+    assert not _bragg("HRTEM lattice fringes give d = 0.29 nm; XRD peak at 2θ = 38.2°.")
