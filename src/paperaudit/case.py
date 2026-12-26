@@ -191,7 +191,10 @@ def run_case(case_dir: str | Path, provider: Any = None) -> dict[str, Any]:
         with PdfDocument(pdf) as doc:
             layout = analyze_document(doc)
             cited_tables[n] = extract_tables(layout, locate(doc, layout), doc)
-    pf = adjudicate(provenance_findings(res.doc_id, res.tables, cites, cited_tables))
+    from .understand.core import document_text
+
+    body = document_text(res.layout) if res.layout is not None else ""
+    pf = adjudicate(provenance_findings(res.doc_id, res.tables, cites, cited_tables, body))
     if pf:
         res.findings.extend(pf)
         save_findings(res)

@@ -263,7 +263,8 @@ def run_pdf(pdf: str | Path, out_dir: str | Path, doc_id: str | None = None,
                     a, b = (_panel_ref(an.locator) for an in f.anchors)
                     if a.split("#")[0] != b.split("#")[0]:
                         links.append((a, b))
-            findings += identity.apply(doc_id, text, located, links)
+            findings += identity.apply(doc_id, text, located, links,
+                                        identity.legend_text(doc, located))
             from .synth.extras import hidden_instructions, hidden_text
 
             findings += hidden_instructions(doc_id, text)

@@ -58,3 +58,45 @@ def test_year_like_alloy_grades() -> None:
     assert facts("measured on alloy 2024 plates")["material"] == {"2024"}
     assert facts("2024 aluminium plate")["material"] == {"2024"}
     assert facts("first published in 2024 by the group")["material"] == set()
+
+
+def test_legend_against_caption():
+    located = [loc("figure", "2", "Fig. 2. Tensile curves of alloy 6061-T6 at 300 K."),
+               loc("figure", "4", "Fig. 4. Tensile curves of alloy 6061-T6 at 300 K.")]
+    legends = {"Fig. 2": "6061-T6 300 K 400 K strain (%)",       # agrees with its caption
+               "Fig. 4": "7075-T6 strain (%) 520 K"}               # names another alloy and T
+    got = [f for f in apply("D", "", located, legends=legends) if f.extra.get("source")]
+    assert sorted(f.extra["type"] for f in got) == ["material", "temperature"]
+    assert all(f.severity.value == "minor" and "Fig. 4" in f.observed for f in got)
+
+
+def test_caption_material_absent_from_methods_and_text():
+    text = ("2. Materials and methods\nPlates of alloy 5083 were rolled and annealed.\n"
+            "3. Results\nFig. 1 shows the grain size. Fig. 2 shows the hardness of alloy 5083.\n")
+    located = [loc("figure", "1", "Fig. 1. Grain size of alloy 2219-T87 plates."),
+               loc("figure", "2", "Fig. 2. Hardness of alloy 5083 plates.")]
+    got = [f for f in apply("D", text, located) if f.extra.get("source") == "methods"]
+    assert len(got) == 1 and got[0].extra["caption"] == ["2219-T87"]
+    # no methods heading → not checked; the grade mentioned in the text → no finding
+    assert not [f for f in apply("D", text.replace("2. Materials and methods", "Intro"),
+                                 located) if f.extra.get("source")]
+    told = text.replace("rolled", "rolled; a 2219-T87 plate served as reference,")
+    assert not [f for f in apply("D", told, located) if f.extra.get("source")]
+
+
+def test_ids_and_ticks_are_not_grades():
+    f = facts("alloy plates, specimen 30725 and 0002, alloy 5083")
+    assert f["material"] == {"5083"}
+
+
+def test_legend_text_reads_words_inside_region_only():
+    from paperaudit.detectors.identity import legend_text
+
+    words = [NS(text="7075-T6", bbox=(50, 50, 80, 60)), NS(text="300", bbox=(90, 50, 100, 60)),
+             NS(text="K", bbox=(101, 50, 105, 60)),
+             NS(text="Fig.", bbox=(50, 210, 60, 220)),          # caption, excluded
+             NS(text="outside", bbox=(300, 300, 340, 310))]
+    doc = NS(words=lambda page: words)
+    fig = NS(kind="figure", label="1", page=1, caption="Fig. 1. x", region=(40, 40, 200, 200),
+             region_basis="graphics", caption_bbox=(40, 205, 200, 225))
+    assert legend_text(doc, [fig]) == {"Fig. 1": "7075-T6 300 K"}
