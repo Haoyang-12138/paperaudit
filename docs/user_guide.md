@@ -62,6 +62,12 @@ JSON schema and checked by code; it can lower a finding's severity, never raise 
 
 ### `api` mode (your own key)
 
+A run can be capped with `PAPERAUDIT_MAX_TOKENS` (uncached tokens) or `PAPERAUDIT_MAX_COST` (in
+the currency of your `PAPERAUDIT_PRICES` file). When the budget is spent no further model call
+is made; unfinished passes stop as "budget" and resume on the next run. Cached answers are
+always served.
+
+
 ```bash
 export ANTHROPIC_API_KEY=...            # or OPENAI_API_KEY (+ OPENAI_BASE_URL for compatible servers)
 export PAPERAUDIT_PROVIDER=anthropic    # or openai
@@ -314,6 +320,10 @@ with nothing open, listed as negative results together with how deeply they were
   have status `x_only` (y is a page height in arbitrary units) or `y_only`, and are not used in
   cross-paper curve comparison. A curve point can be checked against the rendered page with
   `paperaudit.extract.verify.verify_point` (ink present where the vector path says it is).
+* **Rank and share columns.** A "Rank" column must follow the order of another column of the
+  table (ties may share the minimum or the average rank), and a share/percentage column must be
+  another column divided by its total; the column and rule are inferred from the rows, and rows
+  breaking the rule the others follow are minor. No rule found means not tested.
 * **Unit conversions.** A value printed with a conversion in parentheses ("250 MPa (36.3 ksi)",
   "0.5 in (12.7 mm)", "100 °C (212 °F)") is recomputed from the exact unit definitions; more
   than 3 % off after rounding is minor. A stated XPS C 1s charge reference outside

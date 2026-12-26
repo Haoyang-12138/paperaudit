@@ -21,6 +21,7 @@ from . import (  # noqa: F401
     metric_domain,
     patterns,
     physics,
+    rank_percent,
     run_stats,
     stats_constraints,
     units,

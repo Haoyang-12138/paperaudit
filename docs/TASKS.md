@@ -3,7 +3,7 @@
 > 本文件由 `scripts/gen_tasks_md.py` 从 `docs/tasks.yaml` 生成，请勿手改。
 > 修改任务请编辑 `docs/tasks.yaml`，然后重新生成。
 
-共 113 项：✅ 已完成 82 · 🟡 部分完成 31 · ⬜ 未开始 0
+共 113 项：✅ 已完成 84 · 🟡 部分完成 29 · ⬜ 未开始 0
 
 规模：S ≤ 1 天 · M 2–4 天 · L ≥ 1 周
 
@@ -13,7 +13,7 @@
 |---|---|---:|---:|
 | M0 基础设施 | 仓库、CI、协作规范、私有回归测试框架就绪 | 9 | 7 |
 | M-a 获取与抽取 | 能把一篇论文可靠地变成带锚点的账本数据；抽取准确率有基准 | 21 | 12 |
-| M-b 单篇深审 | 对一篇论文端到端跑出 findings 与报告（api 与 agent-hosted 两种模式）。2026-12-24 起：本里程碑的检测器与 LLM 任务同时作为 M-g 中 agent 的底线检查和工具 | 34 | 30 |
+| M-b 单篇深审 | 对一篇论文端到端跑出 findings 与报告（api 与 agent-hosted 两种模式）。2026-12-24 起：本里程碑的检测器与 LLM 任务同时作为 M-g 中 agent 的底线检查和工具 | 34 | 32 |
 | M-c 溯源与跨文档 | 单跳溯源 + 手动指定论文集的跨文档指纹比对 + P 维度判定 | 15 | 13 |
 | M-d 扩展调查与界面 | 人工把关的作者/课题组扩展；本地 Web 界面 | 8 | 5 |
 | M-g Agent 调查与组内全面审计 | 由 agent 主导调查（每篇底线 + agent 初筛 → 有疑点再深挖），代码核验证据；组里每篇论文都查内部问题，并做组层面综合（见 HANDOVER.md 2.1） | 10 | 6 |
@@ -22,7 +22,7 @@
 
 ## 关键路径（按规模加权的最长依赖链，未完成部分）
 
-`EXT-01` → `EXT-03` → `LED-02` → `ORC-01` → `ORC-03` → `EVA-04` → `REL-01`
+`EXT-01` → `EXT-03` → `LED-02` → `EVA-01` → `EVA-04` → `REL-01`
 
 ## M0 基础设施
 
@@ -430,7 +430,7 @@ pdfplumber 的 curves/lines/rects 读矢量路径；坐标轴与刻度文字定�
 | ✅ | [UND-03](#und-03) | 实验身份抽取 | M | UND-02 | understand |
 | ✅ | [UND-04](#und-04) | 指标本体检查 | S | UND-02 | understand, domain |
 | ✅ | [DET-00](#det-00) | range.metric_domain | S | — | detector |
-| 🟡 | [DET-01](#det-01) | recompute.derived：派生量重算 | M | UND-02 | detector |
+| ✅ | [DET-01](#det-01) | recompute.derived：派生量重算 | M | UND-02 | detector |
 | ✅ | [DET-02](#det-02) | physics.bounds：物理与资源约束引擎 | M | UND-02 | detector, domain |
 | ✅ | [DET-03](#det-03) | stats.constraints：统计约束 | M | UND-02 | detector |
 | ✅ | [DET-04](#det-04) | pattern.grid：网格指纹 | M | UND-02 | detector |
@@ -451,7 +451,7 @@ pdfplumber 的 curves/lines/rects 读矢量路径；坐标轴与刻度文字定�
 | ✅ | [SYN-03](#syn-03) | REPORT.md 与 report.json | M | SYN-02 | synthesis, docs |
 | ✅ | [SYN-04](#syn-04) | 证据包 | M | SYN-03, LED-03 | synthesis |
 | ✅ | [SYN-05](#syn-05) | 索取原始数据信件草稿 | S | SYN-03 | synthesis, ethics, good-first-issue |
-| 🟡 | [ORC-01](#orc-01) | 编排状态机 | L | LED-02, REV-03 | orchestrator |
+| ✅ | [ORC-01](#orc-01) | 编排状态机 | L | LED-02, REV-03 | orchestrator |
 | ✅ | [ORC-02](#orc-02) | 审计日志接入 | S | ORC-01 | orchestrator |
 | ✅ | [ORC-03](#orc-03) | paperaudit run：单篇端到端 | M | ORC-01, SYN-03 | orchestrator, ui |
 
@@ -571,9 +571,9 @@ sample / material / instrument / distance / temperature / date / run，写入 id
 
 ### DET-01
 
-**recompute.derived：派生量重算** （🟡 partial · 规模 M）
+**recompute.derived：派生量重算** （✅ done · 规模 M）
 
-均值、SD、比值、百分比、汇总行、排名（含并列）、由分量反算的派生量；舍入区间算术；报告值与重算值的方向。 已完成 v1：Average/Mean/Total/Sum 汇总行与汇总列，区间算术，空单元格（/、—）跳过，中位数/几何平均/全表均值/截断四种良性解释，方向标签。待做：比值、百分比、排名、SD 复算。 8h 轮15：recompute.change_columns.v1——表头写明差值/变化率/比值（improvement、gain、reduction、Δ、ratio、speed-up…）的列，用同表其他每对数值列在 8 种公式下重算（区间运算，三格印刷精度）；公式由数据推断：须重现 ≥⅔ 行（且 ≥3 行）才采用，未被该公式重现的行报 minor；没有公式重现足够多行则不计入已测（公式未知≠通过）。私有 40 篇 0 适用 0 命中；合成正负 fixture（四舍五入、差值、比值、无规律、无表头提示） 8h 轮16：表格检测器共用的 cell_interval 不再给上下界/近似格（<0.31、≥2、~0.31）精确区间——recompute.derived、change_columns、stats 等不会把界限当成精确印刷值；“均值 ± SD” 格保留其均值；私有回归 13/13 6h 第 5 轮：标准差行（SD/Std/σ/standard deviation）按样本（n−1）与总体（n）两种定义重算，容差 = SD 的印刷半格 + sqrt(Σh²)/sqrt(n−1)（各值舍入对 SD 的最大影响）；两种都不符才记 minor；正负测试 6h 第 15 轮：派生量重算扩展到 F1 与 Dice（见 recompute.f1_dice.v1） 2026-12-26：change_columns 的列头提示词改为整词匹配（“Duration”中的“ratio”、“different”中的“diff”曾触发重算，在真实论文上误报 2 条） 2026-12-26（续）：recompute.derived 不再把描述统计表（每个变量一行，列为 Min/Max/Mean/SD 等 ≥2 个统计量）中的 Mean 列当成同行 Min 与 Max 的平均——在真实论文表格上的误报；测试
+均值、SD、比值、百分比、汇总行、排名（含并列）、由分量反算的派生量；舍入区间算术；报告值与重算值的方向。 已完成 v1：Average/Mean/Total/Sum 汇总行与汇总列，区间算术，空单元格（/、—）跳过，中位数/几何平均/全表均值/截断四种良性解释，方向标签。待做：比值、百分比、排名、SD 复算。 8h 轮15：recompute.change_columns.v1——表头写明差值/变化率/比值（improvement、gain、reduction、Δ、ratio、speed-up…）的列，用同表其他每对数值列在 8 种公式下重算（区间运算，三格印刷精度）；公式由数据推断：须重现 ≥⅔ 行（且 ≥3 行）才采用，未被该公式重现的行报 minor；没有公式重现足够多行则不计入已测（公式未知≠通过）。私有 40 篇 0 适用 0 命中；合成正负 fixture（四舍五入、差值、比值、无规律、无表头提示） 8h 轮16：表格检测器共用的 cell_interval 不再给上下界/近似格（<0.31、≥2、~0.31）精确区间——recompute.derived、change_columns、stats 等不会把界限当成精确印刷值；“均值 ± SD” 格保留其均值；私有回归 13/13 6h 第 5 轮：标准差行（SD/Std/σ/standard deviation）按样本（n−1）与总体（n）两种定义重算，容差 = SD 的印刷半格 + sqrt(Σh²)/sqrt(n−1)（各值舍入对 SD 的最大影响）；两种都不符才记 minor；正负测试 6h 第 15 轮：派生量重算扩展到 F1 与 Dice（见 recompute.f1_dice.v1） 2026-12-26：change_columns 的列头提示词改为整词匹配（“Duration”中的“ratio”、“different”中的“diff”曾触发重算，在真实论文上误报 2 条） 2026-12-26（续）：recompute.derived 不再把描述统计表（每个变量一行，列为 Min/Max/Mean/SD 等 ≥2 个统计量）中的 Mean 列当成同行 Min 与 Max 的平均——在真实论文表格上的误报；测试 加时第 3 轮：排名与百分比——新增 recompute.rank_percent.v1：Rank 列须与同表某个数值列的升序或降序一致（并列可取最小名次或平均名次），占比/份额列须等于另一列除以该列合计（×100 或小数）；列与规则由数据推断（须重现 ≥⅔ 行且 ≥3 行），未被该规则重现的行报 minor，找不到规则则不计入已测；“Accuracy (%)” 这类单位不算占比；汇总行不参与；正负测试；52 篇真实论文 0 处适用。比值/差值（change_columns）、SD 两种定义、F1/Dice、汇总行均已在前，至此任务所列各项均已覆盖
 
 验收标准：
 
@@ -822,9 +822,9 @@ D / D- / P / G / R / E 标签；按 root cause 统计有利与不利于作者的
 
 ### ORC-01
 
-**编排状态机** （🟡 partial · 规模 L）
+**编排状态机** （✅ done · 规模 L）
 
-确定性状态机；可中断续跑；预算限制（论文数、LLM 费用）；两种运行模式。 已完成 v1：paperaudit case run 按案例模式跑 sources/ 与 inbox/ 中的 PDF，写 state.json（complete / waiting_for_agent）；回答任务后重跑即补全。待做：中断续跑的步骤状态、预算。 第 8 轮实跑发现并修复：case.yaml 未写 main: 时按文件名排序取第一个 PDF，'x-SI.pdf' 排在 'x.pdf' 之前，于是把 SI 当成主文审计、主文未审。现优先取文件名不像补充材料（且不在 si: 列表）的第一个 PDF；附测试。修复后主文与 SI 分别审计并互相比对。 第 9 轮：agent-hosted 重跑时，旧运行留下的未答任务（不同摘录生成的旧 id）一直挂在待办里，agent 会白答。现每次 case run 结束把本次未请求且未回答的任务移到 tasks/stale/，state.json 记 retired_tasks；实测退掉 23 个过期任务。 2026-12-24 方向调整：编排改为两层——每篇论文跑确定性底线与 agent 初筛，命中升级规则的再进入 agent 深挖（AGT-03/04/05）；状态机负责层级、预算、续跑与日志，深挖内部由 agent 自主决定步骤。 6h 第 2 轮：曲线 id 在抽取后去重（同一图号定位两次时加 #2 后缀），不再因账本主键冲突使整篇运行中断（一篇真实论文上复现并修复）；测试 6h 第 5 轮：隐藏文字检测复用流水线中已打开的 PDF 页面，不再重复打开（每篇约省 3 秒）
+确定性状态机；可中断续跑；预算限制（论文数、LLM 费用）；两种运行模式。 已完成 v1：paperaudit case run 按案例模式跑 sources/ 与 inbox/ 中的 PDF，写 state.json（complete / waiting_for_agent）；回答任务后重跑即补全。待做：中断续跑的步骤状态、预算。 第 8 轮实跑发现并修复：case.yaml 未写 main: 时按文件名排序取第一个 PDF，'x-SI.pdf' 排在 'x.pdf' 之前，于是把 SI 当成主文审计、主文未审。现优先取文件名不像补充材料（且不在 si: 列表）的第一个 PDF；附测试。修复后主文与 SI 分别审计并互相比对。 第 9 轮：agent-hosted 重跑时，旧运行留下的未答任务（不同摘录生成的旧 id）一直挂在待办里，agent 会白答。现每次 case run 结束把本次未请求且未回答的任务移到 tasks/stale/，state.json 记 retired_tasks；实测退掉 23 个过期任务。 2026-12-24 方向调整：编排改为两层——每篇论文跑确定性底线与 agent 初筛，命中升级规则的再进入 agent 深挖（AGT-03/04/05）；状态机负责层级、预算、续跑与日志，深挖内部由 agent 自主决定步骤。 6h 第 2 轮：曲线 id 在抽取后去重（同一图号定位两次时加 #2 后缀），不再因账本主键冲突使整篇运行中断（一篇真实论文上复现并修复）；测试 6h 第 5 轮：隐藏文字检测复用流水线中已打开的 PDF 页面，不再重复打开（每篇约省 3 秒） 加时第 3 轮：模型预算——PAPERAUDIT_MAX_TOKENS（未命中缓存的 token）或 PAPERAUDIT_MAX_COST（按价格文件计）达到后不再发起模型调用（BudgetExceeded），深挖/初筛立即以“budget”停止、下次运行续跑，缓存答案照常使用；测试。中断续跑：state.json（complete / waiting_for_agent）、已答任务与缓存复用、未完成的初筛/深挖按版本键续跑、过期任务退役均已在前；至此任务所列各项均已覆盖
 
 验收标准：
 
@@ -1495,7 +1495,7 @@ SIFT/ORB + RANSAC，仅在同设备/同主题小组内；子图拆分；排除�
 
 **英文文档与用户指南** （🟡 partial · 规模 M）
 
-design.md 英文版；快速上手；两种运行模式指南（含在 Claude Code / Codex 中使用的步骤）；伦理须知。 已完成 v1：docs/user_guide.md（英文）：安装、单篇快速上手、两种运行模式（含 Claude Code/Codex 的提示词）、案例流程、PubPeer 人工记录、如何读 finding、伦理与局限、评估、架构简图；README 已链接。design.md 全文英译未做，用指南末尾的架构摘要代替。 2026-12-24 第 14 轮：用户指南新增第 5 节“论文集：比较一个组的论文（核心）”：放什么进去（含海报、学位论文、预印本、SI）、指纹缓存、比较哪些证据、同一作品不互比、P 维度四问与五个类别、如何读 CORPUS.md（覆盖表的“未测”含义）、bench sets。 8h 轮15：用户指南补充：run 默认启动 agent 调查与 --agent off、--strict-doi；“阅读发现”一节说明 agent 疑点中印刷值的认定（完整数字、上下界按不等式、近似/± 与未确认运算数只算线索） 6h 第 3 轮：用户指南补充不参与比对的图片角色（glyph/strip/overprint/page_spill）与已知局限（切片图不检查复用），重复图片按组报告 6h 第 7 轮：用户指南补充统计检验复算、SD 行两种定义、隐藏文字与 invisible_text 工具 6h 第 11 轮：用户指南补充 review walk、REPORT.zh.md、界面比对视图、代码审查支持 R/MATLAB 与交叉验证循环泄漏 6h 第 18 轮：用户指南补充“印刷值之间的恒等式”（F1、Dice、TDEV、运行统计、平均排名，含科学计数法，agent 工具 check_identity）、界面重跑按钮、bench inject 与 costs 的用法 8h 第 19 轮：用户指南第 6 节补充混淆矩阵重算、领域公式（QKD 密钥率上限、布拉格定律）、同一图的多处描述（图注/引用句/图例/方法段）、被引基线的 copied_claimed_rerun 与 protocol_mismatch、平移复制的折返时刻、表格与曲线的数据性质 8h 第 20 轮：用户指南补充库索引（--library / PAPERAUDIT_LIBRARY，覆盖范围与阈值）与面板复用的配准图 8h 第 21 轮：用户指南补充单位换算与 XPS 校准检查、面板匹配前的比例尺/文字遮挡 8h 第 22–23 轮：用户指南补充单轴图（x_only / y_only）与曲线点核验 加时第 2 轮：用户指南补充位图曲线数字化（空心标记、纯线、开放坐标轴）
+design.md 英文版；快速上手；两种运行模式指南（含在 Claude Code / Codex 中使用的步骤）；伦理须知。 已完成 v1：docs/user_guide.md（英文）：安装、单篇快速上手、两种运行模式（含 Claude Code/Codex 的提示词）、案例流程、PubPeer 人工记录、如何读 finding、伦理与局限、评估、架构简图；README 已链接。design.md 全文英译未做，用指南末尾的架构摘要代替。 2026-12-24 第 14 轮：用户指南新增第 5 节“论文集：比较一个组的论文（核心）”：放什么进去（含海报、学位论文、预印本、SI）、指纹缓存、比较哪些证据、同一作品不互比、P 维度四问与五个类别、如何读 CORPUS.md（覆盖表的“未测”含义）、bench sets。 8h 轮15：用户指南补充：run 默认启动 agent 调查与 --agent off、--strict-doi；“阅读发现”一节说明 agent 疑点中印刷值的认定（完整数字、上下界按不等式、近似/± 与未确认运算数只算线索） 6h 第 3 轮：用户指南补充不参与比对的图片角色（glyph/strip/overprint/page_spill）与已知局限（切片图不检查复用），重复图片按组报告 6h 第 7 轮：用户指南补充统计检验复算、SD 行两种定义、隐藏文字与 invisible_text 工具 6h 第 11 轮：用户指南补充 review walk、REPORT.zh.md、界面比对视图、代码审查支持 R/MATLAB 与交叉验证循环泄漏 6h 第 18 轮：用户指南补充“印刷值之间的恒等式”（F1、Dice、TDEV、运行统计、平均排名，含科学计数法，agent 工具 check_identity）、界面重跑按钮、bench inject 与 costs 的用法 8h 第 19 轮：用户指南第 6 节补充混淆矩阵重算、领域公式（QKD 密钥率上限、布拉格定律）、同一图的多处描述（图注/引用句/图例/方法段）、被引基线的 copied_claimed_rerun 与 protocol_mismatch、平移复制的折返时刻、表格与曲线的数据性质 8h 第 20 轮：用户指南补充库索引（--library / PAPERAUDIT_LIBRARY，覆盖范围与阈值）与面板复用的配准图 8h 第 21 轮：用户指南补充单位换算与 XPS 校准检查、面板匹配前的比例尺/文字遮挡 8h 第 22–23 轮：用户指南补充单轴图（x_only / y_only）与曲线点核验 加时第 2 轮：用户指南补充位图曲线数字化（空心标记、纯线、开放坐标轴） 加时第 3 轮：用户指南补充排名/占比列重算与模型预算（PAPERAUDIT_MAX_TOKENS / PAPERAUDIT_MAX_COST）
 
 验收标准：
 
