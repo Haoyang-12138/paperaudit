@@ -305,6 +305,10 @@ with nothing open, listed as negative results together with how deeply they were
   device-independent and high-dimensional protocols), and with Cu Kα radiation some stated
   diffraction angle 2θ must give a stated d-spacing by Bragg's law (skipped when another
   target, synchrotron, neutron or electron diffraction is named). Each mismatch is minor.
+* **Bitmap plots.** Plots embedded as images are digitised per colour: solid and hollow markers
+  (rings and open squares are filled before the marker test), bars, and line-only series (the
+  median ink row of each column; a colour with two separate branches is not traced). Open axes
+  without a full frame are read like framed ones.
 * **Plots with one axis.** A plot drawn with only an x axis (spectra with a bare baseline) or
   only a y axis is still extracted when the axis line carries at least three ticks. Its curves
   have status `x_only` (y is a page height in arbitrary units) or `y_only`, and are not used in
