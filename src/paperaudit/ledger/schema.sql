@@ -56,7 +56,8 @@ CREATE TABLE IF NOT EXISTS curves (
   source TEXT NOT NULL,        -- vector | raster
   px_resolution_json TEXT,
   identity_id TEXT REFERENCES identities(id),
-  status TEXT NOT NULL
+  status TEXT NOT NULL,
+  data_nature TEXT             -- measured | fitted | simulated | unknown (from the caption)
 );
 
 CREATE TABLE IF NOT EXISTS images (

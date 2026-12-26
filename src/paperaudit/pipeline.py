@@ -303,7 +303,8 @@ def run_pdf(pdf: str | Path, out_dir: str | Path, doc_id: str | None = None,
                            refuter_ran=refuter is not None)
 
         _write_ledger(out / "ledger.sqlite", doc_id, doc.sha256, pdf, tables, values,
-                      curve_list, images=images, identities=id_facts)
+                      curve_list, images=images, identities=id_facts,
+                      captions={loc.id: loc.caption or "" for loc in located})
         (out / "tables.json").write_text(
             json.dumps([asdict(t) for t in tables], default=_json_default, indent=1), "utf-8")
         (out / "curves.json").write_text(
@@ -379,7 +380,8 @@ def _link_claims(findings: list[Finding], u: Understanding) -> None:
 def _write_ledger(path: Path, doc_id: str, sha: str, pdf: Path, tables: list[Table],
                   values: list[LedgerValue], curves: list[Any] | None = None,
                   images: list[Any] | None = None,
-                  identities: list[tuple[str, dict[str, list[str]], str]] | None = None) -> None:
+                  identities: list[tuple[str, dict[str, list[str]], str]] | None = None,
+                  captions: dict[str, str] | None = None) -> None:
     if path.exists():
         path.unlink()
     conn = open_ledger(path)
@@ -387,7 +389,7 @@ def _write_ledger(path: Path, doc_id: str, sha: str, pdf: Path, tables: list[Tab
         now = datetime.now(UTC).isoformat()
         insert_document(conn, doc_id, sha, str(pdf), pdf.stem, now)
         insert_values(conn, doc_id, list(values))
-        insert_curves(conn, doc_id, list(curves or []))
+        insert_curves(conn, doc_id, list(curves or []), captions)
         insert_images(conn, doc_id, images or [])
         insert_identities(conn, doc_id, identities or [])
         conn.commit()

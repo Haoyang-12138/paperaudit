@@ -3,7 +3,7 @@
 > 本文件由 `scripts/gen_tasks_md.py` 从 `docs/tasks.yaml` 生成，请勿手改。
 > 修改任务请编辑 `docs/tasks.yaml`，然后重新生成。
 
-共 113 项：✅ 已完成 72 · 🟡 部分完成 41 · ⬜ 未开始 0
+共 113 项：✅ 已完成 74 · 🟡 部分完成 39 · ⬜ 未开始 0
 
 规模：S ≤ 1 天 · M 2–4 天 · L ≥ 1 周
 
@@ -13,11 +13,11 @@
 |---|---|---:|---:|
 | M0 基础设施 | 仓库、CI、协作规范、私有回归测试框架就绪 | 9 | 7 |
 | M-a 获取与抽取 | 能把一篇论文可靠地变成带锚点的账本数据；抽取准确率有基准 | 21 | 11 |
-| M-b 单篇深审 | 对一篇论文端到端跑出 findings 与报告（api 与 agent-hosted 两种模式）。2026-12-24 起：本里程碑的检测器与 LLM 任务同时作为 M-g 中 agent 的底线检查和工具 | 34 | 29 |
+| M-b 单篇深审 | 对一篇论文端到端跑出 findings 与报告（api 与 agent-hosted 两种模式）。2026-12-24 起：本里程碑的检测器与 LLM 任务同时作为 M-g 中 agent 的底线检查和工具 | 34 | 30 |
 | M-c 溯源与跨文档 | 单跳溯源 + 手动指定论文集的跨文档指纹比对 + P 维度判定 | 15 | 8 |
 | M-d 扩展调查与界面 | 人工把关的作者/课题组扩展；本地 Web 界面 | 8 | 5 |
 | M-g Agent 调查与组内全面审计 | 由 agent 主导调查（每篇底线 + agent 初筛 → 有疑点再深挖），代码核验证据；组里每篇论文都查内部问题，并做组层面综合（见 HANDOVER.md 2.1） | 10 | 6 |
-| M-e 高级检测器 | 位图数字化、时间序列叠加、局部图片匹配、代码审查、物理对照 | 8 | 5 |
+| M-e 高级检测器 | 位图数字化、时间序列叠加、局部图片匹配、代码审查、物理对照 | 8 | 6 |
 | M-f 评估与发布 | 独立测试集评估，发布 v0.1.0 | 8 | 1 |
 
 ## 关键路径（按规模加权的最长依赖链，未完成部分）
@@ -426,7 +426,7 @@ pdfplumber 的 curves/lines/rects 读矢量路径；坐标轴与刻度文字定�
 | ✅ | [LLM-04](#llm-04) | verbatim 校验器 | S | LED-01 | llm, ethics |
 | ✅ | [LLM-05](#llm-05) | Prompt 库与注入防护 | S | LLM-01 | llm, ethics |
 | ✅ | [UND-01](#und-01) | Claim card | M | LLM-01, LLM-03, LLM-04 | understand |
-| 🟡 | [UND-02](#und-02) | 表格与曲线语义标注 | M | UND-01, LED-02 | understand |
+| ✅ | [UND-02](#und-02) | 表格与曲线语义标注 | M | UND-01, LED-02 | understand |
 | ✅ | [UND-03](#und-03) | 实验身份抽取 | M | UND-02 | understand |
 | ✅ | [UND-04](#und-04) | 指标本体检查 | S | UND-02 | understand, domain |
 | ✅ | [DET-00](#det-00) | range.metric_domain | S | — | detector |
@@ -525,9 +525,9 @@ prompt 版本化；论文文本放在明确标记的不可信区块；论文中�
 
 ### UND-02
 
-**表格与曲线语义标注** （🟡 partial · 规模 M）
+**表格与曲线语义标注** （✅ done · 规模 M）
 
-method / dataset / metric / condition；本文方法还是对照方法；数据性质。 已完成 v1（表格）：LLM 标注本文方法的行/列与各列指标，只填补规则未能确定的标签（label_source=llm），不存在的行列名被拒绝；依赖 LLM 标签的 finding 需人工复核。待做：曲线语义、数据性质。 第 9 轮 agent-hosted 实跑：表格标注答复（本方方法行、各列指标与方向）正确写入账本；故意提交不存在的行名，被现有检查拒绝并写进报告。发现 MAE、RMSE、MSE、MAPE、max error 不在指标本体里，标注被丢弃；已加入 metrics.yaml（均 ≥0、越低越好），并让 text_vs_text 把别名和缩写归为同一指标。注入基准干净论文误报仍为 0/40。 2026-12-24 方向调整：表格标注保留为 agent 可调用的工具。 8h 第 15 轮：数据性质（表格）——账本中每个表格值的 data_nature 以前一律为 unknown；现在按表格自身的文字确定：行或列带引用标记/et al. → cited，列头/行标签写明 simulated/theoretical/calculated/DFT/FEM/nominal 等 → simulated，fit/regression → fitted，平均/合计/比值/Δ → derived，measured/experimental → measured；表注只在不矛盾时决定（同时写 simulated 与 measured 则不猜，保持 unknown）；测试。仍待做：曲线语义
+method / dataset / metric / condition；本文方法还是对照方法；数据性质。 已完成 v1（表格）：LLM 标注本文方法的行/列与各列指标，只填补规则未能确定的标签（label_source=llm），不存在的行列名被拒绝；依赖 LLM 标签的 finding 需人工复核。待做：曲线语义、数据性质。 第 9 轮 agent-hosted 实跑：表格标注答复（本方方法行、各列指标与方向）正确写入账本；故意提交不存在的行名，被现有检查拒绝并写进报告。发现 MAE、RMSE、MSE、MAPE、max error 不在指标本体里，标注被丢弃；已加入 metrics.yaml（均 ≥0、越低越好），并让 text_vs_text 把别名和缩写归为同一指标。注入基准干净论文误报仍为 0/40。 2026-12-24 方向调整：表格标注保留为 agent 可调用的工具。 8h 第 15 轮：数据性质（表格）——账本中每个表格值的 data_nature 以前一律为 unknown；现在按表格自身的文字确定：行或列带引用标记/et al. → cited，列头/行标签写明 simulated/theoretical/calculated/DFT/FEM/nominal 等 → simulated，fit/regression → fitted，平均/合计/比值/Δ → derived，measured/experimental → measured；表注只在不矛盾时决定（同时写 simulated 与 measured 则不猜，保持 unknown）；测试。仍待做：曲线语义 8h 第 19 轮：曲线语义——账本 curves 表新增 data_nature（schema 版本 2，旧账本自动迁移、新建账本不重复加列）：图注只写一种性质（measured / simulated / fitted 等）时给全部曲线；同时写实测与模型（如 measured (symbols) and simulated (lines)）且图中确有散点与线时，散点记 measured、线记模型性质；否则 unknown，不猜；测试（含旧账本迁移）。表格数据性质见轮15
 
 验收标准：
 
@@ -1314,7 +1314,7 @@ HANDOVER.md 2.1 与第 4 节已写入新方向；CLAUDE.md / AGENTS.md 第 5 条
 | | ID | 任务 | 规模 | 依赖 | 标签 |
 |---|---|---|---|---|---|
 | 🟡 | [T1-01](#t1-01) | 位图曲线数字化 | L | EXT-06 | detector, extract |
-| 🟡 | [T1-02](#t1-02) | 时间序列叠加 | M | EXT-07, T1-01 | detector |
+| ✅ | [T1-02](#t1-02) | 时间序列叠加 | M | EXT-07, T1-01 | detector |
 | 🟡 | [T1-03](#t1-03) | 局部图片匹配 | L | FP-04 | detector |
 | ✅ | [T1-04](#t1-04) | 代码仓库静态审查 | L | — | detector |
 | ✅ | [T1-05](#t1-05) | 版本差异比对 | S | ACQ-05, LED-02 | detector |
@@ -1336,9 +1336,9 @@ HANDOVER.md 2.1 与第 4 节已写入新方向；CLAUDE.md / AGENTS.md 第 5 条
 
 ### T1-02
 
-**时间序列叠加** （🟡 partial · 规模 M）
+**时间序列叠加** （✅ done · 规模 M）
 
-时间与纵向平移搜索、折返时刻比较、高频残差相关，含错位与无关曲线对照。 已完成 v1（analysis/series.shift_match）：致密曲线网格搜索 x 平移与 y 偏移，按预先固定的窗口去趋势后比较高频残差相关，附“未平移”和“打乱残差”两个对照；dup.curves_intra 对同文致密线曲线报“平移复制”（≥0.9 相关、打乱对照 <0.3、平移 >2% 跨度），标 G。
+时间与纵向平移搜索、折返时刻比较、高频残差相关，含错位与无关曲线对照。 已完成 v1（analysis/series.shift_match）：致密曲线网格搜索 x 平移与 y 偏移，按预先固定的窗口去趋势后比较高频残差相关，附“未平移”和“打乱残差”两个对照；dup.curves_intra 对同文致密线曲线报“平移复制”（≥0.9 相关、打乱对照 <0.3、平移 >2% 跨度），标 G。 8h 第 19 轮：折返时刻比较——平移对齐后比较两条曲线高频残差的显著折返点（局部极大/极小，幅度 >1 个标准差）是否在同一时刻、同一类型出现，附打乱残差对照；容差取 0 个网格步（白噪声几乎每隔一个点就折返，放宽窗口会偶然对上）；5 个随机种子：同噪声平移复制 1.00，打乱对照 0.13–0.21，独立噪声 0.00–0.20；写入 dup.curves 的对照项与报告；测试
 
 验收标准：
 
@@ -1495,7 +1495,7 @@ SIFT/ORB + RANSAC，仅在同设备/同主题小组内；子图拆分；排除�
 
 **英文文档与用户指南** （🟡 partial · 规模 M）
 
-design.md 英文版；快速上手；两种运行模式指南（含在 Claude Code / Codex 中使用的步骤）；伦理须知。 已完成 v1：docs/user_guide.md（英文）：安装、单篇快速上手、两种运行模式（含 Claude Code/Codex 的提示词）、案例流程、PubPeer 人工记录、如何读 finding、伦理与局限、评估、架构简图；README 已链接。design.md 全文英译未做，用指南末尾的架构摘要代替。 2026-12-24 第 14 轮：用户指南新增第 5 节“论文集：比较一个组的论文（核心）”：放什么进去（含海报、学位论文、预印本、SI）、指纹缓存、比较哪些证据、同一作品不互比、P 维度四问与五个类别、如何读 CORPUS.md（覆盖表的“未测”含义）、bench sets。 8h 轮15：用户指南补充：run 默认启动 agent 调查与 --agent off、--strict-doi；“阅读发现”一节说明 agent 疑点中印刷值的认定（完整数字、上下界按不等式、近似/± 与未确认运算数只算线索） 6h 第 3 轮：用户指南补充不参与比对的图片角色（glyph/strip/overprint/page_spill）与已知局限（切片图不检查复用），重复图片按组报告 6h 第 7 轮：用户指南补充统计检验复算、SD 行两种定义、隐藏文字与 invisible_text 工具 6h 第 11 轮：用户指南补充 review walk、REPORT.zh.md、界面比对视图、代码审查支持 R/MATLAB 与交叉验证循环泄漏 6h 第 18 轮：用户指南补充“印刷值之间的恒等式”（F1、Dice、TDEV、运行统计、平均排名，含科学计数法，agent 工具 check_identity）、界面重跑按钮、bench inject 与 costs 的用法
+design.md 英文版；快速上手；两种运行模式指南（含在 Claude Code / Codex 中使用的步骤）；伦理须知。 已完成 v1：docs/user_guide.md（英文）：安装、单篇快速上手、两种运行模式（含 Claude Code/Codex 的提示词）、案例流程、PubPeer 人工记录、如何读 finding、伦理与局限、评估、架构简图；README 已链接。design.md 全文英译未做，用指南末尾的架构摘要代替。 2026-12-24 第 14 轮：用户指南新增第 5 节“论文集：比较一个组的论文（核心）”：放什么进去（含海报、学位论文、预印本、SI）、指纹缓存、比较哪些证据、同一作品不互比、P 维度四问与五个类别、如何读 CORPUS.md（覆盖表的“未测”含义）、bench sets。 8h 轮15：用户指南补充：run 默认启动 agent 调查与 --agent off、--strict-doi；“阅读发现”一节说明 agent 疑点中印刷值的认定（完整数字、上下界按不等式、近似/± 与未确认运算数只算线索） 6h 第 3 轮：用户指南补充不参与比对的图片角色（glyph/strip/overprint/page_spill）与已知局限（切片图不检查复用），重复图片按组报告 6h 第 7 轮：用户指南补充统计检验复算、SD 行两种定义、隐藏文字与 invisible_text 工具 6h 第 11 轮：用户指南补充 review walk、REPORT.zh.md、界面比对视图、代码审查支持 R/MATLAB 与交叉验证循环泄漏 6h 第 18 轮：用户指南补充“印刷值之间的恒等式”（F1、Dice、TDEV、运行统计、平均排名，含科学计数法，agent 工具 check_identity）、界面重跑按钮、bench inject 与 costs 的用法 8h 第 19 轮：用户指南第 6 节补充混淆矩阵重算、领域公式（QKD 密钥率上限、布拉格定律）、同一图的多处描述（图注/引用句/图例/方法段）、被引基线的 copied_claimed_rerun 与 protocol_mismatch、平移复制的折返时刻、表格与曲线的数据性质
 
 验收标准：
 

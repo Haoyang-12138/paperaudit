@@ -43,6 +43,31 @@ def _corr(a: np.ndarray, b: np.ndarray) -> float:
     return float((a * b).sum() / den) if den else 0.0
 
 
+def _turning(u: np.ndarray) -> list[tuple[int, int]]:
+    """Prominent turning points of the high-frequency residual: (index, +1 max / -1 min)."""
+    r = _detrend(u, 11)
+    if len(r) < 3:
+        return []
+    thr = float(np.std(r))
+    d = np.sign(np.diff(r))
+    out = []
+    for i in range(1, len(d)):
+        if d[i - 1] != d[i] and d[i - 1] != 0 and abs(r[i]) > thr:
+            out.append((i, 1 if d[i - 1] > 0 else -1))
+    return out
+
+
+def turning_match(ua: np.ndarray, ub: np.ndarray, tol: int = 0) -> float | None:
+    """Fraction of a's prominent turning points that b has at the same moment (within tol grid steps)
+    and of the same type (tol 0: white noise turns almost every other sample, so a wider
+    window matches by chance); None with fewer than 5 turning points to compare."""
+    ta, tb = _turning(ua), _turning(ub)
+    if len(ta) < 5:
+        return None
+    hit = sum(any(abs(i - j) <= tol and k == m for j, m in tb) for i, k in ta)
+    return hit / len(ta)
+
+
 @dataclass
 class ShiftResult:
     shift: float
@@ -85,6 +110,12 @@ def shift_match(a: list[tuple[float, float]], b: list[tuple[float, float]],
     rng = np.random.default_rng(0)
     perm = rng.permutation(len(ub))
     ctrl["shuffled_residual_corr"] = _corr(_detrend(ua, 11), _detrend(ub[perm], 11))
+    # turning moments of the noise: a copy turns where the original turns, independent noise
+    # (and the shuffled control) only by chance
+    tm, ts = turning_match(ua, ub), turning_match(ua, ub[perm])
+    if tm is not None and ts is not None:
+        ctrl["turning_points_matched"] = tm
+        ctrl["turning_points_matched_shuffled"] = ts
     return ShiftResult(s, off, rms, len(g), rc, ctrl)
 
 

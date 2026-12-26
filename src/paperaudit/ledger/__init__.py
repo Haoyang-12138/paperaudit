@@ -8,9 +8,12 @@ from decimal import Decimal, InvalidOperation
 from importlib import resources
 from pathlib import Path
 
-SCHEMA_VERSION = 1
-# version → SQL that upgrades a ledger from the previous version (none yet)
-MIGRATIONS: dict[int, str] = {}
+SCHEMA_VERSION = 2
+# version → (table, column, type): columns added since the previous version. A column already
+# present (a ledger just created from the current schema.sql) is left alone.
+MIGRATIONS: dict[int, list[tuple[str, str, str]]] = {
+    2: [("curves", "data_nature", "TEXT")],
+}
 
 
 class LedgerVersionError(RuntimeError):
@@ -31,7 +34,10 @@ def open_ledger(path: str | Path) -> sqlite3.Connection:
     schema = resources.files("paperaudit.ledger").joinpath("schema.sql").read_text("utf-8")
     conn.executescript(schema)
     for v in range(max(have, 1) + 1, SCHEMA_VERSION + 1):
-        conn.executescript(MIGRATIONS[v])
+        for table, column, typ in MIGRATIONS[v]:
+            cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+            if column not in cols:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {typ}")
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     conn.commit()
     return conn
@@ -79,18 +85,30 @@ def insert_values(conn: sqlite3.Connection, doc_id: str, values: list[object]) -
     return len(rows)
 
 
-def insert_curves(conn: sqlite3.Connection, doc_id: str, curves: list[object]) -> int:
+def insert_curves(conn: sqlite3.Connection, doc_id: str, curves: list[object],
+                  captions: dict[str, str] | None = None) -> int:
+    """Curves with their data nature, read from the figure caption (``captions``: figure id →
+    caption); unknown without one."""
     import json
 
+    from ..extract.table_values import curve_nature
+
+    caps = captions or {}
+    by_fig: dict[str, set[str]] = {}
+    for c in curves:
+        by_fig.setdefault(c.figure, set()).add(c.kind)  # type: ignore[attr-defined]
     rows = [(f"{doc_id}:{c.id}", doc_id, c.figure, str(c.panel), c.kind,  # type: ignore[attr-defined]
              c.x_scale, c.y_scale,  # type: ignore[attr-defined]
              json.dumps(c.points if c.points is not None else c.pts_pdf),  # type: ignore[attr-defined]
              str((c.style or {}).get("source", "vector")),  # type: ignore[attr-defined]
-             json.dumps({"x": c.x_res, "y": c.y_res}), c.status)  # type: ignore[attr-defined]
+             json.dumps({"x": c.x_res, "y": c.y_res}), c.status,  # type: ignore[attr-defined]
+             curve_nature(caps.get(c.figure, ""), c.kind,  # type: ignore[attr-defined]
+                          by_fig[c.figure]).value)  # type: ignore[attr-defined]
             for c in curves]
     conn.executemany(
         "INSERT INTO curves (id, doc_id, figure, panel, label, x_scale, y_scale, points_json, "
-        "source, px_resolution_json, status) VALUES (?,?,?,?,?,?,?,?,?,?,?)", rows)
+        "source, px_resolution_json, status, data_nature) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        rows)
     return len(rows)
 
 
