@@ -134,3 +134,17 @@ def test_replay_traces_issue_to_tool_calls(run_dir: Path, tmp_path: Path) -> Non
     text, missing = replay(inv)
     assert missing == 1 and "MISSING" in text
     assert r.invoke(main, ["agent", "replay", str(inv)]).exit_code != 0
+
+
+def test_model_budget_stops_the_pass_at_once(run_dir: Path, tmp_path: Path) -> None:
+    from paperaudit.llm import BudgetExceeded
+
+    tb = Toolbox({"a": PaperHandle.from_run("a", run_dir)}, tmp_path / "log.jsonl")
+    calls = []
+
+    def step(system: str, user: str, schema: dict) -> dict:
+        calls.append(1)
+        raise BudgetExceeded("token budget 10 spent")
+
+    out = run_loop(tb, "a", step, kind="deep")
+    assert out.stopped == "budget" and len(calls) == 1 and "budget" in out.errors[0]

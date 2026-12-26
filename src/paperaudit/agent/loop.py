@@ -87,7 +87,7 @@ ACTION_SCHEMA: dict[str, Any] = {
     "required": ["action"],
 }
 
-from ..llm import ProviderError
+from ..llm import BudgetExceeded, ProviderError
 
 MAX_ERRORS = 3   # model errors before a pass is abandoned (reported as incomplete)
 
@@ -146,6 +146,10 @@ def _drive(tb: Toolbox, paper: str, step: Step, kind: str, max_steps: int, conte
             pending = []
             if not isinstance(action, dict):
                 raise TypeError(f"answer is not a JSON object: {str(action)[:80]}")
+        except BudgetExceeded as e:   # stop at once; an unfinished pass resumes next run
+            out.errors.append(f"step {i}: budget: {str(e)[:200]}")
+            out.stopped = "budget"
+            return out
         # provider, network and parse errors must not abort a whole set run
         except (ProviderError, OSError, ValueError, TypeError, KeyError) as e:
             out.errors.append(f"step {i}: {type(e).__name__}: {str(e)[:200]}")

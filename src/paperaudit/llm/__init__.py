@@ -45,6 +45,11 @@ class ProviderError(RuntimeError):
     pass
 
 
+class BudgetExceeded(ProviderError):
+    """The run's model budget (PAPERAUDIT_MAX_COST in the price file's currency, or
+    PAPERAUDIT_MAX_TOKENS) is spent: no further model calls in this run."""
+
+
 def _post(url: str, headers: dict[str, str], body: dict[str, Any], timeout: float = 120) -> Any:
     req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
                                  headers={"content-type": "application/json", **headers})
@@ -221,6 +226,26 @@ def record_usage(path: Path, provider: Any, usage: dict[str, Any] | None, cached
                              "cost": cost}) + "\n")
 
 
+def check_budget(path: Path, env: dict[str, str] | None = None) -> None:
+    """Raise BudgetExceeded when the recorded usage has reached the configured budget. Cached
+    answers cost nothing and are never refused. A cost budget with unpriced calls counts only
+    the priced ones; a token budget counts every uncached call."""
+    import os
+
+    env = env if env is not None else dict(os.environ)
+    max_cost = env.get("PAPERAUDIT_MAX_COST")
+    max_tokens = env.get("PAPERAUDIT_MAX_TOKENS")
+    if not (max_cost or max_tokens):
+        return
+    summary = usage_summary(path)
+    tokens = sum(m["input_tokens"] + m["output_tokens"] for m in summary.values())
+    cost = sum((m["cost"] or 0.0) for m in summary.values())
+    if max_tokens and tokens >= float(max_tokens):
+        raise BudgetExceeded(f"token budget {max_tokens} spent ({tokens} tokens)")
+    if max_cost and cost >= float(max_cost):
+        raise BudgetExceeded(f"cost budget {max_cost} spent ({cost:.4g})")
+
+
 def usage_summary(path: Path) -> dict[str, Any]:
     """Calls, cache hits, tokens and cost per model; cost stays None unless every call of the
     model was priced."""
@@ -270,6 +295,7 @@ class CachedProvider:
         if path.exists():
             record_usage(self.cache_dir.parent / "llm_usage.jsonl", self.inner, None, cached=True)
             return dict(json.loads(path.read_text("utf-8"))["answer"])
+        check_budget(self.cache_dir.parent / "llm_usage.jsonl")
         answer = self.inner.complete_json(system, user, schema, images)
         record_usage(self.cache_dir.parent / "llm_usage.jsonl", self.inner,
                      getattr(self.inner, "last_usage", None), cached=False)
