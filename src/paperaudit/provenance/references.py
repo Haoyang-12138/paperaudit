@@ -175,7 +175,7 @@ class BaselineCitation:
     table: str
     row: str                     # row key (or column key when methods are columns)
     refs: list[str]
-    where: str                   # "row" | "column" | "caption"
+    where: str                   # "row" | "column" | "caption" | "text"
 
 
 def baseline_citations(tables: list[Table], refs: ReferenceList | None = None
@@ -193,4 +193,36 @@ def baseline_citations(tables: list[Table], refs: ReferenceList | None = None
             found = markers(c, refs)
             if found:
                 out.append(BaselineCitation(t.id, c, found, "column"))
+    return out
+
+
+TAKEN = re.compile(
+    r"\b(?:taken|adopted|reproduced|quoted|copied|obtained|cited|collected) (?:directly )?from|"
+    r"\b(?:are|were|is|was) (?:as )?reported (?:in|by)|\bfrom the original (?:papers?|works?)|"
+    r"\bas reported in|\breported results of", re.IGNORECASE)
+
+
+def text_baseline_citations(text: str, tables: list[Table], refs: ReferenceList | None = None,
+                            have: list[BaselineCitation] | None = None
+                            ) -> list[BaselineCitation]:
+    """Rows attributed in the text: a sentence saying results are taken from / reported in a
+    cited work and naming a table row (a method name of at least 3 characters, matched as a
+    whole word). Rows whose table cell already carries a marker are left to the table."""
+    done = {(c.table, c.row) for c in have or []}
+    out: list[BaselineCitation] = []
+    keys = [(t.id, r.key) for t in tables if t.status == "ok" for r in t.rows
+            if r.key and len(r.key.strip()) >= 3 and re.search(r"[A-Za-z]", r.key)]
+    for sent in re.split(r"(?<=[.!?])\s+", (text or "").replace("\n", " ")):
+        if not TAKEN.search(sent):
+            continue
+        found = markers(sent, refs)
+        if not found:
+            continue
+        for tid, key in keys:
+            name = re.sub(r"\s*\[[^\]]*\]\s*$", "", key).strip()
+            if len(name) < 3 or (tid, key) in done:
+                continue
+            if re.search(r"(?<![\w-])" + re.escape(name) + r"(?![\w-])", sent):
+                done.add((tid, key))
+                out.append(BaselineCitation(tid, key, found, "text"))
     return out

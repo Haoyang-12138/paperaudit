@@ -93,6 +93,7 @@ class Work(BaseModel):
     updates: list[Update] = Field(default_factory=list)
     relations: list[dict[str, str]] = Field(default_factory=list)
     openalex_id: str | None = None
+    abstract: str | None = None                            # plain text, when deposited
     sources: list[str] = Field(default_factory=list)       # "crossref", "openalex"
     source_urls: list[str] = Field(default_factory=list)   # cache keys, without secrets
 
@@ -101,6 +102,22 @@ def _first(x: Any) -> Any:
     if isinstance(x, list):
         return x[0] if x else None
     return x
+
+
+def _plain(jats: str | None) -> str | None:
+    """Crossref abstracts are JATS XML fragments: tags dropped, whitespace collapsed."""
+    if not jats:
+        return None
+    text = re.sub(r"<[^>]+>", " ", jats)
+    return re.sub(r"\s+", " ", text).strip() or None
+
+
+def _from_inverted(index: dict[str, list[int]] | None) -> str | None:
+    """OpenAlex stores abstracts as word → positions."""
+    if not index:
+        return None
+    pos = sorted((i, w) for w, idx in index.items() for i in idx)
+    return " ".join(w for _, w in pos) or None
 
 
 def parse_crossref(message: dict[str, Any]) -> Work:
@@ -136,6 +153,7 @@ def parse_crossref(message: dict[str, Any]) -> Work:
                 container=_first(message.get("container-title")),
                 authors=authors, references=refs,
                 cited_by_count=message.get("is-referenced-by-count"),
+                abstract=_plain(message.get("abstract")),
                 sources=["crossref"])
 
 
@@ -155,7 +173,9 @@ def parse_openalex(work: dict[str, Any]) -> Work:
                 authors=authors,
                 references=[Reference(openalex_id=w) for w in work.get("referenced_works", []) or []],
                 cited_by_count=work.get("cited_by_count"), is_retracted=work.get("is_retracted"),
-                openalex_id=work.get("id"), sources=["openalex"])
+                openalex_id=work.get("id"),
+                abstract=_from_inverted(work.get("abstract_inverted_index")),
+                sources=["openalex"])
 
 
 class CrossrefClient:
@@ -219,6 +239,7 @@ def merge(crossref: Work | None, openalex: Work | None) -> Work | None:
     merged.is_retracted = openalex.is_retracted
     if merged.cited_by_count is None:
         merged.cited_by_count = openalex.cited_by_count
+    merged.abstract = merged.abstract or openalex.abstract
     if len(crossref.authors) == len(openalex.authors):
         for a, b in zip(merged.authors, openalex.authors, strict=True):
             if not _same_person(a, b):

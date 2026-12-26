@@ -126,6 +126,19 @@ def bench_inject(n_per_type: int, n_clean: int, seed: int, hard: bool, out_dir: 
         click.echo(f"false positive: {f}")
 
 
+@bench.command("realcurves")
+@click.argument("pdfs", nargs=-1, required=True, type=click.Path(exists=True, dir_okay=False))
+@click.option("--seed", default=0, show_default=True)
+def bench_realcurves(pdfs: tuple[str, ...], seed: int) -> None:
+    """Plant copied, rescaled and shifted copies of curves extracted from real PDFs (in memory,
+    not in the PDFs) and count how many dup.curves catches."""
+    from pathlib import Path
+
+    from .eval.realcurves import report, run
+
+    click.echo(report(run([Path(p) for p in pdfs], seed, progress=True)))
+
+
 @bench.command("realtables")
 @click.argument("pdfs", nargs=-1, type=click.Path(exists=True, dir_okay=False))
 @click.option("--seed", default=0, show_default=True)

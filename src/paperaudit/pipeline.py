@@ -16,6 +16,7 @@ No language model is involved at this stage; every finding comes from determinis
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 import uuid
@@ -185,6 +186,10 @@ def run_pdf(pdf: str | Path, out_dir: str | Path, doc_id: str | None = None,
             from .understand.vision import vision_check
 
             vision_notes = vision_check(resolver, doc, tables, Path(out_dir) / "vision")
+        if os.environ.get("PAPERAUDIT_DOCLING") == "1":
+            from .understand.vision import docling_check
+
+            vision_notes += docling_check(Path(pdf), tables)
         values = all_table_values(doc_id, tables)
         figures = extract_curves(doc, located) if curves else []
         curve_list = [c for fc in figures for c in fc.curves]

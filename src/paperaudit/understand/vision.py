@@ -102,3 +102,41 @@ def docling_tables(pdf: Path) -> list[list[list[str]]] | None:
         df = tb.export_to_dataframe()
         grids.append([[str(x) for x in row] for row in df.astype(str).values.tolist()])
     return grids
+
+
+def docling_check(pdf: Path, tables: list[Any],
+                  grids: list[list[list[str]]] | None = None) -> list[str]:
+    """Docling as a second extraction path (optional; PAPERAUDIT_DOCLING=1 and docling
+    installed). A Docling row is matched to an extracted row by its first cell (the row key),
+    and its cells are compared position by position when both rows have the same number of
+    cells; disagreeing cells become ``extraction_uncertain`` (Docling can only question a
+    value, never add one). Without docling the check is reported as not run."""
+    grids = docling_tables(pdf) if grids is None else grids
+    if grids is None:
+        return ["docling second path: not run (docling not installed)"]
+    rows: dict[str, list[list[str]]] = {}
+    for g in grids:
+        for row in g:
+            if row and _norm(row[0]):
+                rows.setdefault(_norm(row[0]), []).append([_norm(x) for x in row])
+    notes = []
+    for t in tables:
+        if t.status != "ok":
+            continue
+        n_cmp = n_diff = 0
+        for r in t.rows:
+            cand = [g for g in rows.get(_norm(r.key), []) if len(g) == len(r.cells)]
+            if len(cand) != 1:
+                continue           # unmatched or ambiguous row: no second reading
+            for ci, c in enumerate(r.cells):
+                if ci == 0 or c.status != "ok":
+                    continue
+                n_cmp += 1
+                if cand[0][ci] != _norm(c.raw):
+                    c.status = "extraction_uncertain"
+                    c.notes.append(f"docling read {cand[0][ci]!r}, text layer {c.raw!r}")
+                    n_diff += 1
+        if n_cmp:
+            notes.append(f"{t.id}: docling second path compared {n_cmp} cells, {n_diff} "
+                         "disagree (marked uncertain)")
+    return notes or ["docling second path: no table row matched"]

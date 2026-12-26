@@ -67,18 +67,29 @@ def _dec_per_unit(c: Any) -> float | None:
 
 
 def aligned(a: Any, b: Any) -> list[tuple[float, float, float]]:
-    """(x, y_a, y_b) at x positions both curves share (log x: within 0.01 decade)."""
+    """(x, y_a, y_b) at x positions both curves share (log x: within 0.01 decade). Each point of
+    a is paired with the nearest x of b within tolerance (not the first one found: markers with
+    nearly equal x would otherwise be paired with the wrong neighbour)."""
     out = []
+    bs = sorted(b.points)
+    xs = [p[0] for p in bs]
+    log = a.x_scale == "log"
+    tol = 1.5 * max(a.x_res, b.x_res)
     for x, y in a.points:
-        best = None
-        for x2, y2 in b.points:
-            if a.x_scale == "log" and x > 0 and x2 > 0:
-                close = abs(math.log10(x / x2)) <= 0.01
+        i = bisect.bisect_left(xs, x)
+        best, dist = None, math.inf
+        for j in (i - 1, i, i + 1):
+            if not 0 <= j < len(bs):
+                continue
+            x2, y2 = bs[j]
+            if log and x > 0 and x2 > 0:
+                d = abs(math.log10(x / x2))
+                ok = d <= 0.01
             else:
-                close = abs(x - x2) <= 1.5 * max(a.x_res, b.x_res)
-            if close:
-                best = y2
-                break
+                d = abs(x - x2)
+                ok = d <= tol
+            if ok and d < dist:
+                best, dist = y2, d
         if best is not None:
             out.append((x, y, best))
     return out

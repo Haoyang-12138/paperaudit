@@ -4,7 +4,7 @@
 
 **Evidence-first screening of scientific papers for data inconsistencies, provenance misrepresentation and implausible regularities — starting from one suspicious paper and expanding, with human confirmation, to related work.**
 
-> Status: **pre-alpha.** Single-paper audit (`paperaudit run`), case mode with one-hop provenance, paper sets and human-gated investigation run end to end; detectors are being validated against real, manually investigated cases (see [Lessons](#lessons-from-manual-investigations)). Architecture: [`docs/design.md`](docs/design.md).
+> Status: **pre-alpha.** Single-paper audit (`paperaudit run`), case mode with one-hop provenance, paper sets and human-gated investigation run end to end; detectors are being validated against real, manually investigated cases (see [Lessons](#lessons-from-manual-investigations)). Architecture: [`docs/design.en.md`](docs/design.en.md) (English) / [`docs/design.md`](docs/design.md) (Chinese).
 
 中文简介：输入一篇你觉得可疑的论文，工具对它做深度审计、沿引用做溯源，并在人工确认下扩展到相关作者和课题组的论文做跨文档比对，最后区分"科学不严谨"与"疑似有意的数据失实"，输出可复核的证据报告。设计文档目前为中文。
 

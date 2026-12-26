@@ -3,6 +3,27 @@
 ## [Unreleased]
 
 ### Added
+- Library-wide fingerprint index (`set run --library`, `PAPERAUDIT_LIBRARY`): table rows, rare
+  numbers and pixel-identical images of papers audited before; matches are leads.
+- Detectors and rules: `recompute.confusion` (confusion-matrix scores), `recompute.rank_percent`
+  (rank and share columns), `domain.unit_conversion` (parenthetical unit conversions, XPS C 1s
+  reference); domain bounds for the QKD key fraction (1 − h(QBER)), CV-QKD excess noise, Bragg's
+  law with Cu Kα, Redhead TDS, measurement noise floors; rule-engine `when` conditions and
+  Celsius offsets.
+- Identity facts from figure legends and the methods section; copied baselines split into
+  `copied_claimed_rerun` and `protocol_mismatch`; rows attributed to a cited work in the text.
+- Extraction: sliced figures reassembled, scaled reprints removed, stacked super/subscript
+  errors, single-axis plots (`x_only` / `y_only`), hollow markers and line-only series in
+  bitmap plots, curve data nature (ledger schema v2 with migration), curve-point verification
+  against the rendered page, optional Docling second path (`PAPERAUDIT_DOCLING=1`).
+- Open-access chain: Unpaywall → arXiv → Europe PMC → CC-licensed publisher PDF via Crossref;
+  preprint fetched and compared with the published version (`version_diff.md`).
+- Candidate ranking by shared sample / material / dataset in titles and abstracts.
+- Panel-reuse registration images; scale bars and labels masked before matching.
+- Model budget: `PAPERAUDIT_MAX_TOKENS`, `PAPERAUDIT_MAX_COST`.
+- Benches: `bench realtables`, `bench realcurves` (errors planted in tables and curves
+  extracted from your own PDFs).
+- English translation of the design document (`docs/design.en.md`).
 - **Agent-led investigation in two tiers** (`set run`, and `run` for a single paper): every
   paper gets the deterministic baseline plus an agent screen; deterministic escalation rules
   (seed, baseline on a main result, cross-paper matches, screen issues, relation to the seed)
