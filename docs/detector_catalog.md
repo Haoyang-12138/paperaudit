@@ -181,6 +181,7 @@ Rules live in config/physics.yaml (and domain packs under config/domains/*.yaml)
         inputs: [q1, q2]                      # quantities
         check: "q1 <= 2*sqrt(2)*q2"            # safe expression, no eval()
         unless: "pipelining|pipelined"        # text regex: a stated benign mechanism
+        when: "..."                           # optional: the rule applies only if this matches
         note: "…"
     quantities:
       q1: {patterns: ["(?P<v>NUM)\s*(?P<u>ps|ns)\s+RMS"], units: {ps: 1e-12, ns: 1e-9}}
