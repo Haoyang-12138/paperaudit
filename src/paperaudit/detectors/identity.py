@@ -35,7 +35,7 @@ GRADE = re.compile(r"\b(?:[A-Z][A-Za-z]{0,3}p?/)?\d{4}[A-Z]?\d?(?:-T\d+)?(?:/?[A
                    r"|\b\d[A-Z]\d{2}(?:-T\d+)?\b"          # grades such as 5A06, 7A04-T6
                    r"|\b[A-Z][a-z]?(?:-\d+[A-Z][a-z]?){1,3}\b")
 YEAR = re.compile(r"^(19|20)\d\d$")
-BARE = re.compile(r"^\d{4}$")
+BARE = re.compile(r"^\d{4,5}$")
 # a bare four-digit token is a grade only next to a material word ("alloy 5083", "5083 steel")
 MATERIAL_WORD = re.compile(r"\b(alloys?|alumin(i)?um|steels?|AA|Al|Mg|Ti|Cu|grade|superalloy|"
                            r"composites?|plates?|sheets?)\b", re.IGNORECASE)
@@ -62,6 +62,8 @@ def facts(text: str) -> dict[str, set[str]]:
             if not (re.search(r"(alloy|AA|grade)\s*$", before, re.IGNORECASE)
                     or re.match(r"\s*(alloy|alumin(i)?um|Al\b)", after, re.IGNORECASE)):
                 continue
+        if BARE.match(tok) and (tok[0] == "0" or len(tok) == 5):
+            continue   # all-digit tokens with a leading zero or five digits are ids and ticks
         if BARE.match(tok):
             near = text[max(0, m.start() - 25):m.end() + 25]
             if not MATERIAL_WORD.search(near) or re.match(r"\s*(nm|rpm|K|°|℃|s|Hz|r/min|min)\b",
@@ -127,11 +129,95 @@ def _finding(doc_id: str, anchors: list[Anchor], observed: str, extra: dict[str,
         intent_tags=[IntentTag.P] if extra.get("equal_data") else [], extra=extra)
 
 
+METHODS_HEAD = re.compile(
+    r"^\s*(?:\d+(?:\.\d+)*\.?\s+|[IVX]+\.\s+)?(materials and methods|methods|methodology|"
+    r"experimental(?: (?:section|details|methods|procedures?|setup))?|experiments?|"
+    r"experimental setup|sample preparation)\s*$", re.IGNORECASE | re.MULTILINE)
+NEXT_HEAD = re.compile(
+    r"^\s*(?:\d+(?:\.\d+)*\.?\s+|[IVX]+\.\s+)?(results(?: and discussion)?|discussion|"
+    r"conclusions?|acknowledge?ments?|references)\s*$", re.IGNORECASE | re.MULTILINE)
+
+
+def methods_text(text: str) -> str:
+    """The methods / experimental section, from its heading to the next results-type heading;
+    empty when the paper has no such heading."""
+    m = METHODS_HEAD.search(text or "")
+    if not m:
+        return ""
+    end = NEXT_HEAD.search(text, m.end())
+    return text[m.end():end.start() if end else len(text)]
+
+
+def legend_text(doc: Any, located: list[Any]) -> dict[str, str]:
+    """Words printed inside each figure's region (legend, axis labels, panel text), caption
+    excluded: an independent statement of the figure's conditions."""
+    out: dict[str, str] = {}
+    for loc in located:
+        if loc.kind != "figure" or loc.region is None or loc.region_basis == "none":
+            continue
+        x0, y0, x1, y1 = loc.region
+        cx0, cy0, cx1, cy1 = loc.caption_bbox
+        ws = []
+        for w in doc.words(loc.page):
+            mx, my = (w.bbox[0] + w.bbox[2]) / 2, (w.bbox[1] + w.bbox[3]) / 2
+            if x0 <= mx <= x1 and y0 <= my <= y1 and not (cx0 <= mx <= cx1 and cy0 <= my <= cy1):
+                ws.append(w.text)
+        if ws:
+            out[_key(loc)] = " ".join(ws)
+    return out
+
+
+def _body_without_captions(text: str, located: list[Any]) -> str:
+    body = text or ""
+    for loc in located:
+        cap = (loc.caption or "").strip()
+        if len(cap) > 20:
+            body = body.replace(cap, " ")
+    return body
+
+
 def apply(doc_id: str, text: str, located: list[Any],
-          crosslinks: list[tuple[str, str]] | None = None) -> list[Finding]:
+          crosslinks: list[tuple[str, str]] | None = None,
+          legends: dict[str, str] | None = None) -> list[Finding]:
     caps = {_key(loc): (loc, facts(loc.caption or "")) for loc in located
             if loc.kind in ("figure", "table")}
     out: list[Finding] = []
+    # legend text inside the figure against its own caption
+    for key, legend in (legends or {}).items():
+        if key not in caps:
+            continue
+        loc, cf = caps[key]
+        lf = facts(legend)
+        for typ in ("material", "temperature"):
+            a, b = cf[typ], lf[typ]
+            if a and b and not _overlap(a, b):
+                out.append(_finding(
+                    doc_id,
+                    [Anchor(doc_id=doc_id, page=loc.page, locator=f"{key} caption",
+                            verbatim=(loc.caption or "")[:300]),
+                     Anchor(doc_id=doc_id, page=loc.page, locator=f"{key} legend",
+                            verbatim=legend[:300])],
+                    f"{key}: caption gives {typ} {sorted(a)}, the figure's own legend gives "
+                    f"{sorted(b)}", {"type": typ, "caption": sorted(a), "legend": sorted(b),
+                                      "source": "legend"},
+                    severity=Severity.minor))
+    # material grades that appear only in a caption while the methods name other grades
+    stripped = _body_without_captions(text, located)
+    methods = facts(methods_text(stripped))["material"]
+    if methods:
+        body = facts(stripped)["material"]
+        for key, (loc, cf) in caps.items():
+            only = {g for g in cf["material"] if g not in body and g not in methods}
+            if only:
+                out.append(_finding(
+                    doc_id,
+                    [Anchor(doc_id=doc_id, page=loc.page, locator=f"{key} caption",
+                            verbatim=(loc.caption or "")[:300])],
+                    f"{key}: caption names material {sorted(only)}, which the methods "
+                    f"(materials {sorted(methods)}) and the main text never mention",
+                    {"type": "material", "caption": sorted(only), "methods": sorted(methods),
+                     "source": "methods"},
+                    severity=Severity.minor))
     for src, sent in _citing(text):
         if src not in caps:
             continue
