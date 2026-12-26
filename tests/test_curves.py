@@ -212,3 +212,52 @@ def test_offset_spines(tmp_path):
     assert len(fc.boxes) == 1 and fc.boxes[0].x_axis.scale == fc.boxes[0].y_axis.scale == "linear"
     line = next(c for c in fc.curves if c.kind == "line")
     close(line.points, list(zip(X, 2 * X + 1, strict=True)), 5, 10)
+
+
+def test_single_x_axis_spectrum(tmp_path):
+    fig, ax = plt.subplots(figsize=(4, 3))
+    xs = np.linspace(400, 700, 61)
+    ax.plot(xs, np.exp(-((xs - 550) / 30) ** 2), "-")
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    ax.set_yticks([])
+    fig.savefig(tmp_path / "f.pdf")
+    plt.close(fig)
+    fc = extract(tmp_path / "f.pdf")
+    assert [b.basis for b in fc.boxes] == ["x_axis"]
+    assert fc.boxes[0].x_axis.scale == "linear" and fc.boxes[0].y_axis.scale is None
+    line = next(c for c in fc.curves if c.kind == "line")
+    assert line.status == "x_only"
+    peak = max(line.points, key=lambda p: p[1])
+    assert abs(peak[0] - 550) <= 0.005 * 300                 # x calibrated, peak where drawn
+    assert abs(min(p[0] for p in line.points) - 400) <= 1.5
+
+
+def test_single_y_axis(tmp_path):
+    fig, ax = plt.subplots(figsize=(4, 3))
+    ax.plot(X, 2 * X + 1, "-")
+    for side in ("top", "right", "bottom"):
+        ax.spines[side].set_visible(False)
+    ax.set_xticks([])
+    fig.savefig(tmp_path / "f.pdf")
+    plt.close(fig)
+    fc = extract(tmp_path / "f.pdf")
+    assert [b.basis for b in fc.boxes] == ["y_axis"]
+    line = next(c for c in fc.curves if c.kind == "line")
+    assert line.status == "y_only"
+    ys = sorted(p[1] for p in line.points)
+    assert abs(ys[0] - 1) <= 0.05 and abs(ys[-1] - 11) <= 0.05
+
+
+def test_framed_plot_unchanged_and_bare_line_is_not_an_axis(tmp_path):
+    fig, ax = plt.subplots(figsize=(4, 3))
+    ax.plot(X, X, "-")
+    fig.savefig(tmp_path / "f.pdf")
+    plt.close(fig)
+    assert [b.basis for b in extract(tmp_path / "f.pdf").boxes] in (["frame"], ["corner"])
+    fig = plt.figure(figsize=(4, 3))
+    fig.add_artist(plt.Line2D([0.1, 0.9], [0.2, 0.2], color="k"))   # a rule, no ticks
+    fig.add_artist(plt.Line2D([0.1, 0.9], [0.5, 0.8], color="b"))
+    fig.savefig(tmp_path / "g.pdf")
+    plt.close(fig)
+    assert extract(tmp_path / "g.pdf").boxes == []

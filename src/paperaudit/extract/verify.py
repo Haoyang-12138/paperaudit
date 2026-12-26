@@ -69,3 +69,34 @@ def verify_region(pdf: str | Path, page: int, bbox: tuple[float, float, float, f
     return Verification(raw, text, "disagree" if conf >= 80 else "unreadable")
 
 
+
+
+def verify_point(pdf: str | Path, page: int, x: float, y: float, radius_pt: float = 1.5,
+                 dpi: int = 300) -> Verification:
+    """Second path for a curve point read from vector paths: render the page and look for ink
+    within ``radius_pt`` of (x, y) (PDF points, top-left origin). ``agree`` if the rendered page
+    has a non-background pixel there, ``disagree`` if the neighbourhood is blank (the path the
+    point came from is not visibly drawn, e.g. clipped or white), ``unreadable`` outside the
+    page."""
+    try:
+        import cv2
+    except ImportError:
+        return Verification(f"{x:.2f},{y:.2f}", "", "not_run")
+    with PdfDocument(pdf) as doc:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as td:
+            png = doc.render(page, dpi, td)
+            img = cv2.imread(str(png), cv2.IMREAD_GRAYSCALE)
+    raw = f"{x:.2f},{y:.2f}"
+    if img is None:
+        return Verification(raw, "", "unreadable")
+    s = dpi / 72.0
+    r = max(1, round(radius_pt * s))
+    cx, cy = round(x * s), round(y * s)
+    h, w = img.shape
+    if not (0 <= cx < w and 0 <= cy < h):
+        return Verification(raw, "", "unreadable")
+    patch = img[max(0, cy - r):cy + r + 1, max(0, cx - r):cx + r + 1]
+    ink = int((patch < 200).sum())
+    return Verification(raw, f"{ink} ink pixels", "agree" if ink else "disagree")

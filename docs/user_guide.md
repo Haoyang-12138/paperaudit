@@ -305,6 +305,11 @@ with nothing open, listed as negative results together with how deeply they were
   device-independent and high-dimensional protocols), and with Cu Kα radiation some stated
   diffraction angle 2θ must give a stated d-spacing by Bragg's law (skipped when another
   target, synchrotron, neutron or electron diffraction is named). Each mismatch is minor.
+* **Plots with one axis.** A plot drawn with only an x axis (spectra with a bare baseline) or
+  only a y axis is still extracted when the axis line carries at least three ticks. Its curves
+  have status `x_only` (y is a page height in arbitrary units) or `y_only`, and are not used in
+  cross-paper curve comparison. A curve point can be checked against the rendered page with
+  `paperaudit.extract.verify.verify_point` (ink present where the vector path says it is).
 * **Unit conversions.** A value printed with a conversion in parentheses ("250 MPa (36.3 ksi)",
   "0.5 in (12.7 mm)", "100 °C (212 °F)") is recomputed from the exact unit definitions; more
   than 3 % off after rounding is minor. A stated XPS C 1s charge reference outside

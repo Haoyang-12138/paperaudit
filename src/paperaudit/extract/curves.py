@@ -98,7 +98,8 @@ class Curve:
     y_scale: str | None
     x_res: float | None
     y_res: float | None
-    status: str = "ok"                  # ok | y_only (categorical x) | uncalibrated
+    status: str = "ok"                  # ok | y_only (categorical x) | x_only (no y axis)
+    #                                     | uncalibrated
     notes: list[str] = field(default_factory=list)
     # for kind "errorbars": data-space (low, high) of each bar along its own direction
     bars: list[tuple[float, float]] | None = None
@@ -219,6 +220,8 @@ def find_boxes(paths: list[VectorPath], region: BBox) -> list[tuple[BBox, str, s
             if bw >= max(MIN_AXIS_PT, LONG_FRACTION * w) and \
                     bh >= max(MIN_AXIS_PT, LONG_FRACTION * h):
                 found.append((p.bbox, "frame", {i}))
+    if not found:
+        found = _single_axis_boxes(paths, segs, hs, vs, region)
     # merge duplicates (frame + corner of the same axes); keep the larger box
     found.sort(key=lambda f: -(f[0][2] - f[0][0]) * (f[0][3] - f[0][1]))
     out: list[tuple[BBox, str, set[int]]] = []
@@ -232,6 +235,38 @@ def find_boxes(paths: list[VectorPath], region: BBox) -> list[tuple[BBox, str, s
             # keep it, the series step decides
             out.append((box, basis, used))
     out.sort(key=lambda f: (round(f[0][1] / 20), f[0][0]))
+    return out
+
+
+MIN_AXIS_TICKS = 3
+
+
+def _single_axis_boxes(paths: list[VectorPath], segs: list[Seg], hs: list[Seg], vs: list[Seg],
+                       region: BBox) -> list[tuple[BBox, str, set[int]]]:
+    """Plots drawn with one axis only (spectra with a bare x axis, a y axis beside a strip of
+    data): a long axis line carrying at least three ticks. The box extends from the axis over
+    the data drawn beside it (non-axis paths within the axis' span); the other axis is left
+    uncalibrated."""
+    out: list[tuple[BBox, str, set[int]]] = []
+    others = [p for p in paths if not (p.kind == "rect" and p.fill and not p.stroke)]
+    for hz in hs:
+        probe = (hz.x0, region[1], hz.x1, hz.y0)
+        if len(_ticks(segs, probe, "x")) < MIN_AXIS_TICKS:
+            continue
+        above = [p.bbox[1] for p in others if p.bbox[3] < hz.y0 - 1
+                 and p.bbox[0] >= hz.x0 - 2 and p.bbox[2] <= hz.x1 + 2
+                 and _inside(p.bbox, region, 3) and (p.bbox[2] - p.bbox[0]) > TICK_MAX_PT]
+        if above and hz.y0 - min(above) >= MIN_AXIS_PT:
+            out.append(((hz.x0, min(above), hz.x1, hz.y0), "x_axis", {hz.path}))
+    for v in vs:
+        probe = (v.x0, v.y0, region[2], v.y1)
+        if len(_ticks(segs, probe, "y")) < MIN_AXIS_TICKS:
+            continue
+        right = [p.bbox[2] for p in others if p.bbox[0] > v.x0 + 1
+                 and p.bbox[1] >= v.y0 - 2 and p.bbox[3] <= v.y1 + 2
+                 and _inside(p.bbox, region, 3) and (p.bbox[3] - p.bbox[1]) > TICK_MAX_PT]
+        if right and max(right) - v.x0 >= MIN_AXIS_PT:
+            out.append(((v.x0, v.y0, max(right), v.y1), "y_axis", {v.path}))
     return out
 
 
@@ -832,12 +867,13 @@ def extract_box_curves(paths: list[VectorPath], box: BBox, axes_paths: set[int],
         k = len(curves)
         calibrated = x_axis.scale is not None and y_axis.scale is not None
         y_only = not calibrated and y_axis.scale is not None
+        x_only = not calibrated and x_axis.scale is not None
         points = None
-        if calibrated or y_only:
+        if calibrated or y_only or x_only:
             points = []
             for x, y in pts:
-                vx = x_axis.value(x) if calibrated else x      # page x on a categorical axis
-                vy = y_axis.value(y)
+                vx = x_axis.value(x) if (calibrated or x_only) else x   # page x: categorical
+                vy = y_axis.value(y) if (calibrated or y_only) else -y  # page height, up = +
                 assert vx is not None and vy is not None
                 points.append((vx, vy))
         mid = pts[len(pts) // 2]
@@ -845,10 +881,12 @@ def extract_box_curves(paths: list[VectorPath], box: BBox, axes_paths: set[int],
             id=f"{figure}:p{panel}:c{k}", figure=figure, page=page, panel=panel, kind=kind,
             style=style, pts_pdf=pts, points=points, x_scale=x_axis.scale, y_scale=y_axis.scale,
             x_res=x_axis.resolution(mid[0]), y_res=y_axis.resolution(mid[1]),
-            status="ok" if calibrated else "y_only" if y_only else "uncalibrated",
+            status=("ok" if calibrated else "y_only" if y_only else "x_only" if x_only
+                    else "uncalibrated"),
             notes=([] if calibrated else
                    ["x is a page coordinate (axis not calibrated)", *x_axis.notes] if y_only
-                   else [*x_axis.notes, *y_axis.notes])))
+                   else ["y is a page height (no y axis: arbitrary units)", *y_axis.notes]
+                   if x_only else [*x_axis.notes, *y_axis.notes])))
 
     # Error bars: one style drawing ≥3 straight two-point segments in the same direction. Caps
     # are short segments whose midpoint sits on an end of a perpendicular segment.
