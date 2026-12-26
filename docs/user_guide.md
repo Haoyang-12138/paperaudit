@@ -305,6 +305,10 @@ with nothing open, listed as negative results together with how deeply they were
   device-independent and high-dimensional protocols), and with Cu Kα radiation some stated
   diffraction angle 2θ must give a stated d-spacing by Bragg's law (skipped when another
   target, synchrotron, neutron or electron diffraction is named). Each mismatch is minor.
+* **Unit conversions.** A value printed with a conversion in parentheses ("250 MPa (36.3 ksi)",
+  "0.5 in (12.7 mm)", "100 °C (212 °F)") is recomputed from the exact unit definitions; more
+  than 3 % off after rounding is minor. A stated XPS C 1s charge reference outside
+  284.0–285.5 eV is minor too, since it shifts every binding energy.
 * **One figure, several descriptions.** A figure's caption, the sentences citing it, its own
   legend (text printed inside the figure) and the methods section can each state the material,
   temperature or distance. Disagreement between caption and citing text or legend is reported,
@@ -331,7 +335,9 @@ with nothing open, listed as negative results together with how deeply they were
   of image comparison. Figures sliced into strips are therefore not checked for reuse (a known
   limit). Several copies of one picture are reported as one group. A panel found again inside
   another figure comes with a registration image (`registration/panel_NNN.png` in the run
-  folder): the panel, the other panel aligned onto it, and their difference.
+  folder): the panel, the other panel aligned onto it, and their difference. Scale bars, their
+  labels and panel letters (small pure black or white marks near a panel's edges) are masked
+  before matching, so two fields of view with the same scale bar do not match.
 * **Status** `candidate` means "look at this". Only a person moves a finding to
   `confirmed_inconsistency` or `explained_benign`.
 
